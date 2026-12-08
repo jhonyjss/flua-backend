@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     # Flua's speaking speed in the app's guided lesson (audio.output.speed; the API takes 0.25-1.5, 1.0 is its
     # default). Above 1.0 to keep the class moving; the other modes keep the API default.
     openai_realtime_guided_voice_speed: float = Field(1.1, ge=0.8, le=1.3)
+    # Gemini Live: alternative voice provider for the app's guided lesson (flueai-app ADR 0002). Only the
+    # accounts in GEMINI_LIVE_USER_IDS (comma-separated, empty = nobody) get it, and only with a key.
+    # Emptying the list (or the key) sends every app back to OpenAI on its next session, without a build.
+    gemini_api_key: str = ""
+    gemini_live_user_ids: str = ""
+    gemini_live_model: str = "gemini-4-live"
+    # Provisional until the owner's listening test (rollout step 3): a female prebuilt voice and Brazilian
+    # Portuguese, the language Flua explains in. An empty language code leaves it out of the token.
+    gemini_live_voice: str = "Kore"
+    gemini_live_language_code: str = "pt-BR"
     replicate_api_key: str = ""
     elevenlabs_api_key: str = ""
     google_tts_api_key: str = ""
@@ -90,6 +100,10 @@ class Settings(BaseSettings):
     # The property's numeric id and the JSON key of a service account with access to it.
     ga4_property_id: str = ""
     ga4_service_account_json: str = ""
+
+    @property
+    def gemini_live_users(self) -> set[str]:
+        return {u.strip().lower() for u in self.gemini_live_user_ids.split(",") if u.strip()}
 
     @property
     def cors_origin_list(self) -> list[str]:

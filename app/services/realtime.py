@@ -203,6 +203,22 @@ def turn_mode_for(req: RealtimeSessionRequest) -> str:
     return req.turnMode
 
 
+def choose_provider(req: RealtimeSessionRequest, user: AuthUser) -> str:
+    """The session's voice provider (flueai-app ADR 0002). Gemini only for the app's guided lesson, an account
+    on GEMINI_LIVE_USER_IDS, a client that says it can drive Gemini, and a configured key; OpenAI otherwise.
+    pipelineMode mints nothing, so it stays on the OpenAI path, which returns the instructions only."""
+    settings = get_settings()
+    if (
+        req.mode == "guided_lesson"
+        and not req.pipelineMode
+        and "gemini" in req.voiceProviders
+        and settings.gemini_api_key
+        and user.id.lower() in settings.gemini_live_users
+    ):
+        return "gemini"
+    return "openai"
+
+
 def prompt_version() -> str:
     """The deploy that built Flua's prompt: the tag of FLY_IMAGE_REF (Fly sets it at runtime, e.g.
     registry.fly.io/flua-backend-gru:deployment-01ABC → deployment-01ABC), "sha256-<12 hex>" for an image
@@ -278,7 +294,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
     config = session_config(req, user, instructions)
     model = config["model"]
     logger.info(
-        "[Realtime] session config model=%s language=%s mode=%s goalTool=%s turnMode=%s vad=%s",
+        "[Realtime] session provider=openai model=%s language=%s mode=%s goalTool=%s turnMode=%s vad=%s",
         model, req.language, req.mode, req.goalTool, turn_mode_for(req), config["audio"]["input"]["turn_detection"],
     )
 
