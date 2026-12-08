@@ -31,10 +31,11 @@ MONTH_SPENT = {
 }
 
 
-async def _guard_guided_lesson(lesson_id: str, user: AuthUser) -> None:
+async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = True) -> None:
     """Guided voice lessons: subscribers, or one of a non-subscriber's trial lessons, within the
     lesson's time budget and, for subscribers, the month's minutes. Time is checked first so a spent
-    lesson never takes a trial."""
+    lesson never takes a trial. With claim=False (a lesson already running) nothing is written: a
+    non-subscriber passes only for a trial already taken for this lesson."""
     if await conversation_credits.is_admin(user.id):
         return
     time = await lesson_timer.get_status(user.id, lesson_id)
@@ -45,8 +46,11 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser) -> None:
             status_code=403,
             detail={"code": "lesson_time_expired", "message": "O tempo desta aula acabou."},
         )
-    access = await guided_access.authorize(user.id, lesson_id)
-    if access.can_start:
+    if claim:
+        access = await guided_access.authorize(user.id, lesson_id)
+    else:
+        access = await guided_access.get_access(user.id, lesson_id)
+    if access.can_start and (claim or access.reason != "trial_available"):
         return
     if access.reason == "trial_used":
         raise HTTPException(
@@ -116,7 +120,6 @@ async def save_session_metrics(
 async def learner_transcript_route(
     request: Request,
     lessonId: str = Query(..., min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$"),
-    studentName: str = Query("", max_length=80),
     user: AuthUser = Depends(rate_limited("learner_transcript", max_requests=60, window_seconds=60)),
 ) -> LearnerTranscriptResponse:
     """The learner's turn transcribed apart from Gemini (flueai-app ADR 0003). Body: the turn's PCM (16 kHz,
@@ -135,8 +138,8 @@ async def learner_transcript_route(
         pcm.extend(chunk)
         if len(pcm) > learner_transcript.MAX_PCM_BYTES:
             raise HTTPException(413, "Áudio grande demais")
-    if not pcm:
-        raise HTTPException(422, "Áudio vazio")
-    await _guard_guided_lesson(lessonId, user)
-    text = await learner_transcript.transcribe(bytes(pcm), studentName, user)
+    if not pcm or len(pcm) % 2:
+        raise HTTPException(422, "Áudio vazio ou cortado")
+    await _guard_guided_lesson(lessonId, user, claim=False)
+    text = await learner_transcript.transcribe(pcm, user)
     return LearnerTranscriptResponse(text=text)

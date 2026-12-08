@@ -29,13 +29,14 @@ MAX_PCM_BYTES = 15 * SAMPLE_RATE * 2  # 15 s of 16 kHz, 16-bit mono
 TIMEOUT_S = 10.0
 
 
-async def transcribe(pcm: bytes, student_name: str, user: AuthUser) -> str:
+async def transcribe(pcm: bytes | bytearray, user: AuthUser) -> str:
     settings = get_settings()
     model = settings.openai_realtime_transcribe_model
     data = {"model": model, "response_format": "json"}
     if model in _PROMPT_CAPABLE_TRANSCRIBE:
-        # Like the session: no `language` (the learner mixes Portuguese and English).
-        data["prompt"] = _transcription_prompt(RealtimeSessionRequest(studentName=student_name), user)
+        # Like the session: no `language` (the learner mixes Portuguese and English). The name comes from the
+        # account (the JWT), never from the URL, which the access log keeps.
+        data["prompt"] = _transcription_prompt(RealtimeSessionRequest(), user)
     files = {"file": ("turn.wav", pcm_to_wav(pcm, SAMPLE_RATE), "audio/wav")}
     started = time.monotonic()
     try:
@@ -46,9 +47,12 @@ async def transcribe(pcm: bytes, student_name: str, user: AuthUser) -> str:
                 files=files,
                 headers={"Authorization": f"Bearer {settings.openai_api_key}"},
             )
-    except httpx.HTTPError as err:
-        logger.warning("[Realtime] learner transcript timeout or network error: %s", type(err).__name__)
+    except httpx.TimeoutException as err:
+        logger.warning("[Realtime] learner transcript timeout: %s", type(err).__name__)
         raise HTTPException(504, UNAVAILABLE) from err
+    except httpx.HTTPError as err:
+        logger.warning("[Realtime] learner transcript network error: %s", type(err).__name__)
+        raise HTTPException(502, UPSTREAM_ERROR) from err
     ms = round((time.monotonic() - started) * 1000)
     if res.status_code != 200:
         logger.warning("[Realtime] learner transcript upstream error %s ms=%d", res.status_code, ms)

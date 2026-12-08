@@ -2,14 +2,17 @@
 (flueai-app docs/specs/2026-12-08-gemini-transcricao-conferencia.md, seam A; ADR 0003). OpenAI's and
 Supabase's HTTP are mocked at the boundary."""
 import logging
+import time
 
 import httpx
+import jwt
 import pytest
 
 from app.core.config import get_settings
-from tests.test_guided_lesson import USER_ID, _backend
+from tests.conftest import JWT_SECRET
+from tests.test_guided_lesson import LESSON, TAKEN, USER_ID, _backend
 
-URL = "/api/realtime/learner-transcript?lessonId=fund-u1-l1&studentName=Teste"
+URL = f"/api/realtime/learner-transcript?lessonId={LESSON}"
 TRANSCRIPTIONS = "https://api.openai.com/v1/audio/transcriptions"
 PCM = b"\x01\x02" * 16000  # 1 s of 16 kHz, 16-bit mono
 HEARD = "I is Ana."
@@ -20,6 +23,14 @@ def gemini_env(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
     monkeypatch.setenv("GEMINI_LIVE_USER_IDS", USER_ID)
     get_settings.cache_clear()
+
+
+@pytest.fixture()
+def named_auth(auth_headers):
+    """A session token whose account is called "Teste" (Supabase keeps the name in user_metadata)."""
+    claims = {"sub": USER_ID, "email": "teste@test.dev", "aud": "authenticated", "exp": int(time.time()) + 3600,
+              "user_metadata": {"full_name": "Teste da Silva"}}
+    return {"Authorization": f"Bearer {jwt.encode(claims, JWT_SECRET, algorithm='HS256')}"}
 
 
 def _with_openai(calls, *, openai=None, **backend):
@@ -48,10 +59,11 @@ def _transcribe_calls(calls):
     return [request for kind, request in calls if kind == "transcribe"]
 
 
-def test_a_listed_account_gets_the_unbiased_transcript(client, auth_headers, mock_transport, gemini_env):
+def test_a_listed_account_gets_the_unbiased_transcript(client, named_auth, mock_transport, gemini_env):
     calls = []
     mock_transport(_with_openai(calls))
-    res = _post(client, auth_headers)
+    # A name in the URL is not read: the access log keeps URLs, and the account already has its name.
+    res = _post(client, named_auth, url=f"{URL}&studentName=Outro")
     assert res.status_code == 200
     assert res.json() == {"text": HEARD}
 
@@ -86,11 +98,27 @@ def test_an_account_off_the_list_is_refused_before_openai(
 
 def test_without_access_to_the_lesson_it_is_refused_before_openai(client, auth_headers, mock_transport, gemini_env):
     calls = []
-    mock_transport(_with_openai(calls, plan_level=None, claim_result={"granted": False, "lessonIds": ["a", "b", "c"]}))
+    mock_transport(_with_openai(calls, plan_level=None, trial_lessons=TAKEN))
     res = _post(client, auth_headers)
     assert res.status_code == 403
     assert res.json()["detail"]["code"] == "guided_trial_used"
-    assert _transcribe_calls(calls) == []
+    assert [kind for kind, _ in calls] == []  # no trial claimed, no OpenAI
+
+
+def test_a_trial_lesson_already_taken_passes_without_claiming_again(client, auth_headers, mock_transport, gemini_env):
+    calls = []
+    mock_transport(_with_openai(calls, plan_level=None, trial_lessons=[LESSON]))
+    assert _post(client, auth_headers).status_code == 200
+    assert [kind for kind, _ in calls] == ["transcribe"]
+
+
+def test_a_trial_lesson_not_taken_yet_is_refused_and_never_claimed(client, auth_headers, mock_transport, gemini_env):
+    calls = []
+    mock_transport(_with_openai(calls, plan_level=None, trial_lessons=TAKEN[:1]))
+    res = _post(client, auth_headers)
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "guided_lesson_unavailable"
+    assert [kind for kind, _ in calls] == []
 
 
 def test_a_spent_lesson_is_refused_before_openai(client, auth_headers, mock_transport, gemini_env):
@@ -106,6 +134,7 @@ def test_a_spent_lesson_is_refused_before_openai(client, auth_headers, mock_tran
     ("body", "url", "status"),
     [
         (b"", URL, 422),
+        (b"\x01\x02\x03", URL, 422),  # half a sample: cut audio
         (b"\x00" * 480_002, URL, 413),  # more than 15 s
         (PCM, "/api/realtime/learner-transcript", 422),  # no lesson
         (PCM, "/api/realtime/learner-transcript?lessonId=Fund%20U1", 422),
@@ -118,13 +147,28 @@ def test_a_bad_request_never_reaches_openai(client, auth_headers, mock_transport
     assert _transcribe_calls(calls) == []
 
 
+def test_a_streamed_body_past_15_s_is_cut_off_without_a_declared_length(
+    client, auth_headers, mock_transport, gemini_env,
+):
+    calls = []
+    mock_transport(_with_openai(calls))
+
+    def chunks():
+        for _ in range(16):
+            yield b"\x00" * 32_000  # 1 s each, sent chunked (no Content-Length)
+
+    headers = {**auth_headers, "Content-Type": "application/octet-stream"}
+    assert client.post(URL, content=chunks(), headers=headers).status_code == 413
+    assert _transcribe_calls(calls) == []
+
+
 def test_fifteen_seconds_is_still_accepted(client, auth_headers, mock_transport, gemini_env):
     calls = []
     mock_transport(_with_openai(calls))
     assert _post(client, auth_headers, body=b"\x00" * 480_000).status_code == 200
 
 
-def test_openai_failures_are_502_and_504(client, auth_headers, mock_transport, gemini_env):
+def test_openai_failures_are_502_and_a_timeout_504(client, auth_headers, mock_transport, gemini_env):
     mock_transport(_with_openai([], openai=lambda request: httpx.Response(500, json={"error": "boom"})))
     assert _post(client, auth_headers).status_code == 502
 
@@ -136,6 +180,12 @@ def test_openai_failures_are_502_and_504(client, auth_headers, mock_transport, g
 
     mock_transport(_with_openai([], openai=slow))
     assert _post(client, auth_headers).status_code == 504
+
+    def refused(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    mock_transport(_with_openai([], openai=refused))
+    assert _post(client, auth_headers).status_code == 502
 
 
 def test_the_log_never_carries_what_the_learner_said(client, auth_headers, mock_transport, gemini_env, caplog):
