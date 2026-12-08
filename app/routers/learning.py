@@ -66,7 +66,7 @@ async def lesson_time(lesson_id: str, user: AuthUser = Depends(get_current_user)
 async def lesson_time_heartbeat(
     lesson_id: str, body: HeartbeatRequest, user: AuthUser = Depends(get_current_user),
 ) -> LessonTimeStatus:
-    return LessonTimeStatus(**await lesson_timer.add_time(user.id, lesson_id, body.deltaSeconds))
+    return LessonTimeStatus(**await lesson_timer.add_time(user.id, lesson_id, body.deltaSeconds, body.heartbeatId))
 
 
 @router.post("/lessons/{lesson_id}/activity", response_model=LessonActivity)

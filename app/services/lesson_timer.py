@@ -13,6 +13,7 @@ Design choices:
   backwards.
 """
 import asyncio
+import logging
 from datetime import datetime, timezone
 
 from app.services import supabase_admin as db
@@ -24,6 +25,14 @@ LESSON_LIMIT_SECONDS = 10 * 60
 MAX_HEARTBEAT_DELTA = 90
 
 _TABLE = "lesson_time_usage"
+# Adds a beat with an id, or skips it when it is the lesson's last counted one, in one statement
+# (flueai migration 20261208_lesson_time_heartbeat_id).
+_HEARTBEAT_FN = "add_lesson_heartbeat"
+# PostgREST's answers when the migration is not applied yet: no such function, no such column.
+_MISSING_IN_SCHEMA = ("PGRST202", "PGRST204")
+
+logger = logging.getLogger(__name__)
+_warned_missing_fn = False
 
 
 def _now_iso() -> str:
@@ -74,8 +83,48 @@ async def get_status(user_id: str, lesson_id: str) -> dict:
     return _status(consumed, pool)
 
 
-async def _add_to_lesson(user_id: str, lesson_id: str, delta: int) -> int:
-    """The lesson's consumed seconds after this beat; what was stored before it if the write fails."""
+async def _add_to_lesson(user_id: str, lesson_id: str, delta: int, heartbeat_id: str | None) -> tuple[int, bool]:
+    """The lesson's consumed seconds after this beat, and whether the beat counted. A beat whose id
+    is the lesson's last counted one was counted already (its answer was lost): nothing is added.
+    If the write fails, what was stored before it (fail open, without pretending the lesson starts over)."""
+    if heartbeat_id:
+        try:
+            return await _add_beat_with_id(user_id, lesson_id, delta, heartbeat_id)
+        except Exception as err:
+            if not _says_missing_in_schema(err):
+                logger.warning("lesson time: heartbeat not added, failing open (%s)", type(err).__name__)
+                return await _lesson_consumed(user_id, lesson_id), True
+            _warn_missing_fn_once()
+    return await _add_by_hand(user_id, lesson_id, delta)
+
+
+async def _add_beat_with_id(user_id: str, lesson_id: str, delta: int, heartbeat_id: str) -> tuple[int, bool]:
+    """One atomic add-or-skip: two concurrent beats with the same id can't both count."""
+    result = await db.rpc(_HEARTBEAT_FN, {
+        "p_user_id": user_id,
+        "p_lesson_id": lesson_id,
+        "p_delta": delta,
+        "p_heartbeat_id": heartbeat_id,
+        "p_limit": LESSON_LIMIT_SECONDS,
+    })
+    return int(result["consumed_seconds"]), bool(result["counted"])
+
+
+def _says_missing_in_schema(err: Exception) -> bool:
+    return any(code in str(getattr(err, "detail", "")) for code in _MISSING_IN_SCHEMA)
+
+
+def _warn_missing_fn_once() -> None:
+    """A deploy before the flueai migration: the beat counts by the old path (without its id), so lesson
+    time keeps counting. Warned once per process, not on every beat."""
+    global _warned_missing_fn
+    if not _warned_missing_fn:
+        _warned_missing_fn = True
+        logger.warning("lesson time: %s missing, counting heartbeats without their id", _HEARTBEAT_FN)
+
+
+async def _add_by_hand(user_id: str, lesson_id: str, delta: int) -> tuple[int, bool]:
+    """Read, add and write, for beats without an id (the site, older apps): each one counts."""
     current = 0
     try:
         row = await db.select_one(_TABLE, {"user_id": user_id, "lesson_id": lesson_id})
@@ -93,17 +142,17 @@ async def _add_to_lesson(user_id: str, lesson_id: str, delta: int) -> int:
                 "consumed_seconds": current + delta,
                 "limit_seconds": LESSON_LIMIT_SECONDS,
             })
-        return current + delta
+        return current + delta, True
     except Exception:
-        return current  # fail open, without pretending the lesson starts over
+        return current, True
 
 
-async def add_time(user_id: str, lesson_id: str, delta_seconds: int) -> dict:
+async def add_time(user_id: str, lesson_id: str, delta_seconds: int, heartbeat_id: str | None = None) -> dict:
     """Accumulate consumed time for (user, lesson), then spend the same seconds of the month's pool,
-    and return the merged status."""
+    and return the merged status. A resent beat (same `heartbeat_id` as the last counted) spends nothing."""
     delta = max(0, min(int(delta_seconds or 0), MAX_HEARTBEAT_DELTA))
-    consumed = await _add_to_lesson(user_id, lesson_id, delta)
-    pool = await voice_minutes.add_time(user_id, delta)
+    consumed, counted = await _add_to_lesson(user_id, lesson_id, delta, heartbeat_id)
+    pool = await voice_minutes.add_time(user_id, delta if counted else 0)
     return _status(consumed, pool)
 
 

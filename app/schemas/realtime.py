@@ -9,6 +9,8 @@ RealtimeVoice = Literal[
 ]
 
 
+VoiceProvider = Literal["openai", "gemini"]
+
 Phrase = Annotated[str, Field(max_length=160)]
 
 
@@ -95,6 +97,10 @@ class RealtimeSessionRequest(BaseModel):
     # learner turn, like the guided lesson. False keeps the spoken "Correct!" marker (older clients).
     goalTool: bool = False
     pipelineMode: bool = False
+    # The voice providers this client can drive. The app sends "gemini" only in the guided lesson, on
+    # iOS 14+ / Android 12+; the backend still decides (realtime.choose_provider). Older clients and the
+    # site send nothing and stay on OpenAI.
+    voiceProviders: list[VoiceProvider] = Field(default_factory=lambda: ["openai"], max_length=2)
 
     @model_validator(mode="after")
     def _guided_lesson_needs_a_plan(self) -> "RealtimeSessionRequest":
@@ -122,6 +128,10 @@ class GuidedLessonAccess(BaseModel):
 
 class RealtimeSessionResponse(BaseModel):
     success: bool
+    # Which provider the session is on, for the whole session and its resumptions.
+    provider: VoiceProvider = "openai"
+    # OpenAI: the ephemeral client secret (ek_...). Gemini: the ephemeral auth token's name, used once
+    # as the WebSocket's access_token. Never the provider's API key.
     clientSecret: str | None = None
     model: str | None = None
     instructions: str | None = None

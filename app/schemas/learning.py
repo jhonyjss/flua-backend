@@ -134,6 +134,9 @@ class LessonTimeStatus(BaseModel):
 
 class HeartbeatRequest(BaseModel):
     deltaSeconds: int = Field(default=0, ge=0, le=600)
+    # The app (since 1.1.6) names each beat and resends a lost one with the same id: the lesson's
+    # last counted id is kept, so a resent beat counts once. No id (the site, older apps): counts.
+    heartbeatId: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class LessonActivity(BaseModel):

@@ -11,6 +11,7 @@ from app.schemas.realtime import (
 )
 from app.services import (
     conversation_credits,
+    gemini_live,
     guided_access,
     lesson_timer,
     realtime,
@@ -88,7 +89,11 @@ async def create_session(
         await _guard_guided_lesson(body, user)
     if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
-    result = await realtime.create_session(body, user=user)
+    # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
+    if realtime.choose_provider(body, user) == "gemini":
+        result = await gemini_live.create_session(body, user)
+    else:
+        result = await realtime.create_session(body, user=user)
     return RealtimeSessionResponse(success=True, **result)
 
 
