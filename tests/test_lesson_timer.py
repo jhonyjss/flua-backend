@@ -169,3 +169,78 @@ def test_activity_storage_error_is_an_error_so_the_client_retries(client, auth_h
 
 def test_activity_requires_auth(client):
     assert client.post("/api/users/me/lessons/L1/activity", json={"deltaSeconds": 10}).status_code in (401, 403)
+
+
+def _subscriber_usage_handler(state):
+    """A Pro subscriber (so the month's pool applies) with one lesson_time_usage row in `state`;
+    records every write to the lesson row and every seconds added to the month's pool."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if "stripe_subscriptions" in path:
+            return httpx.Response(200, json=[{"status": "active", "plan_level": "pro"}])
+        if "lesson_time_usage" in path:
+            if request.method == "GET":
+                rows = [state["row"]] if state["row"] else []
+                return httpx.Response(200, json=rows)
+            body = json.loads(request.content or b"{}")
+            state["writes"].append(body)
+            state["row"] = {**(state["row"] or {"id": "row1"}), **body}
+            return httpx.Response(201 if request.method == "POST" else 200, json=[{"id": "row1"}])
+        if "/rpc/" in path:
+            body = json.loads(request.content or b"{}")
+            state["pool_added"].append(body.get("p_delta"))
+            return httpx.Response(200, json=sum(state["pool_added"]))
+        return httpx.Response(200, json=[])
+    return handler
+
+
+def test_resent_heartbeat_counts_once_in_the_lesson_and_the_month(client, auth_headers, mock_transport):
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+    beat = {"deltaSeconds": 15, "heartbeatId": "8b0f6a52-4a0e-4c49-9a7d-0d3f5d6c1e01"}
+
+    first = client.post("/api/users/me/lessons/L1/time/heartbeat", json=beat, headers=auth_headers)
+    again = client.post("/api/users/me/lessons/L1/time/heartbeat", json=beat, headers=auth_headers)
+
+    assert first.json()["consumedSeconds"] == 15
+    assert again.status_code == 200
+    assert again.json()["consumedSeconds"] == 15
+    assert state["pool_added"] == [15]
+    assert state["row"]["last_heartbeat_id"] == "8b0f6a52-4a0e-4c49-9a7d-0d3f5d6c1e01"
+
+
+def test_heartbeats_with_different_ids_both_count(client, auth_headers, mock_transport):
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+
+    client.post("/api/users/me/lessons/L1/time/heartbeat",
+                json={"deltaSeconds": 15, "heartbeatId": "id-1"}, headers=auth_headers)
+    second = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                         json={"deltaSeconds": 20, "heartbeatId": "id-2"}, headers=auth_headers)
+
+    assert second.json()["consumedSeconds"] == 35
+    assert state["pool_added"] == [15, 20]
+
+
+def test_heartbeats_without_an_id_count_every_time(client, auth_headers, mock_transport):
+    # The site and older app builds send no id: each beat counts, as before.
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+
+    client.post("/api/users/me/lessons/L1/time/heartbeat", json={"deltaSeconds": 15}, headers=auth_headers)
+    second = client.post("/api/users/me/lessons/L1/time/heartbeat", json={"deltaSeconds": 15}, headers=auth_headers)
+
+    assert second.json()["consumedSeconds"] == 30
+    assert state["pool_added"] == [15, 15]
+    assert all("last_heartbeat_id" not in write for write in state["writes"])
+
+
+def test_heartbeat_id_longer_than_64_chars_is_refused(client, auth_headers, mock_transport):
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+
+    res = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                      json={"deltaSeconds": 15, "heartbeatId": "x" * 65}, headers=auth_headers)
+
+    assert res.status_code == 422
+    assert state["writes"] == []

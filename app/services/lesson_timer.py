@@ -74,17 +74,23 @@ async def get_status(user_id: str, lesson_id: str) -> dict:
     return _status(consumed, pool)
 
 
-async def _add_to_lesson(user_id: str, lesson_id: str, delta: int) -> int:
-    """The lesson's consumed seconds after this beat; what was stored before it if the write fails."""
+async def _add_to_lesson(user_id: str, lesson_id: str, delta: int, heartbeat_id: str | None) -> tuple[int, bool]:
+    """The lesson's consumed seconds after this beat, and whether the beat counted. A beat whose id
+    is the lesson's last counted one was counted already (its answer was lost): nothing is added.
+    If the write fails, what was stored before it (fail open, without pretending the lesson starts over)."""
     current = 0
     try:
         row = await db.select_one(_TABLE, {"user_id": user_id, "lesson_id": lesson_id})
         current = int((row or {}).get("consumed_seconds") or 0)
+        if heartbeat_id and row and row.get("last_heartbeat_id") == heartbeat_id:
+            return current, False
+        seen = {"last_heartbeat_id": heartbeat_id} if heartbeat_id else {}
         if row:
             await db.update(_TABLE, {"id": str(row["id"])}, {
                 "consumed_seconds": current + delta,
                 "limit_seconds": LESSON_LIMIT_SECONDS,
                 "updated_at": _now_iso(),
+                **seen,
             })
         else:
             await db.insert(_TABLE, {
@@ -92,18 +98,19 @@ async def _add_to_lesson(user_id: str, lesson_id: str, delta: int) -> int:
                 "lesson_id": lesson_id,
                 "consumed_seconds": current + delta,
                 "limit_seconds": LESSON_LIMIT_SECONDS,
+                **seen,
             })
-        return current + delta
+        return current + delta, True
     except Exception:
-        return current  # fail open, without pretending the lesson starts over
+        return current, True
 
 
-async def add_time(user_id: str, lesson_id: str, delta_seconds: int) -> dict:
+async def add_time(user_id: str, lesson_id: str, delta_seconds: int, heartbeat_id: str | None = None) -> dict:
     """Accumulate consumed time for (user, lesson), then spend the same seconds of the month's pool,
-    and return the merged status."""
+    and return the merged status. A resent beat (same `heartbeat_id` as the last counted) spends nothing."""
     delta = max(0, min(int(delta_seconds or 0), MAX_HEARTBEAT_DELTA))
-    consumed = await _add_to_lesson(user_id, lesson_id, delta)
-    pool = await voice_minutes.add_time(user_id, delta)
+    consumed, counted = await _add_to_lesson(user_id, lesson_id, delta, heartbeat_id)
+    pool = await voice_minutes.add_time(user_id, delta if counted else 0)
     return _status(consumed, pool)
 
 
