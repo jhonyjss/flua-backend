@@ -13,6 +13,7 @@ Design choices:
   backwards.
 """
 import asyncio
+import logging
 from datetime import datetime, timezone
 
 from app.services import supabase_admin as db
@@ -24,6 +25,14 @@ LESSON_LIMIT_SECONDS = 10 * 60
 MAX_HEARTBEAT_DELTA = 90
 
 _TABLE = "lesson_time_usage"
+# Adds a beat with an id, or skips it when it is the lesson's last counted one, in one statement
+# (flueai migration 20261208_lesson_time_heartbeat_id).
+_HEARTBEAT_FN = "add_lesson_heartbeat"
+# PostgREST's answers when the migration is not applied yet: no such function, no such column.
+_MISSING_IN_SCHEMA = ("PGRST202", "PGRST204")
+
+logger = logging.getLogger(__name__)
+_warned_missing_fn = False
 
 
 def _now_iso() -> str:
@@ -78,19 +87,53 @@ async def _add_to_lesson(user_id: str, lesson_id: str, delta: int, heartbeat_id:
     """The lesson's consumed seconds after this beat, and whether the beat counted. A beat whose id
     is the lesson's last counted one was counted already (its answer was lost): nothing is added.
     If the write fails, what was stored before it (fail open, without pretending the lesson starts over)."""
+    if heartbeat_id:
+        try:
+            return await _add_beat_with_id(user_id, lesson_id, delta, heartbeat_id)
+        except Exception as err:
+            if not _says_missing_in_schema(err):
+                logger.warning("lesson time: heartbeat not added, failing open (%s)", type(err).__name__)
+                return await _lesson_consumed(user_id, lesson_id), True
+            _warn_missing_fn_once()
+    return await _add_by_hand(user_id, lesson_id, delta)
+
+
+async def _add_beat_with_id(user_id: str, lesson_id: str, delta: int, heartbeat_id: str) -> tuple[int, bool]:
+    """One atomic add-or-skip: two concurrent beats with the same id can't both count."""
+    result = await db.rpc(_HEARTBEAT_FN, {
+        "p_user_id": user_id,
+        "p_lesson_id": lesson_id,
+        "p_delta": delta,
+        "p_heartbeat_id": heartbeat_id,
+        "p_limit": LESSON_LIMIT_SECONDS,
+    })
+    return int(result["consumed_seconds"]), bool(result["counted"])
+
+
+def _says_missing_in_schema(err: Exception) -> bool:
+    return any(code in str(getattr(err, "detail", "")) for code in _MISSING_IN_SCHEMA)
+
+
+def _warn_missing_fn_once() -> None:
+    """A deploy before the flueai migration: the beat counts by the old path (without its id), so lesson
+    time keeps counting. Warned once per process, not on every beat."""
+    global _warned_missing_fn
+    if not _warned_missing_fn:
+        _warned_missing_fn = True
+        logger.warning("lesson time: %s missing, counting heartbeats without their id", _HEARTBEAT_FN)
+
+
+async def _add_by_hand(user_id: str, lesson_id: str, delta: int) -> tuple[int, bool]:
+    """Read, add and write, for beats without an id (the site, older apps): each one counts."""
     current = 0
     try:
         row = await db.select_one(_TABLE, {"user_id": user_id, "lesson_id": lesson_id})
         current = int((row or {}).get("consumed_seconds") or 0)
-        if heartbeat_id and row and row.get("last_heartbeat_id") == heartbeat_id:
-            return current, False
-        seen = {"last_heartbeat_id": heartbeat_id} if heartbeat_id else {}
         if row:
             await db.update(_TABLE, {"id": str(row["id"])}, {
                 "consumed_seconds": current + delta,
                 "limit_seconds": LESSON_LIMIT_SECONDS,
                 "updated_at": _now_iso(),
-                **seen,
             })
         else:
             await db.insert(_TABLE, {
@@ -98,7 +141,6 @@ async def _add_to_lesson(user_id: str, lesson_id: str, delta: int, heartbeat_id:
                 "lesson_id": lesson_id,
                 "consumed_seconds": current + delta,
                 "limit_seconds": LESSON_LIMIT_SECONDS,
-                **seen,
             })
         return current + delta, True
     except Exception:

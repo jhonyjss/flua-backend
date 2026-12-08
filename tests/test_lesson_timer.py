@@ -1,7 +1,11 @@
 """Server-enforced per-lesson time budget: 10 min for everyone, plus the month's pool for subscribers."""
 import json
+import logging
 
 import httpx
+import pytest
+
+from app.services import lesson_timer
 
 
 def _free_subscription_handler(extra=None):
@@ -186,12 +190,29 @@ def _subscriber_usage_handler(state):
             state["writes"].append(body)
             state["row"] = {**(state["row"] or {"id": "row1"}), **body}
             return httpx.Response(201 if request.method == "POST" else 200, json=[{"id": "row1"}])
-        if "/rpc/" in path:
+        if path.endswith("/rpc/add_lesson_heartbeat"):
+            return _lesson_heartbeat_fn(state, json.loads(request.content or b"{}"))
+        if path.endswith("/rpc/add_voice_seconds"):
             body = json.loads(request.content or b"{}")
             state["pool_added"].append(body.get("p_delta"))
             return httpx.Response(200, json=sum(state["pool_added"]))
         return httpx.Response(200, json=[])
     return handler
+
+
+def _lesson_heartbeat_fn(state, params):
+    """public.add_lesson_heartbeat as PostgREST answers it (flueai migration 20261208): one statement that adds
+    the beat unless the row's last_heartbeat_id is already this one. `state["heartbeat_fn"]` overrides it."""
+    state.setdefault("heartbeat_calls", []).append(params)
+    if state.get("heartbeat_fn") is not None:
+        return state["heartbeat_fn"](params)
+    row = state["row"]
+    if row and row.get("last_heartbeat_id") == params["p_heartbeat_id"]:
+        return httpx.Response(200, json={"consumed_seconds": row.get("consumed_seconds", 0), "counted": False})
+    consumed = int((row or {}).get("consumed_seconds") or 0) + params["p_delta"]
+    state["row"] = {**(row or {"id": "row1"}), "consumed_seconds": consumed,
+                    "limit_seconds": params["p_limit"], "last_heartbeat_id": params["p_heartbeat_id"]}
+    return httpx.Response(200, json={"consumed_seconds": consumed, "counted": True})
 
 
 def test_resent_heartbeat_counts_once_in_the_lesson_and_the_month(client, auth_headers, mock_transport):
@@ -243,4 +264,94 @@ def test_heartbeat_id_longer_than_64_chars_is_refused(client, auth_headers, mock
                       json={"deltaSeconds": 15, "heartbeatId": "x" * 65}, headers=auth_headers)
 
     assert res.status_code == 422
+    assert state["writes"] == []
+
+
+def test_heartbeat_with_an_id_is_one_atomic_call_to_the_database(client, auth_headers, mock_transport):
+    # Read-compare-write let two concurrent beats with one id both count; the function adds or skips in one
+    # statement, so the lesson row is never written by hand for a beat with an id.
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+
+    res = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                      json={"deltaSeconds": 15, "heartbeatId": "beat-1"}, headers=auth_headers)
+
+    assert res.json()["consumedSeconds"] == 15
+    assert state["heartbeat_calls"] == [{
+        "p_user_id": "00000000-0000-0000-0000-000000000001", "p_lesson_id": "L1",
+        "p_delta": 15, "p_heartbeat_id": "beat-1", "p_limit": 600,
+    }]
+    assert state["writes"] == []
+
+
+def test_beat_a_concurrent_twin_already_counted_spends_nothing(client, auth_headers, mock_transport):
+    # The row read here does not show the id yet (the twin beat commits in between): only the function's
+    # answer says whether this beat counted.
+    state = {"row": {"id": "row1", "consumed_seconds": 30}, "writes": [], "pool_added": []}
+    state["heartbeat_fn"] = lambda params: httpx.Response(200, json={"consumed_seconds": 45, "counted": False})
+    mock_transport(_subscriber_usage_handler(state))
+
+    res = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                      json={"deltaSeconds": 15, "heartbeatId": "beat-1"}, headers=auth_headers)
+
+    assert res.status_code == 200
+    assert res.json()["consumedSeconds"] == 45
+    assert state["pool_added"] == []
+    assert state["writes"] == []
+
+
+def test_heartbeat_id_with_uppercase_letters_is_opaque(client, auth_headers, mock_transport):
+    state = {"row": None, "writes": [], "pool_added": []}
+    mock_transport(_subscriber_usage_handler(state))
+    beat = {"deltaSeconds": 15, "heartbeatId": "8B0F6A52-4A0E-4C49-9A7D-0D3F5D6C1E01"}
+
+    first = client.post("/api/users/me/lessons/L1/time/heartbeat", json=beat, headers=auth_headers)
+    again = client.post("/api/users/me/lessons/L1/time/heartbeat", json=beat, headers=auth_headers)
+
+    assert first.status_code == 200
+    assert again.json()["consumedSeconds"] == 15
+    assert state["pool_added"] == [15]
+    assert [call["p_heartbeat_id"] for call in state["heartbeat_calls"]] == [
+        "8B0F6A52-4A0E-4C49-9A7D-0D3F5D6C1E01", "8B0F6A52-4A0E-4C49-9A7D-0D3F5D6C1E01",
+    ]
+
+
+@pytest.mark.parametrize(("status", "code"), [(404, "PGRST202"), (400, "PGRST204")], ids=["no-function", "no-column"])
+def test_before_the_migration_a_beat_with_an_id_still_counts(
+    client, auth_headers, mock_transport, monkeypatch, caplog, status, code,
+):
+    # A backend deployed before the flueai migration: PostgREST knows no add_lesson_heartbeat (or no
+    # last_heartbeat_id). Lesson time keeps counting by the old path, without the id, and one warning says why.
+    monkeypatch.setattr(lesson_timer, "_warned_missing_fn", False)
+    state = {"row": None, "writes": [], "pool_added": []}
+    state["heartbeat_fn"] = lambda params: httpx.Response(status, json={
+        "code": code, "details": None, "hint": None, "message": "Could not find it in the schema cache",
+    })
+    mock_transport(_subscriber_usage_handler(state))
+
+    with caplog.at_level(logging.WARNING, logger="app.services.lesson_timer"):
+        first = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                            json={"deltaSeconds": 15, "heartbeatId": "beat-1"}, headers=auth_headers)
+        second = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                             json={"deltaSeconds": 20, "heartbeatId": "beat-2"}, headers=auth_headers)
+
+    assert first.status_code == 200
+    assert second.json()["consumedSeconds"] == 35
+    assert state["pool_added"] == [15, 20]
+    assert all("last_heartbeat_id" not in write for write in state["writes"])
+    assert len([r for r in caplog.records if "add_lesson_heartbeat missing" in r.getMessage()]) == 1
+
+
+def test_other_database_error_on_a_beat_with_an_id_fails_open(client, auth_headers, mock_transport):
+    # Not a missing migration: the stored time comes back as it is, nothing is written by hand (a beat the
+    # function may have counted must not be added twice), and the lesson goes on.
+    state = {"row": {"id": "row1", "consumed_seconds": 30}, "writes": [], "pool_added": []}
+    state["heartbeat_fn"] = lambda params: httpx.Response(500, json={"code": "XX000", "message": "boom"})
+    mock_transport(_subscriber_usage_handler(state))
+
+    res = client.post("/api/users/me/lessons/L1/time/heartbeat",
+                      json={"deltaSeconds": 15, "heartbeatId": "beat-1"}, headers=auth_headers)
+
+    assert res.status_code == 200
+    assert res.json()["consumedSeconds"] == 30
     assert state["writes"] == []
