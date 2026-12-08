@@ -174,10 +174,12 @@ def test_token_is_one_use_and_locks_model_voice_instructions_tool_and_turns(
     instructions = setup["systemInstruction"]["parts"][0]["text"]
     assert instructions == res.json()["instructions"]
     assert "id=c-my-name-is" in instructions and "Diga o seu nome para a Flua." in instructions
-    # registrar_resultado, non-blocking: Flua keeps talking while the app answers it.
+    # registrar_resultado, blocking: Flua waits for the app's answer before she goes on (review, 08/12).
     [declaration] = setup["tools"][0]["functionDeclarations"]
     assert declaration["name"] == "registrar_resultado"
-    assert declaration["behavior"] == "NON_BLOCKING"
+    assert declaration["behavior"] == "BLOCKING"
+    # BLOCKING holds only in the default or MINIMAL thinking mode: no thinkingConfig is set.
+    assert "thinkingConfig" not in setup["generationConfig"]
     params = declaration["parameters"]
     assert params["required"] == ["item_id", "etapa", "resultado", "o_que_ouviu"]
     assert params["properties"]["resultado"]["enum"] == ["correto", "parcial", "incorreto", "fora_do_roteiro"]

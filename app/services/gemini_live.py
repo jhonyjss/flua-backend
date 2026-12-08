@@ -43,12 +43,13 @@ def _rfc3339(moment: datetime) -> str:
 
 
 def _guided_tool() -> dict:
-    """registrar_resultado as a Gemini function declaration. NON_BLOCKING: Flua keeps talking while the app
-    answers it, so the app (not the tool call) decides when the lesson advances."""
+    """registrar_resultado as a Gemini function declaration. BLOCKING: Flua waits for the app's answer (the
+    next step) before she goes on, so she never praises a repetition the app then rejects. BLOCKING is valid
+    on gemini-4-live only in the default or MINIMAL thinking mode: setup_config sets no thinkingConfig."""
     return {
         "name": GUIDED_LESSON_TOOL["name"],
         "description": GUIDED_LESSON_TOOL["description"],
-        "behavior": "NON_BLOCKING",
+        "behavior": "BLOCKING",
         "parameters": GUIDED_LESSON_TOOL["parameters"],
     }
 
