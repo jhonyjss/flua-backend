@@ -18,6 +18,7 @@ from app.services import (
     guided_access,
     learner_transcript,
     lesson_timer,
+    plantao,
     realtime,
     voice_metrics,
     voice_minutes,
@@ -72,6 +73,28 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
     )
 
 
+PLANTAO_FREE_SPENT = {
+    "code": "plantao_free_minutes_exhausted",
+    "message": "Seus 2 minutos grátis do Plantão acabaram.",
+}
+TOPIC_REFUSED = {"code": "topic_refused", "message": "Esse assunto não dá para o Plantão. Escolha outro."}
+
+
+async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
+    """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
+    minutes; then the topic's moderation. Access goes first, so a refused account costs no OpenAI call."""
+    try:
+        refused = await plantao.refusal(user.id)
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
+    if refused == "month_spent":
+        raise HTTPException(status_code=403, detail=MONTH_SPENT)
+    if refused == "free_spent":
+        raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
+    if await plantao.topic_is_improper(body.plantao.topic):
+        raise HTTPException(status_code=422, detail=TOPIC_REFUSED)
+
+
 @router.post("/session", response_model=RealtimeSessionResponse)
 async def create_session(
     body: RealtimeSessionRequest,
@@ -97,6 +120,8 @@ async def create_session(
         await _guard_guided_lesson(body.lessonId, user)
     if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
+    if body.mode == "plantao":
+        await _guard_plantao(body, user)
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     if realtime.choose_provider(body, user) == "gemini":
         result = await gemini_live.create_session(body, user)

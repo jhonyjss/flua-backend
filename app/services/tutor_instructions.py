@@ -688,6 +688,78 @@ def _build_mode_prompt_english(
     return "\n\n".join([sections[0], *shared, *sections[1:], f"# Como começar\nVocê fala primeiro, imediatamente ao conectar. {greeting}"])
 
 
+# ── Plantão com a Flua (app only; flueai-app docs/specs/2026-12-08-plantao-com-a-flua.md) ─────────────
+# A conversation on the learner's topic, in the language they chose, at the level they say they are. Built from
+# the same shared sections as the other English prompts; the form's fields arrive validated (schemas.realtime).
+
+PLANTAO_EXPLAIN_LINE = "Se não entender alguma coisa, é só pedir que eu explico em português."
+
+_PLANTAO_LEVELS = {
+    "starting": ("Começando", (
+        "frases bem curtas, palavras muito comuns e fala lenta e clara; se ele não entender, diga de novo com "
+        "outras palavras"
+    )),
+    "basic": ("Básico", "frases curtas, palavras comuns e fala clara"),
+    "intermediate": ("Intermediário", "inglês do dia a dia, com frases completas"),
+    "advanced": ("Avançado", "inglês natural, como entre nativos"),
+}
+
+_PLANTAO_LANGUAGE = {"en": "inglês", "pt": "português"}
+
+
+def _plantao_language(language: str, english_level: str) -> str:
+    if language == "pt":
+        return "# Idioma\n" + "\n".join([
+            "- Só existem português do Brasil e inglês americano: nunca outra língua, nem uma palavra solta.",
+            ("- Conduza a conversa em português do Brasil. Traga frases em inglês sobre o assunto para o aluno "
+             "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer."),
+            f"- O inglês que você traz segue o nível dele: {english_level}.",
+            "- Se o aluno responder em inglês, responda em inglês e volte ao português na fala seguinte.",
+        ])
+    return "# Idioma\n" + "\n".join([
+        "- Só existem inglês americano e português do Brasil: nunca outra língua, nem uma palavra solta.",
+        (f"- Conduza a conversa em inglês americano, no nível dele: {english_level}. Ajuste à compreensão dele; "
+         "se não entender, reformule mais simples."),
+        "- Português só para explicar, quando ele pedir (ver Explicação em português).",
+    ])
+
+
+def build_plantao_instructions(*, topic: str, language: str, level: str, student_name: str) -> str:
+    name_ref = student_name.split()[0] if student_name.strip() else ""
+    topic = cap_topic(topic)
+    level_label, english_level = _PLANTAO_LEVELS[level]
+    language_label = _PLANTAO_LANGUAGE[language]
+    plantao = f"""# Plantão
+- O aluno escolheu o assunto: {topic}. Converse sobre ele, uma pergunta por vez. Se o aluno mudar de assunto, siga o novo.
+- O aluno disse que o nível dele é {level_label}.
+- Não há metas, pontuação nem roteiro: é uma conversa. Depois de duas falas suas com pergunta, a próxima não tem pergunta — só reaja ou comente e deixe o aluno continuar."""
+    correction = """# Correção
+- Faça no máximo UMA correção por fala, e só de erro que muda o sentido ou que se repete. Refaça a frase do aluno do jeito certo dentro da sua resposta e siga a conversa, sem pedir repetição.
+- NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
+    explain = f"""# Explicação em português
+- Quando o aluno pedir explicação em português, ou o app pedir, explique em português, em até duas frases, a última coisa que você disse. Depois volte à conversa em {language_label}."""
+    who = f"cumprimente {name_ref} pelo nome" if name_ref else "cumprimente o aluno"
+    opening = (
+        f"# Como começar\nVocê fala primeiro, imediatamente ao conectar. Até 3 frases curtas, em {language_label}: "
+        f"{who}, diga o assunto e faça a primeira pergunta curta sobre ele. Inclua sempre esta frase, em português, "
+        f'mesmo numa conversa em inglês: "{PLANTAO_EXPLAIN_LINE}" Depois PARE e espere.'
+    )
+    return "\n\n".join([
+        _role_en("conversar com o aluno sobre o assunto que ele escolheu, para ele praticar inglês falando."),
+        _TONE_EN,
+        _plantao_language(language, english_level),
+        _name_en(name_ref),
+        _PRECISION_EN,
+        _ACCENT_EN,
+        _ERRORS_EN,
+        _NEVER_SAY_EN,
+        plantao,
+        correction,
+        explain,
+        opening,
+    ])
+
+
 def _build_instructions_english(
     level: str, scenario: str, lesson_context: str, student_name: str,
     explanation_language: str = "pt", learning_goals: list[str] | None = None,

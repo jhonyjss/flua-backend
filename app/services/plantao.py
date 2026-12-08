@@ -10,16 +10,25 @@ Failure policy, as guided_access:
   paying learner out.
 - Unreadable free minutes for a known non-subscriber is an error (PlantaoUnavailable), never a guess.
 """
+import logging
 from dataclasses import dataclass
+from typing import Literal
 
+from app.core.config import get_settings
+from app.core.http import http_client
 from app.services import supabase_admin as db
 from app.services import voice_minutes
 from app.services.conversation_credits import is_admin
 from app.services.user_data import get_subscription
 
 FREE_SECONDS = 2 * 60
+MODERATION_MODEL = "omni-moderation-latest"
+MODERATION_TIMEOUT_S = 5.0
 
 _FREE_TABLE = "plantao_free_minutes"
+UNAVAILABLE = {"code": "plantao_unavailable", "message": "Não foi possível abrir o Plantão agora. Tente de novo."}
+
+logger = logging.getLogger(__name__)
 
 
 class PlantaoUnavailable(Exception):
@@ -57,3 +66,30 @@ async def get_context(user_id: str) -> Context:
         return Context("form", None, month["remainingSeconds"] if month["applies"] else None)
     free = await free_seconds_remaining(user_id)
     return Context("form" if free > 0 else "plans", free, None)
+
+
+async def refusal(user_id: str) -> Literal["month_spent", "free_spent"] | None:
+    """Why this account may not start a Plantão now, or None. Raises PlantaoUnavailable."""
+    if await is_admin(user_id):
+        return None
+    if await _is_subscriber(user_id):
+        return "month_spent" if (await voice_minutes.get_status(user_id))["expired"] else None
+    return "free_spent" if await free_seconds_remaining(user_id) <= 0 else None
+
+
+async def topic_is_improper(topic: str) -> bool:
+    """OpenAI's moderation of the learner's topic, before a session opens on it. Fails OPEN (logged): the
+    voice model keeps its own safety, and a moderation outage should not close the Plantão."""
+    settings = get_settings()
+    try:
+        async with http_client(timeout=MODERATION_TIMEOUT_S) as client:
+            res = await client.post(
+                "https://api.openai.com/v1/moderations",
+                json={"model": MODERATION_MODEL, "input": topic},
+                headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+            )
+        res.raise_for_status()
+        return bool(res.json()["results"][0]["flagged"])
+    except Exception as err:
+        logger.warning("plantao: topic moderation unavailable, letting it through (%s)", type(err).__name__)
+        return False

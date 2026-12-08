@@ -7,8 +7,6 @@ from app.services import plantao
 
 router = APIRouter(prefix="/api/plantao", tags=["plantao"])
 
-UNAVAILABLE = {"code": "plantao_unavailable", "message": "Não foi possível abrir o Plantão agora. Tente de novo."}
-
 
 @router.get("/context", response_model=PlantaoContext)
 async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
@@ -16,7 +14,7 @@ async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
     try:
         ctx = await plantao.get_context(user.id)
     except plantao.PlantaoUnavailable as err:
-        raise HTTPException(503, UNAVAILABLE) from err
+        raise HTTPException(503, plantao.UNAVAILABLE) from err
     return PlantaoContext(
         destination=ctx.destination,
         freeSecondsRemaining=ctx.free_seconds_remaining,
