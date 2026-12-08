@@ -126,6 +126,11 @@ class GuidedLessonAccess(BaseModel):
     trialLimit: int
 
 
+class LearnerTranscriptResponse(BaseModel):
+    """POST /api/realtime/learner-transcript: the Transcrição de conferência (flueai-app ADR 0003)."""
+    text: str
+
+
 class RealtimeSessionResponse(BaseModel):
     success: bool
     # Which provider the session is on, for the whole session and its resumptions.
