@@ -45,6 +45,10 @@ def metrics_row(user_id: str, body: SessionMetricsRequest) -> dict:
         "unreadable_evaluations": body.unreadableEvaluations,
         "reconnects": body.reconnects,
         "ended_by": body.endedBy,
+        "transcript_checks": body.transcriptChecks,
+        "transcript_fallbacks": body.transcriptFallbacks,
+        "transcript_disagreements": body.transcriptDisagreements,
+        "transcript_ms_max": body.transcriptMsMax,
     }
 
 
