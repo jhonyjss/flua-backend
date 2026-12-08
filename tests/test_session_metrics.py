@@ -92,8 +92,40 @@ def test_metrics_insert_one_snake_case_row_for_the_user(client, auth_headers, mo
             "unreadable_evaluations": 0,
             "reconnects": 1,
             "ended_by": "learner",
+            # Sent without the Transcrição de conferência counters (the web, older app builds): zeros.
+            "transcript_checks": 0,
+            "transcript_fallbacks": 0,
+            "transcript_disagreements": 0,
+            "transcript_ms_max": 0,
         },
     }]
+
+
+def test_metrics_keep_the_gemini_transcript_counters(client, auth_headers, mock_transport):
+    # flueai-app docs/specs/2026-12-08-gemini-transcricao-conferencia.md, seam B.
+    captured: list = []
+    mock_transport(recording_supabase(captured))
+    body = {
+        **LESSON_BODY,
+        "client": "app",
+        "mode": "guided_lesson",
+        "model": "gemini-4-live",
+        "transcriptChecks": 12,
+        "transcriptFallbacks": 2,
+        "transcriptDisagreements": 3,
+        "transcriptMsMax": 2840,
+    }
+
+    res = client.post("/api/realtime/session-metrics", json=body, headers=auth_headers)
+
+    assert res.status_code == 201
+    row = captured[0]["row"]
+    assert (
+        row["transcript_checks"],
+        row["transcript_fallbacks"],
+        row["transcript_disagreements"],
+        row["transcript_ms_max"],
+    ) == (12, 2, 3, 2840)
 
 
 def test_metrics_defaults_for_a_conversation_where_the_learner_never_spoke(client, auth_headers, mock_transport):
@@ -153,6 +185,10 @@ def test_metrics_require_auth(client, mock_transport):
         ("openingSeconds", 7200.5),
         ("goalsReached", 101),
         ("reconnects", 1001),
+        ("transcriptChecks", 2001),
+        ("transcriptFallbacks", -1),
+        ("transcriptDisagreements", 2001),
+        ("transcriptMsMax", 60_001),
         ("outcomes", {"parcial": 2001}),
         ("model", "m" * 65),
         ("promptVersion", "v" * 129),

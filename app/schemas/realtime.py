@@ -126,6 +126,11 @@ class GuidedLessonAccess(BaseModel):
     trialLimit: int
 
 
+class LearnerTranscriptResponse(BaseModel):
+    """POST /api/realtime/learner-transcript: the Transcrição de conferência (flueai-app ADR 0003)."""
+    text: str
+
+
 class RealtimeSessionResponse(BaseModel):
     success: bool
     # Which provider the session is on, for the whole session and its resumptions.
@@ -181,3 +186,8 @@ class SessionMetricsRequest(BaseModel):
     unreadableEvaluations: int = Field(ge=0, le=1000)
     reconnects: int = Field(ge=0, le=1000)
     endedBy: Literal["learner", "time", "left", "error"]
+    # Gemini's Transcrição de conferência (flueai-app ADR 0003). Optional: the web and older app builds send none.
+    transcriptChecks: int = Field(0, ge=0, le=2000)
+    transcriptFallbacks: int = Field(0, ge=0, le=2000)
+    transcriptDisagreements: int = Field(0, ge=0, le=2000)
+    transcriptMsMax: int = Field(0, ge=0, le=60_000)

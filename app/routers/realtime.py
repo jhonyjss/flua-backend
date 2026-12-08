@@ -1,10 +1,13 @@
-"""POST /api/realtime/session — OpenAI Realtime ephemeral client secret; /session-metrics — its counters."""
-from fastapi import APIRouter, Depends, HTTPException
+"""POST /api/realtime/session — the voice session's ephemeral secret; /session-metrics — its counters;
+/learner-transcript — the Transcrição de conferência of a Gemini turn (flueai-app ADR 0003)."""
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.auth import AuthUser
+from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
 from app.schemas.learning import OkResponse
 from app.schemas.realtime import (
+    LearnerTranscriptResponse,
     RealtimeSessionRequest,
     RealtimeSessionResponse,
     SessionMetricsRequest,
@@ -13,6 +16,7 @@ from app.services import (
     conversation_credits,
     gemini_live,
     guided_access,
+    learner_transcript,
     lesson_timer,
     realtime,
     voice_metrics,
@@ -27,13 +31,14 @@ MONTH_SPENT = {
 }
 
 
-async def _guard_guided_lesson(body: RealtimeSessionRequest, user: AuthUser) -> None:
+async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = True) -> None:
     """Guided voice lessons: subscribers, or one of a non-subscriber's trial lessons, within the
     lesson's time budget and, for subscribers, the month's minutes. Time is checked first so a spent
-    lesson never takes a trial."""
+    lesson never takes a trial. With claim=False (a lesson already running) nothing is written: a
+    non-subscriber passes only for a trial already taken for this lesson."""
     if await conversation_credits.is_admin(user.id):
         return
-    time = await lesson_timer.get_status(user.id, body.lessonId)
+    time = await lesson_timer.get_status(user.id, lesson_id)
     if time["expiredReason"] == "month":
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
     if time["expired"]:
@@ -41,8 +46,11 @@ async def _guard_guided_lesson(body: RealtimeSessionRequest, user: AuthUser) -> 
             status_code=403,
             detail={"code": "lesson_time_expired", "message": "O tempo desta aula acabou."},
         )
-    access = await guided_access.authorize(user.id, body.lessonId)
-    if access.can_start:
+    if claim:
+        access = await guided_access.authorize(user.id, lesson_id)
+    else:
+        access = await guided_access.get_access(user.id, lesson_id)
+    if access.can_start and (claim or access.reason != "trial_available"):
         return
     if access.reason == "trial_used":
         raise HTTPException(
@@ -86,7 +94,7 @@ async def create_session(
                 },
             )
     if body.mode == "guided_lesson":
-        await _guard_guided_lesson(body, user)
+        await _guard_guided_lesson(body.lessonId, user)
     if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
@@ -106,3 +114,32 @@ async def save_session_metrics(
     """One row of counters per voice session, sent once by the client when it ends."""
     await voice_metrics.save(user.id, body)
     return OkResponse()
+
+
+@router.post("/learner-transcript", response_model=LearnerTranscriptResponse)
+async def learner_transcript_route(
+    request: Request,
+    lessonId: str = Query(..., min_length=1, max_length=64, pattern=r"^[a-z0-9-]+$"),
+    user: AuthUser = Depends(rate_limited("learner_transcript", max_requests=60, window_seconds=60)),
+) -> LearnerTranscriptResponse:
+    """The learner's turn transcribed apart from Gemini (flueai-app ADR 0003). Body: the turn's PCM (16 kHz,
+    16-bit mono), up to 15 s. Only for an account Gemini is on for, with the same access as the lesson."""
+    settings = get_settings()
+    if not settings.gemini_api_key or user.id.lower() not in settings.gemini_live_users:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "gemini_not_enabled", "message": "Esta conta não usa o Gemini."},
+        )
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > learner_transcript.MAX_PCM_BYTES:
+        raise HTTPException(413, "Áudio grande demais")
+    pcm = bytearray()
+    async for chunk in request.stream():
+        pcm.extend(chunk)
+        if len(pcm) > learner_transcript.MAX_PCM_BYTES:
+            raise HTTPException(413, "Áudio grande demais")
+    if not pcm or len(pcm) % 2:
+        raise HTTPException(422, "Áudio vazio ou cortado")
+    await _guard_guided_lesson(lessonId, user, claim=False)
+    text = await learner_transcript.transcribe(pcm, user)
+    return LearnerTranscriptResponse(text=text)
