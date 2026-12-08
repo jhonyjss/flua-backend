@@ -79,6 +79,10 @@ def _turn_detection(turn_mode: str) -> dict:
     }
 SESSION_TIMEOUT_S = 18.0
 MAX_RETRIES = 1
+# What the app shows when the voice provider fails; the same for OpenAI and Gemini (flueai-app spec
+# 2026-12-08-gemini-live, "Erros"): 504 for a timeout or network error, 502 for an error answer.
+UNAVAILABLE = "O serviço de voz está temporariamente indisponível. Tente novamente."
+UPSTREAM_ERROR = "O serviço de voz retornou um erro. Tente novamente em instantes."
 
 
 def _resolve_student_name(req: RealtimeSessionRequest, user: AuthUser | None) -> str:
@@ -313,7 +317,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
                 await asyncio.sleep(0.5 * (attempt + 1))
                 continue
             logger.warning("realtime session timeout after retries: %s", last_error)
-            raise HTTPException(504, "O serviço de voz está temporariamente indisponível. Tente novamente.") from err
+            raise HTTPException(504, UNAVAILABLE) from err
 
         if res.status_code >= 500 and attempt < MAX_RETRIES:
             last_error = res.text[:200]
@@ -321,7 +325,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
             continue
         if res.status_code != 200:
             logger.warning("realtime upstream error %s: %s", res.status_code, res.text[:200])
-            raise HTTPException(502, "O serviço de voz retornou um erro. Tente novamente em instantes.")
+            raise HTTPException(502, UPSTREAM_ERROR)
 
         data = res.json()
         secret = data.get("value") or (data.get("client_secret") or {}).get("value")

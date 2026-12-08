@@ -243,6 +243,37 @@ def test_google_error_is_a_502_without_falling_back_to_openai(
     assert GEMINI_KEY not in res.text
 
 
+def test_google_rate_limit_answers_as_openai_rate_limit_does(
+    client, auth_headers, mock_transport, gemini_env, monkeypatch,
+):
+    # A 429 from Google is no retry and no fallback: the app gets what a 429 from OpenAI gives it.
+    calls = []
+    google = lambda request: httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED"}})
+    mock_transport(_with_google(calls, google=google))
+    on_gemini = client.post("/api/realtime/session", json=_gemini_body(), headers=auth_headers)
+
+    monkeypatch.setenv("GEMINI_LIVE_USER_IDS", "")
+    get_settings.cache_clear()
+    rest = _backend(plan_level="pro_monthly")
+    openai_calls = []
+
+    def openai_rate_limited(request):
+        if "client_secrets" in request.url.path:
+            openai_calls.append(request)
+            return httpx.Response(429, json={"error": {"code": "rate_limit_exceeded"}})
+        return rest(request)
+
+    mock_transport(openai_rate_limited)
+    on_openai = client.post("/api/realtime/session", json=_gemini_body(), headers=auth_headers)
+
+    assert _kinds(calls) == ["google"]
+    assert len(openai_calls) == 1
+    assert on_gemini.status_code == on_openai.status_code == 502
+    assert on_gemini.json()["detail"] == on_openai.json()["detail"] == (
+        "O serviço de voz retornou um erro. Tente novamente em instantes."
+    )
+
+
 def test_google_timeout_is_a_504_without_falling_back_to_openai(client, auth_headers, mock_transport, gemini_env):
     calls = []
 

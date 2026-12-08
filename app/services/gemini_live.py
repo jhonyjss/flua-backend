@@ -15,6 +15,8 @@ from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
 from app.services.realtime import (
     GUIDED_LESSON_TOOL,
+    UNAVAILABLE,
+    UPSTREAM_ERROR,
     build_tutor_instructions_from_request,
     prompt_version,
 )
@@ -34,9 +36,6 @@ LOCKED_SETUP_FIELDS = (
     "model,generationConfig,systemInstruction,tools,realtimeInputConfig,"
     "inputAudioTranscription,outputAudioTranscription,contextWindowCompression"
 )
-
-UNAVAILABLE = "O serviço de voz está temporariamente indisponível. Tente novamente."
-UPSTREAM_ERROR = "O serviço de voz retornou um erro. Tente novamente em instantes."
 
 
 def _rfc3339(moment: datetime) -> str:
