@@ -39,7 +39,10 @@ class CaseResult:
 
 def build_session(case: dict) -> tuple[RealtimeSessionRequest, dict]:
     req = RealtimeSessionRequest(**case["request"])
-    instructions = build_tutor_instructions_from_request(req, None, case.get("mistakes") or [])
+    # A Plantão case carries the summaries production would read for the learner (plantao.recent_summaries).
+    instructions = build_tutor_instructions_from_request(
+        req, None, case.get("mistakes") or [], plantao_summaries=case.get("summaries") or [],
+    )
     return req, session_config(req, None, instructions)
 
 

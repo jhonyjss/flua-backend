@@ -46,6 +46,15 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
   (a abertura foi de 5/15 a 2/15 sem mudar o prompt): rode o prompt antigo e o novo na mesma
   sessão, com `--runs 5`, e compare com `--against <resultado do antigo>`. O `baseline.json` é o
   prompt atual (desde a 2c, 5 rodadas).
+- Casos do Plantão com a Flua (`--mode plantao`, só no app): os textos da abertura e da explicação são cópias do
+  `plantao-machine.ts` do `flueai-app`. Um caso pode levar `summaries` (o que `plantao.recent_summaries` devolveria),
+  e o prompt é montado com eles. Ainda não entram no `baseline.json`. Primeiras rodadas (2026-12-09, 3 rodadas,
+  `gpt-realtime-2.1-mini`): 15/24 com o prompt do ticket 05, 20/24 com o prompt ajustado. O caso
+  `plantao-uma-correcao-por-fala` oscila entre 1/3 e 3/5: com três erros na fala, o modelo mini tende a corrigir mais
+  de um.
+- O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
+  aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
+  limite de frases. Não se sabe se, em áudio, ela fala duas vezes.
 - Os casos de abertura descrevem o alvo da etapa 2d (D1 = B). O baseline falha em parte deles de
   propósito.
 

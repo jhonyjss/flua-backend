@@ -252,6 +252,8 @@ def test_prompt_carries_the_topic_language_and_level(client, auth_headers, mock_
     assert "Conduza a conversa em inglês" in instructions
     assert "Jhony" in instructions
     assert "Se não entender alguma coisa, é só pedir que eu explico em português." in instructions
+    # The eval of ticket 07 caught her saying it in every turn.
+    assert "vai só na primeira fala: nunca a repita depois" in instructions
 
 
 def test_portuguese_plantao_leads_in_portuguese_with_english_phrases(client, auth_headers, mock_transport):
@@ -269,7 +271,8 @@ def test_prompt_never_corrects_writing(client, auth_headers, mock_transport):
     _start(client, auth_headers)
     instructions = _session(calls)["instructions"]
     assert "NUNCA corrija acento, vírgula, pontuação ou maiúscula" in instructions
-    assert "no máximo UMA correção por fala" in instructions
+    # Wording since the eval of ticket 07 (2026-12-09): the mini model corrected every error of a turn.
+    assert "No máximo UMA correção por fala, mesmo que o aluno cometa vários erros" in instructions
 
 
 def test_topic_text_cannot_open_a_new_section_of_the_prompt(client, auth_headers, mock_transport):

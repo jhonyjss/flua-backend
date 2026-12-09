@@ -771,17 +771,27 @@ def build_plantao_instructions(
 - O aluno disse que o nível dele é {level_label}.
 - Não há metas, pontuação nem roteiro: é uma conversa. Depois de duas falas suas com pergunta, a próxima não tem pergunta — só reaja ou comente e deixe o aluno continuar."""
     correction = """# Correção
-- Faça no máximo UMA correção por fala, e só de erro que muda o sentido ou que se repete. Refaça a frase do aluno do jeito certo dentro da sua resposta e siga a conversa, sem pedir repetição.
+- No máximo UMA correção por fala, mesmo que o aluno cometa vários erros: escolha o que mais atrapalha o sentido e deixe os outros passarem nesta fala.
+- Só corrija erro que muda o sentido ou que se repete. Frase certa não se refaz.
+- Para corrigir, use a forma certa só daquele trecho dentro da sua resposta e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
     explain = f"""# Explicação em português
 - Quando o aluno pedir explicação em português, ou o app pedir, explique em português, em até duas frases, a última coisa que você disse. Depois volte à conversa em {language_label}."""
-    who = f"cumprimente {name_ref} pelo nome" if name_ref else "cumprimente o aluno"
-    where = ", diga numa frase curta de onde vocês continuam (do último Plantão)" if history else ""
-    opening = (
-        f"# Como começar\nVocê fala primeiro, imediatamente ao conectar. Até 3 frases curtas, em {language_label}: "
-        f"{who}, diga o assunto{where} e faça a primeira pergunta curta sobre ele. Inclua sempre esta frase, em português, "
-        f'mesmo numa conversa em inglês: "{PLANTAO_EXPLAIN_LINE}" Depois PARE e espere.'
-    )
+    who = f"Cumprimente {name_ref} pelo nome" if name_ref else "Cumprimente o aluno"
+    steps = [
+        f"{who} e diga o assunto, numa frase só.",
+        *(["Diga numa frase curta de onde vocês continuam (do último Plantão)."] if history else []),
+        f'Diga esta frase, em português, mesmo numa conversa em inglês: "{PLANTAO_EXPLAIN_LINE}"',
+        "Termine com a primeira pergunta curta sobre o assunto.",
+    ]
+    opening = "\n".join([
+        "# Como começar",
+        (f"Você fala primeiro, imediatamente ao conectar. A primeira fala é em {language_label} e tem só estas "
+         "frases, nesta ordem:"),
+        *(f"{n}. {step}" for n, step in enumerate(steps, 1)),
+        ("Nada além delas. Depois PARE e espere. A frase da explicação em português vai só na primeira fala: "
+         "nunca a repita depois."),
+    ])
     return "\n\n".join([
         _role_en("conversar com o aluno sobre o assunto que ele escolheu, para ele praticar inglês falando."),
         _TONE_EN,
