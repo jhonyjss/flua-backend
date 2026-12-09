@@ -28,6 +28,32 @@ class PlantaoHeartbeat(BaseModel):
     heartbeatId: str = Field(min_length=1, max_length=64)
 
 
+class PlantaoTurn(BaseModel):
+    speaker: Literal["learner", "flua"]
+    text: str = Field(max_length=2000)
+
+
+class PlantaoSummaryRequest(BaseModel):
+    """The text of a finished Plantão, sent once for its summary (and again by the app's queue when the
+    answer is lost). The server keeps the summary and drops the turns."""
+
+    sessionId: UUID
+    topic: str = Field(min_length=1, max_length=120)
+    language: Literal["en", "pt"]
+    level: PlantaoLevel
+    turns: list[PlantaoTurn] = Field(max_length=400)
+
+
+class PlantaoSummary(BaseModel):
+    """A Resumo do Plantão, in Portuguese: what was talked about, where it stopped, what comes next, and the
+    errors that repeat."""
+
+    topics: list[str]
+    reached: str
+    nextTopics: list[str]
+    recurringErrors: list[str]
+
+
 class PlantaoTime(BaseModel):
     """What is left of this Plantão: the smaller of its 10 minutes and the month's minutes (subscribers) or
     the free minutes (accounts without a subscription)."""

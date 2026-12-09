@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     anthropic_model_sonnet: str = "claude-sonnet-4-20250514"
     openai_api_key: str = ""
     openai_voice_model: str = "gpt-4o-mini"
+    # The Resumo do Plantão: one cheap text call per Plantão, answered in JSON (services/plantao.py).
+    openai_plantao_summary_model: str = "gpt-4o-mini"
     # OpenAI Realtime (voice class). Env-overridable so models can be swapped
     # without a redeploy. Values must be valid IDs from GET /v1/models or the
     # session mint 404s (model_not_found) and voice breaks entirely.

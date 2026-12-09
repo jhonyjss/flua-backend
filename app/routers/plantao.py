@@ -1,8 +1,14 @@
 """Plantão com a Flua (app only). The session itself is minted by POST /api/realtime/session."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core.auth import AuthUser, get_current_user
-from app.schemas.plantao import PlantaoContext, PlantaoHeartbeat, PlantaoTime
+from app.schemas.plantao import (
+    PlantaoContext,
+    PlantaoHeartbeat,
+    PlantaoSummary,
+    PlantaoSummaryRequest,
+    PlantaoTime,
+)
 from app.services import plantao
 
 router = APIRouter(prefix="/api/plantao", tags=["plantao"])
@@ -19,10 +25,23 @@ async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
         destination=ctx.destination,
         freeSecondsRemaining=ctx.free_seconds_remaining,
         monthSecondsRemaining=ctx.month_seconds_remaining,
-        lastLevel=None,
-        lastTopic=None,
-        lastTopics=[],
+        lastLevel=ctx.last_level,
+        lastTopic=ctx.last_topic,
+        lastTopics=ctx.last_topics,
     )
+
+
+@router.post("/summaries", response_model=PlantaoSummary, responses={204: {"description": "Too short: no summary"}})
+async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(get_current_user)):
+    """The Resumo do Plantão of a finished session. 204 when the learner said less than two lines; the same
+    session again returns the kept summary. 503: nothing kept, send again."""
+    try:
+        summary = await plantao.summarize(user.id, body)
+    except plantao.SummaryUnavailable as err:
+        raise HTTPException(503, plantao.SUMMARY_UNAVAILABLE) from err
+    if summary is None:
+        return Response(status_code=204)
+    return PlantaoSummary(**summary)
 
 
 @router.post("/heartbeat", response_model=PlantaoTime)

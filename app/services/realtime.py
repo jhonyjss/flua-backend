@@ -8,7 +8,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
-from app.services import learner_memory
+from app.services import learner_memory, plantao
 from app.services.tutor_instructions import (
     build_plantao_instructions,
     build_tutor_instructions,
@@ -101,11 +101,12 @@ def _resolve_student_name(req: RealtimeSessionRequest, user: AuthUser | None) ->
 
 def build_tutor_instructions_from_request(
     req: RealtimeSessionRequest, user: AuthUser | None = None, recent_mistakes: list[dict] | None = None,
+    plantao_summaries: list[dict] | None = None,
 ) -> str:
     if req.mode == "plantao":
         return build_plantao_instructions(
             topic=req.plantao.topic, language=req.plantao.language, level=req.plantao.level,
-            student_name=_resolve_student_name(req, user),
+            student_name=_resolve_student_name(req, user), summaries=plantao_summaries,
         )
     return build_tutor_instructions(
         level=req.level,
@@ -294,10 +295,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
     """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}."""
     settings = get_settings()
     # Flua's memory of recent mistakes; the guided lesson follows the app's script and skips it, and the Plantão
-    # reads its own summaries instead (ticket 05).
+    # reads its own summaries instead.
     with_memory = user and req.mode not in ("guided_lesson", "plantao")
     mistakes = await learner_memory.recent(user.id) if with_memory else []
-    instructions = build_tutor_instructions_from_request(req, user, mistakes)
+    summaries = await plantao.recent_summaries(user.id) if user and req.mode == "plantao" else []
+    instructions = build_tutor_instructions_from_request(req, user, mistakes, summaries)
 
     goal_tool = uses_goal_tool(req)
     version = prompt_version()
