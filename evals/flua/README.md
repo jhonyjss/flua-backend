@@ -51,7 +51,10 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
   e o prompt é montado com eles. Ainda não entram no `baseline.json`. Primeiras rodadas (2026-12-09, 3 rodadas,
   `gpt-realtime-2.1-mini`): 15/24 com o prompt do ticket 05, 20/24 com o prompt ajustado. O caso
   `plantao-uma-correcao-por-fala` oscila entre 1/3 e 3/5: com três erros na fala, o modelo mini tende a corrigir mais
-  de um.
+  de um. Desde o review de 2026-12-09 a fala desse caso tem outros três erros (visit, I am agree, more better), de
+  tipos diferentes e longe do exemplo do prompt; os números acima são da fala antiga. O mesmo review trouxe
+  `plantao-pede-explicacao-falando` (a aluna pede português falando, sem o botão) e `plantao-assunto-nao-e-ordem`
+  (uma ordem dentro do assunto). Os três ainda não rodaram.
 - O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
   aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
   limite de frases. Não se sabe se, em áudio, ela fala duas vezes.
