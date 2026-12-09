@@ -131,17 +131,19 @@ async def _spend_free(user_id: str, delta: int) -> int:
         raise PlantaoUnavailable from err
 
 
-async def _free_beat(user_id: str, key: str, delta: int, heartbeat_id: str) -> tuple[int, bool, int]:
-    """A beat of an account without a subscription: (Plantão consumed, counted, free seconds left).
-    A new beat spends the free seconds BEFORE it counts in the Plantão's row: when they cannot be spent
-    nothing counted, and the resend with the same id spends and counts it. A resend that races its first
-    copy can spend the same free seconds twice; the app sends one beat at a time. Raises PlantaoUnavailable."""
+async def _free_beat(user_id: str, key: str, delta: int, heartbeat_id: str) -> tuple[int, bool, int, bool]:
+    """A beat of an account without a subscription: (Plantão consumed, counted, free seconds left, whether
+    free seconds were left before the beat). A new beat spends the free seconds BEFORE it counts in the
+    Plantão's row: when they cannot be spent nothing counted, and the resend with the same id spends and
+    counts it. A resend that races its first copy can spend the same free seconds twice; the app sends one
+    beat at a time. Raises PlantaoUnavailable."""
     if delta == 0 or await _is_resent(user_id, key, heartbeat_id):
         consumed, counted = await lesson_timer.count_beat(user_id, key, delta, heartbeat_id)
-        return consumed, counted, await free_seconds_remaining(user_id)
+        left = await free_seconds_remaining(user_id)
+        return consumed, counted, left, left > 0
     free_consumed = await _spend_free(user_id, delta)
     consumed, counted = await lesson_timer.count_beat(user_id, key, delta, heartbeat_id)
-    return consumed, counted, max(0, FREE_SECONDS - free_consumed)
+    return consumed, counted, max(0, FREE_SECONDS - free_consumed), free_consumed - delta < FREE_SECONDS
 
 
 async def _mark_study_day(user_id: str) -> int | None:
@@ -160,6 +162,8 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
     unlimited = await is_admin(user_id)
     # The account's own budget, when it limits this Plantão: the month's minutes or the free minutes.
     budget: tuple[str, int] | None = None
+    # Whether that budget had seconds before this beat: only then can the beat be a day of study.
+    had_balance = True
 
     if unlimited:
         consumed, counted = await lesson_timer.count_beat(user_id, key, delta, heartbeat_id)
@@ -168,8 +172,9 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
         pool = await voice_minutes.add_time(user_id, delta if counted else 0)
         if pool["applies"]:
             budget = ("month", pool["remainingSeconds"])
+            had_balance = pool["consumedSeconds"] - (delta if counted else 0) < pool["limitSeconds"]
     else:
-        consumed, counted, free_left = await _free_beat(user_id, key, delta, heartbeat_id)
+        consumed, counted, free_left, had_balance = await _free_beat(user_id, key, delta, heartbeat_id)
         budget = ("free", free_left)
     spent = delta if counted else 0
 
@@ -182,7 +187,7 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
         limited_by, remaining = budget
 
     reason = limited_by if limited_by and remaining == 0 else None
-    passed_two_minutes = counted and consumed - spent <= STREAK_AFTER_SECONDS < consumed
+    passed_two_minutes = counted and had_balance and consumed - spent <= STREAK_AFTER_SECONDS < consumed
     return {
         "limitSeconds": SESSION_SECONDS,
         "consumedSeconds": consumed,

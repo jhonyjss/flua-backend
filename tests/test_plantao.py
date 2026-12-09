@@ -476,6 +476,34 @@ def test_passing_two_minutes_marks_the_study_day_once(client, auth_headers, mock
     assert state["practice"] == [{"p_user_id": USER_ID, "p_time_seconds": 0, "p_lesson_completed": False}]
 
 
+def test_a_free_account_without_free_minutes_marks_no_study_day(client, auth_headers, mock_transport):
+    # The 2 free minutes are spent: 90 + 90 s of beats take the Plantão past 120 s, but it had no balance.
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=120))
+    first = _beat(client, auth_headers, "b1", delta=90).json()
+    second = _beat(client, auth_headers, "b2", delta=90).json()
+    assert second["consumedSeconds"] == 180
+    assert (first["streak"], second["streak"]) == (None, None)
+    assert state["practice"] == []
+
+
+def test_a_subscriber_without_month_minutes_marks_no_study_day(client, auth_headers, mock_transport):
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 105, "last": "b7"}}}
+    mock_transport(_time_backend(state, plan_level="starter", month_consumed=3600))
+    res = _beat(client, auth_headers, "b8", delta=30).json()  # 105 → 135
+    assert (res["consumedSeconds"], res["streak"]) == (135, None)
+    assert state["practice"] == []
+
+
+def test_the_free_beat_that_passes_two_minutes_with_balance_marks_the_day(client, auth_headers, mock_transport):
+    # 10 free seconds were left before the beat: the account had balance.
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 105, "last": "b7"}}}
+    mock_transport(_time_backend(state, free_consumed=110))
+    res = _beat(client, auth_headers, "b8", delta=30).json()  # 105 → 135
+    assert (res["streak"], res["expiredReason"]) == (5, "free")
+    assert len(state["practice"]) == 1
+
+
 def test_admin_has_no_limit_and_spends_nothing(client, auth_headers, mock_transport):
     state = {"rows": {f"plantao:{SESSION}": {"consumed": 600, "last": "b40"}}}
     mock_transport(_time_backend(state, role="admin"))
