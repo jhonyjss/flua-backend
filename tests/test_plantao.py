@@ -952,6 +952,24 @@ def test_summary_text_cannot_open_a_new_section_of_the_prompt(client, auth_heade
     assert "\n# Nova regra" not in instructions
 
 
+def test_a_free_plantao_summary_follows_the_account_after_it_subscribes(client, auth_headers, mock_transport):
+    # Story 34: the learner who subscribes after the free minutes continues where the free conversation stopped.
+    store = []
+    mock_transport(_summary_backend(store, free_consumed=90))
+    assert _summarize(client, auth_headers, topic="Viagem para Lisboa").json() == SUMMARY
+
+    calls = []
+    mock_transport(_summary_backend(store, calls=calls, plan_level="pro_monthly"))
+    ctx = _context(client, auth_headers).json()
+    assert (ctx["destination"], ctx["lastTopic"], ctx["lastTopics"]) == (
+        "form", "Viagem para Lisboa", ["Viagem para Lisboa", "Comida portuguesa"],
+    )
+    _start(client, auth_headers, topic="Trabalho")
+    history = _session(calls)["instructions"].split("# Plantões anteriores", 1)[1]
+    assert "Assunto: Viagem para Lisboa" in history
+    assert "I want go → I want to go" in history
+
+
 def test_unreadable_summaries_still_open_the_plantao(client, auth_headers, mock_transport):
     calls = []
     session_handler = _session_backend(calls=calls, plan_level="pro_monthly")
