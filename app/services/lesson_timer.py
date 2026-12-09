@@ -147,6 +147,12 @@ async def _add_by_hand(user_id: str, lesson_id: str, delta: int) -> tuple[int, b
         return current, True
 
 
+async def count_beat(user_id: str, lesson_id: str, delta: int, heartbeat_id: str) -> tuple[int, bool]:
+    """Count one beat with an id in the lesson's row, and nothing else: (consumed after it, whether it counted).
+    For a budget kept elsewhere (the Plantão's free minutes) that must also count a resent beat once."""
+    return await _add_to_lesson(user_id, lesson_id, delta, heartbeat_id)
+
+
 async def add_time(user_id: str, lesson_id: str, delta_seconds: int, heartbeat_id: str | None = None) -> dict:
     """Accumulate consumed time for (user, lesson), then spend the same seconds of the month's pool,
     and return the merged status. A resent beat (same `heartbeat_id` as the last counted) spends nothing."""

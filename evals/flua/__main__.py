@@ -94,7 +94,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.flua")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="roda os casos e compara com o baseline")
-    run.add_argument("--mode", choices=["lesson", "guided_lesson", "free_practice"])
+    run.add_argument("--mode", choices=["lesson", "guided_lesson", "free_practice", "plantao"])
     run.add_argument("--case", action="append", help="id do caso (repetível)")
     # The baseline's run count by default: results only compare at the same count.
     run.add_argument("--runs", type=int, default=json.loads(BASELINE.read_text())["runs"] if BASELINE.exists() else 5)

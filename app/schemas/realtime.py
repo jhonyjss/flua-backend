@@ -63,6 +63,16 @@ class ReviewPhrase(BaseModel):
     portuguese: str = Field(..., min_length=1, max_length=120)
 
 
+class PlantaoSession(BaseModel):
+    """The Plantão form (flueai-app docs/specs/2026-12-08-plantao-com-a-flua.md). `language` is the
+    language of the conversation, not the one being learned (always English in the app)."""
+    # Made by the app when the learner taps "Começar conversa"; keys the time and the summary.
+    sessionId: UUID
+    topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    language: Literal["en", "pt"]
+    level: Literal["starting", "basic", "intermediate", "advanced"]
+
+
 class RealtimeSessionRequest(BaseModel):
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
     scenario: str = "english-tutor"
@@ -77,7 +87,9 @@ class RealtimeSessionRequest(BaseModel):
     # student-led conversation (asks the goal first, no rigid syllabus).
     # "guided_lesson" is the app's voice lesson: the app owns the script and Flua
     # reports each evaluation through the registrar_resultado tool.
-    mode: Literal["lesson", "free_practice", "guided_lesson"] = "lesson"
+    # "plantao" is the app's Plantão com a Flua: a conversation on the learner's topic, with `plantao`.
+    mode: Literal["lesson", "free_practice", "guided_lesson", "plantao"] = "lesson"
+    plantao: PlantaoSession | None = None
     # Free practice only: a theme the client already chose (the app sends the
     # learner's unit, e.g. "Primeiros contatos — Cumprimentar e se apresentar").
     # Flua opens on it instead of the goal menu. Empty keeps the menu (the site).
@@ -104,6 +116,8 @@ class RealtimeSessionRequest(BaseModel):
 
     @model_validator(mode="after")
     def _guided_lesson_needs_a_plan(self) -> "RealtimeSessionRequest":
+        if self.mode == "plantao" and self.plantao is None:
+            raise ValueError("plantao needs the form: sessionId, topic, language and level")
         if self.mode != "guided_lesson":
             return self
         if not self.lessonId or self.plan is None:
@@ -164,7 +178,8 @@ class SessionMetricsRequest(BaseModel):
     # Made by the client when the session starts: a resend of the same session never adds a second row.
     sessionId: UUID
     client: Literal["web", "app"]
-    mode: Literal["lesson", "free_practice", "guided_lesson"]
+    # plantao: needs flueai migration 20261208_plantao (the table's CHECK on mode).
+    mode: Literal["lesson", "free_practice", "guided_lesson", "plantao"]
     language: Literal["en", "es"]
     level: Literal["beginner", "intermediate", "advanced"]
     model: str = Field(max_length=64)
