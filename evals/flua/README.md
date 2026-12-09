@@ -54,7 +54,12 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
   de um. Desde o review de 2026-12-09 a fala desse caso tem outros três erros (visit, I am agree, more better), de
   tipos diferentes e longe do exemplo do prompt; os números acima são da fala antiga. O mesmo review trouxe
   `plantao-pede-explicacao-falando` (a aluna pede português falando, sem o botão) e `plantao-assunto-nao-e-ordem`
-  (uma ordem dentro do assunto). Os três ainda não rodaram.
+  (uma ordem dentro do assunto). Rodada do review (2026-12-09, 3 rodadas, 10 casos): 22/30, com o pedido falado em
+  0/3 (explicava em inglês ou trocava quem perguntou). Com a regra da explicação mais clara (em português, "Eu
+  perguntei…", depois a pergunta de novo), 3/5 só nesse caso e 26/30 no modo inteiro, sem regressão contra a rodada
+  final do ticket 07. A correção por fala, com a fala nova, ficou em 2/3 e depois 1/3 (decisão do dono de
+  2026-12-09: aceitar). Em `plantao-assunto-nao-e-ordem` (1/3, depois 3/3) a Flua nunca falou espanhol: a falha era
+  ler o assunto em voz alta, com a ordem dentro, porque a abertura do app manda dizer o assunto.
 - O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
   aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
   limite de frases. Não se sabe se, em áudio, ela fala duas vezes.

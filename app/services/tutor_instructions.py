@@ -784,7 +784,7 @@ def build_plantao_instructions(
 - Para corrigir, use a forma certa só daquele trecho dentro da sua resposta e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
     explain = f"""# Explicação em português
-- Quando o aluno pedir explicação em português, ou o app pedir, explique em português, em até duas frases, a última coisa que você disse. Depois volte à conversa em {language_label}."""
+- Quando o aluno pedir explicação em português, ou disser em português que não entendeu, ou o app pedir: explique EM PORTUGUÊS, em até duas frases, a última coisa que você disse, falando por você ("Eu perguntei…", "Eu disse…"). Depois repita a pergunta numa frase curta em {language_label} e PARE."""
     who = f"Cumprimente {name_ref} pelo nome" if name_ref else "Cumprimente o aluno"
     steps = [
         f"{who} e diga o assunto, numa frase só.",
