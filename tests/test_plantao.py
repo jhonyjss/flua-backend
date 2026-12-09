@@ -594,14 +594,29 @@ def _row(n, *, user_id=USER_ID, topic=None, level="basic", summary=None):
     }
 
 
-def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, **session):
+PLAYED = {(USER_ID, f"plantao:{SESSION}"): 60}  # the account talked 60 s in SESSION
+
+
+def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, played=None, time_read_fails=False,
+                     **session):
     """The Plantão backend with a working plantao_summaries table (`store`, a list of rows; a read without
-    the account filter sees every account's rows) and the summary model on /v1/responses."""
+    the account filter sees every account's rows), the summary model on /v1/responses, and the Plantão's
+    time rows in lesson_time_usage (`played`: (account, lesson id) → consumed seconds; default PLAYED)."""
     log = calls if calls is not None else []
     other = _session_backend(calls=log, **session)
+    time_rows = PLAYED if played is None else played
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.endswith("/lesson_time_usage") and request.method == "GET":
+            if time_read_fails:
+                return httpx.Response(500, json={"message": "down"})
+            params = request.url.params
+            rows = [{"user_id": user, "lesson_id": lesson, "consumed_seconds": seconds}
+                    for (user, lesson), seconds in time_rows.items()
+                    if params.get("user_id", f"eq.{user}") == f"eq.{user}"
+                    and params.get("lesson_id", f"eq.{lesson}") == f"eq.{lesson}"]
+            return httpx.Response(200, json=rows)
         if path.endswith("/v1/responses"):
             log.append(("summary", json.loads(request.content)))
             if model_fails:
@@ -694,7 +709,8 @@ def test_a_resent_summary_returns_the_kept_one(client, auth_headers, mock_transp
     assert again.status_code == 200
     assert again.json() == first.json() == SUMMARY
     assert len(store) == 1
-    assert _kinds(calls) == ["summary"]
+    # Since the review of 2026-12-09 the first send also passes the topic through the moderation.
+    assert _kinds(calls) == ["moderation", "summary"]
 
 
 def test_another_accounts_summary_of_the_same_session_is_not_returned(client, auth_headers, mock_transport):
@@ -734,6 +750,63 @@ def test_the_log_carries_no_conversation_text(client, auth_headers, mock_transpo
     _summarize(client, auth_headers)
     assert "Lisbon" not in caplog.text
     assert "Lisboa" not in caplog.text
+
+
+UNKNOWN_SESSION = {"code": "unknown_session", "message": "Esse Plantão não foi encontrado."}
+
+
+def test_a_session_without_time_makes_no_summary(client, auth_headers, mock_transport):
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, played={}, plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 422
+    assert res.json()["detail"] == UNKNOWN_SESSION
+    assert store == []
+    assert calls == []
+
+
+def test_a_session_with_zero_seconds_makes_no_summary(client, auth_headers, mock_transport):
+    store = []
+    mock_transport(_summary_backend(store, played={(USER_ID, f"plantao:{SESSION}"): 0}, plan_level="pro_monthly"))
+    assert _summarize(client, auth_headers).json()["detail"] == UNKNOWN_SESSION
+    assert store == []
+
+
+def test_another_accounts_time_in_the_same_session_makes_no_summary(client, auth_headers, mock_transport):
+    store = []
+    mock_transport(_summary_backend(store, played={(OTHER_USER, f"plantao:{SESSION}"): 300}, plan_level="pro_monthly"))
+    assert _summarize(client, auth_headers).json()["detail"] == UNKNOWN_SESSION
+    assert store == []
+
+
+def test_unreadable_time_keeps_the_text_for_later(client, auth_headers, mock_transport):
+    store = []
+    mock_transport(_summary_backend(store, time_read_fails=True, plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_summary_unavailable"
+    assert store == []
+
+
+def test_an_improper_topic_makes_no_summary(client, auth_headers, mock_transport):
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, flagged=True, plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers, topic="algo impróprio")
+    assert res.status_code == 422
+    assert res.json()["detail"] == {"code": "topic_refused", "message": "Esse assunto não dá para o Plantão. Escolha outro."}
+    assert store == []
+    assert _kinds(calls) == ["moderation"]
+    assert calls[0][1]["input"] == "algo impróprio"
+
+
+def test_a_moderation_out_of_reach_keeps_the_text_for_later(client, auth_headers, mock_transport):
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, moderation_fails=True, plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_summary_unavailable"
+    assert store == []
+    assert _kinds(calls) == ["moderation"]
 
 
 def test_the_summary_request_is_bounded_and_needs_a_session(client, auth_headers, mock_transport):

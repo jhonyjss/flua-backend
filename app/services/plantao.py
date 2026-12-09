@@ -33,6 +33,7 @@ MODERATION_TIMEOUT_S = 5.0
 
 _FREE_TABLE = "plantao_free_minutes"
 UNAVAILABLE = {"code": "plantao_unavailable", "message": "Não foi possível abrir o Plantão agora. Tente de novo."}
+TOPIC_REFUSED = {"code": "topic_refused", "message": "Esse assunto não dá para o Plantão. Escolha outro."}
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,7 @@ SUMMARY_UNAVAILABLE = {
     "code": "plantao_summary_unavailable",
     "message": "Não foi possível guardar o resumo do Plantão agora. O app tenta de novo.",
 }
+UNKNOWN_SESSION = {"code": "unknown_session", "message": "Esse Plantão não foi encontrado."}
 
 _SUMMARY_SCHEMA = {
     "type": "object",
@@ -261,6 +263,20 @@ _LANGUAGES = {"en": "inglês", "pt": "português, com frases em inglês"}
 
 class SummaryUnavailable(Exception):
     """The summary could not be made or kept now; nothing was kept, so the app's queue sends it again."""
+
+
+class SummaryRefused(Exception):
+    """This text never gets a summary (422 with `detail`): the app drops it from its queue."""
+
+    def __init__(self, detail: dict):
+        super().__init__(detail["code"])
+        self.detail = detail
+
+
+async def _played_seconds(user_id: str, session_id: str) -> int:
+    """The seconds this account spent in the Plantão (its beats), 0 without a row. Raises on a read error."""
+    row = await db.select_one(_TIME_TABLE, {"user_id": user_id, "lesson_id": _time_key(session_id)})
+    return int((row or {}).get("consumed_seconds") or 0)
 
 
 def _flat(text: object, cap: int) -> str:
@@ -318,7 +334,9 @@ async def _ask_summary(req: PlantaoSummaryRequest) -> dict:
 async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
     """The Resumo do Plantão of this session: None when the learner said less than two lines; the kept one
     when the session already has one (the app's queue resends); otherwise a new one, kept without the turns.
-    Raises SummaryUnavailable. Logs never carry the conversation, the topic or the summary."""
+    Only a Plantão this account spent time in (its row in lesson_time_usage, past 0 s) gets a summary, and
+    only on a topic the moderation lets through. Raises SummaryRefused (the same answer every time) or
+    SummaryUnavailable. Logs never carry the conversation, the topic or the summary."""
     if learner_turns(req) < MIN_LEARNER_TURNS:
         return None
     session_id = str(req.sessionId)
@@ -326,12 +344,18 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
         kept = await db.select_one(SUMMARY_TABLE, {"user_id": user_id, "session_id": session_id})
         if kept:
             return kept["summary"]
+        if await _played_seconds(user_id, session_id) <= 0:
+            raise SummaryRefused(UNKNOWN_SESSION)
+        if await topic_is_improper(req.topic):
+            raise SummaryRefused(TOPIC_REFUSED)
         summary = await _ask_summary(req)
         row = {
             "user_id": user_id, "session_id": session_id, "topic": _flat(req.topic, 120),
             "language": req.language, "level": req.level, "summary": summary,
         }
         await db.upsert(SUMMARY_TABLE, row, "user_id,session_id", ignore_duplicates=True)
+    except SummaryRefused:
+        raise
     except Exception as err:
         logger.warning("plantao: summary not kept (%s)", type(err).__name__)
         raise SummaryUnavailable from err

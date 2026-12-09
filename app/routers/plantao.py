@@ -39,9 +39,12 @@ async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
 @router.post("/summaries", response_model=PlantaoSummary, responses={204: {"description": "Too short: no summary"}})
 async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summary_guard)):
     """The Resumo do Plantão of a finished session. 204 when the learner said less than two lines; the same
-    session again returns the kept summary. 503: nothing kept, send again."""
+    session again returns the kept summary. 422 unknown_session: this account spent no time in that Plantão;
+    422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again."""
     try:
         summary = await plantao.summarize(user.id, body)
+    except plantao.SummaryRefused as err:
+        raise HTTPException(422, err.detail) from err
     except plantao.SummaryUnavailable as err:
         raise HTTPException(503, plantao.SUMMARY_UNAVAILABLE) from err
     if summary is None:

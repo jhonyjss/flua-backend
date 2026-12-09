@@ -77,8 +77,6 @@ PLANTAO_FREE_SPENT = {
     "code": "plantao_free_minutes_exhausted",
     "message": "Seus 2 minutos grátis do Plantão acabaram.",
 }
-TOPIC_REFUSED = {"code": "topic_refused", "message": "Esse assunto não dá para o Plantão. Escolha outro."}
-
 
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
@@ -94,7 +92,7 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
     if improper:
-        raise HTTPException(status_code=422, detail=TOPIC_REFUSED)
+        raise HTTPException(status_code=422, detail=plantao.TOPIC_REFUSED)
 
 
 @router.post("/session", response_model=RealtimeSessionResponse)
