@@ -56,10 +56,10 @@ def schema():
         "create table public.voice_session_metrics(id serial primary key, mode text not null,"
         "  constraint voice_session_metrics_mode_check check (mode in ('lesson','free_practice','guided_lesson')));"
     )
-    sql(Path(MIGRATION).read_text())
-    # What Supabase grants the client roles on every new table; RLS is what keeps them out.
+    # What Supabase grants the client roles on every table created in public (default privileges, at CREATE).
     sql("grant usage on schema public to anon, authenticated, service_role;"
-        "grant all on all tables in schema public to anon, authenticated, service_role;")
+        "alter default privileges in schema public grant all on tables to anon, authenticated, service_role;")
+    sql(Path(MIGRATION).read_text())
     sql(f"insert into auth.users values ('{ANA}'), ('{BIA}')")
 
 
@@ -100,11 +100,21 @@ def test_the_free_seconds_add_up_and_never_go_down():
 def test_the_client_roles_see_nothing_and_cannot_spend():
     sql(_summary(ANA, "00000000-0000-0000-0000-000000000001"))
     sql(f"select public.add_plantao_free_seconds('{ANA}', 45)")
+    # Since the review of 2026-12-09 the migration revokes the default grants too: a read is refused outright,
+    # not just filtered to zero rows by RLS.
     for role in ("anon", "authenticated"):
-        assert sql("select count(*) from public.plantao_summaries", role=role) == "0"
-        assert sql("select count(*) from public.plantao_free_minutes", role=role) == "0"
+        for table in ("plantao_summaries", "plantao_free_minutes"):
+            with pytest.raises(RuntimeError, match="permission denied"):
+                sql(f"select count(*) from public.{table}", role=role)
         with pytest.raises(RuntimeError, match="permission denied"):
             sql(f"select public.add_plantao_free_seconds('{ANA}', 1)", role=role)
+
+
+def test_the_client_roles_hold_no_grant_on_the_tables():
+    for role in ("anon", "authenticated"):
+        for table in ("plantao_summaries", "plantao_free_minutes"):
+            assert sql(f"select has_table_privilege('{role}', 'public.{table}', 'SELECT,INSERT,UPDATE,DELETE')") == "f"
+    assert sql("select has_table_privilege('service_role', 'public.plantao_summaries', 'SELECT,INSERT')") == "t"
 
 
 def test_the_metrics_accept_the_plantao_mode():
