@@ -598,13 +598,15 @@ PLAYED = {(USER_ID, f"plantao:{SESSION}"): 60}  # the account talked 60 s in SES
 
 
 def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, played=None, time_read_fails=False,
-                     **session):
+                     rival=None, **session):
     """The Plantão backend with a working plantao_summaries table (`store`, a list of rows; a read without
     the account filter sees every account's rows), the summary model on /v1/responses, and the Plantão's
-    time rows in lesson_time_usage (`played`: (account, lesson id) → consumed seconds; default PLAYED)."""
+    time rows in lesson_time_usage (`played`: (account, lesson id) → consumed seconds; default PLAYED).
+    `rival`: a row another request of the same session keeps just before this one writes (a race)."""
     log = calls if calls is not None else []
     other = _session_backend(calls=log, **session)
     time_rows = PLAYED if played is None else played
+    rivals = [rival] if rival else []
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -624,6 +626,8 @@ def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, p
             return httpx.Response(200, json={"output_text": json.dumps(model_says or SUMMARY)})
         if "plantao_summaries" in path:
             if request.method == "POST":
+                store.extend(rivals)
+                rivals.clear()
                 row = json.loads(request.content)
                 if not any(r["user_id"] == row["user_id"] and r["session_id"] == row["session_id"] for r in store):
                     store.append({**row, "created_at": "2026-12-31T10:00:00+00:00"})
@@ -711,6 +715,17 @@ def test_a_resent_summary_returns_the_kept_one(client, auth_headers, mock_transp
     assert len(store) == 1
     # Since the review of 2026-12-09 the first send also passes the topic through the moderation.
     assert _kinds(calls) == ["moderation", "summary"]
+
+
+def test_two_sends_of_the_same_session_at_once_answer_the_kept_summary(client, auth_headers, mock_transport):
+    # The other send wrote first; this one's write is ignored, so it answers what the table keeps.
+    rival = _row(1) | {"session_id": SESSION}
+    store = []
+    mock_transport(_summary_backend(store, rival=rival, plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json() == rival["summary"]
+    assert [r["summary"] for r in store] == [rival["summary"]]
 
 
 def test_another_accounts_summary_of_the_same_session_is_not_returned(client, auth_headers, mock_transport):

@@ -354,6 +354,10 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
             "language": req.language, "level": req.level, "summary": summary,
         }
         await db.upsert(SUMMARY_TABLE, row, "user_id,session_id", ignore_duplicates=True)
+        # Two sends of the same session at once: the first write stays, and both answer it.
+        kept = await db.select_one(SUMMARY_TABLE, {"user_id": user_id, "session_id": session_id})
+        if kept:
+            summary = kept["summary"]
     except SummaryRefused:
         raise
     except Exception as err:
