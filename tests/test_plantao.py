@@ -292,3 +292,166 @@ def test_plantao_stays_on_openai_for_an_account_on_the_gemini_list(client, auth_
     res = client.post("/api/realtime/session", json=body, headers=auth_headers)
     assert res.json()["provider"] == "openai"
     assert _kinds(calls) == ["moderation", "openai"]
+
+
+# ── Time: POST /api/plantao/heartbeat (ticket 04) ─────────────────────────────────────────────────────
+
+SESSION = "6a1f3c2e-8d4b-4e7a-9c10-2b3d4e5f6a70"
+OTHER_SESSION = "7b2e4d3f-9e5c-4f8b-8d21-3c4e5f6a7b81"
+PRACTICE = {"streak": 5, "isNewDay": True, "achievementsUnlocked": []}
+
+
+def _time_backend(state, *, plan_level=None, role="student", month_consumed=0, free_consumed=None):
+    """Supabase for the heartbeat: the Plantão's time row per lesson id (add_lesson_heartbeat counts a beat
+    unless it is the row's last id, as the SQL does), the month's pool, the free minutes and the streak day.
+    `state` records what each budget was charged and every streak call."""
+    state.setdefault("rows", {})
+    state.setdefault("pool_added", [])
+    state.setdefault("free_added", [])
+    state.setdefault("practice", [])
+    state.setdefault("free", free_consumed)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        body = json.loads(request.content or b"{}") if request.method == "POST" else {}
+        if "stripe_subscriptions" in path:
+            return httpx.Response(200, json=[] if plan_level is None else [{"status": "active", "plan_level": plan_level}])
+        if "profiles" in path:
+            return httpx.Response(200, json=[{"id": "u", "role": role}])
+        if path.endswith("/rpc/add_lesson_heartbeat"):
+            row = state["rows"].get(body["p_lesson_id"])
+            if row and row["last"] == body["p_heartbeat_id"]:
+                return httpx.Response(200, json={"consumed_seconds": row["consumed"], "counted": False})
+            consumed = (row["consumed"] if row else 0) + body["p_delta"]
+            state["rows"][body["p_lesson_id"]] = {"consumed": consumed, "last": body["p_heartbeat_id"]}
+            return httpx.Response(200, json={"consumed_seconds": consumed, "counted": True})
+        if path.endswith("/rpc/add_voice_seconds"):
+            state["pool_added"].append(body["p_delta"])
+            return httpx.Response(200, json=month_consumed + sum(state["pool_added"]))
+        if "conversation_credits" in path:
+            spent = month_consumed + sum(state["pool_added"])
+            return httpx.Response(200, json=[{"id": "m", "consumed_seconds": spent}] if spent else [])
+        if path.endswith("/rpc/add_plantao_free_seconds"):
+            state["free_added"].append(body["p_delta"])
+            state["free"] = (state["free"] or 0) + body["p_delta"]
+            return httpx.Response(200, json=state["free"])
+        if "plantao_free_minutes" in path:
+            free = state["free"]
+            return httpx.Response(200, json=[] if free is None else [{"user_id": USER_ID, "consumed_seconds": free}])
+        if path.endswith("/rpc/record_web_practice"):
+            state["practice"].append(body)
+            return httpx.Response(200, json=PRACTICE)
+        return httpx.Response(200, json=[])
+
+    return handler
+
+
+def _beat(client, auth_headers, beat_id, delta=15, session=SESSION):
+    return client.post(
+        "/api/plantao/heartbeat",
+        json={"sessionId": session, "deltaSeconds": delta, "heartbeatId": beat_id},
+        headers=auth_headers,
+    )
+
+
+def test_subscriber_beat_spends_the_month(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, plan_level="starter", month_consumed=600))
+    res = _beat(client, auth_headers, "b1")
+    assert res.status_code == 200
+    # Starter: 3600 s a month, 615 spent → 2985 left; the Plantão has 600 - 15 = 585 left, the smaller.
+    assert res.json() == {
+        "limitSeconds": 600, "consumedSeconds": 15, "remainingSeconds": 585, "limitedBy": "session",
+        "expired": False, "expiredReason": None, "isUnlimited": False, "streak": None,
+    }
+    assert state["pool_added"] == [15]
+    assert state["free_added"] == []
+
+
+def test_a_resent_beat_counts_once(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, plan_level="pro"))
+    _beat(client, auth_headers, "b1")
+    again = _beat(client, auth_headers, "b1")
+    assert again.json()["consumedSeconds"] == 15
+    assert sum(state["pool_added"]) == 15
+
+
+def test_the_plantao_ends_at_ten_minutes(client, auth_headers, mock_transport):
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 590, "last": "b39"}}}
+    mock_transport(_time_backend(state, plan_level="pro"))
+    res = _beat(client, auth_headers, "b40").json()
+    assert (res["consumedSeconds"], res["remainingSeconds"], res["expired"], res["expiredReason"]) == (605, 0, True, "session")
+
+
+def test_each_plantao_has_its_own_ten_minutes(client, auth_headers, mock_transport):
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 600, "last": "b40"}}}
+    mock_transport(_time_backend(state, plan_level="pro"))
+    res = _beat(client, auth_headers, "c1", session=OTHER_SESSION).json()
+    assert (res["consumedSeconds"], res["expired"]) == (15, False)
+
+
+def test_the_month_running_out_ends_the_plantao(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, plan_level="starter", month_consumed=3590))
+    res = _beat(client, auth_headers, "b1").json()
+    # 3590 + 15 = 3605 ≥ 3600: the month is over though the Plantão has 585 s left.
+    assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "month")
+
+
+def test_an_account_without_subscription_spends_the_free_minutes(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=100))
+    res = _beat(client, auth_headers, "b1").json()
+    # 120 free seconds, 100 + 15 spent → 5 left, fewer than the Plantão's 585.
+    assert (res["remainingSeconds"], res["limitedBy"], res["expired"], res["expiredReason"]) == (5, "free", False, None)
+    assert state["free_added"] == [15]
+    assert sum(state["pool_added"]) == 0
+
+
+def test_the_free_minutes_running_out_ends_the_plantao(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=110))
+    res = _beat(client, auth_headers, "b1").json()
+    assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "free")
+
+
+def test_a_resent_beat_spends_no_free_seconds_twice(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=0))
+    _beat(client, auth_headers, "b1")
+    again = _beat(client, auth_headers, "b1").json()
+    assert state["free"] == 15
+    assert again["remainingSeconds"] == 105
+
+
+def test_a_beat_counts_at_most_ninety_seconds(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, plan_level="pro"))
+    assert _beat(client, auth_headers, "b1", delta=500).json()["consumedSeconds"] == 90
+
+
+def test_passing_two_minutes_marks_the_study_day_once(client, auth_headers, mock_transport):
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 105, "last": "b7"}}}
+    mock_transport(_time_backend(state, plan_level="pro"))
+    first = _beat(client, auth_headers, "b8").json()  # 105 → 120: not past two minutes yet
+    second = _beat(client, auth_headers, "b9").json()  # 120 → 135
+    third = _beat(client, auth_headers, "b10").json()  # 135 → 150
+    assert (first["streak"], second["streak"], third["streak"]) == (None, 5, None)
+    assert state["practice"] == [{"p_user_id": USER_ID, "p_time_seconds": 0, "p_lesson_completed": False}]
+
+
+def test_admin_has_no_limit_and_spends_nothing(client, auth_headers, mock_transport):
+    state = {"rows": {f"plantao:{SESSION}": {"consumed": 600, "last": "b40"}}}
+    mock_transport(_time_backend(state, role="admin"))
+    res = _beat(client, auth_headers, "b41").json()
+    assert (res["isUnlimited"], res["expired"], res["expiredReason"]) == (True, False, None)
+    assert state["free_added"] == []
+
+
+def test_a_beat_needs_its_id_and_a_session(client, auth_headers, mock_transport):
+    mock_transport(_time_backend({}, plan_level="pro"))
+    no_id = client.post("/api/plantao/heartbeat", json={"sessionId": SESSION, "deltaSeconds": 15}, headers=auth_headers)
+    assert no_id.status_code == 422
+    beat = {"sessionId": SESSION, "deltaSeconds": 15, "heartbeatId": "b"}
+    assert client.post("/api/plantao/heartbeat", json=beat).status_code == 401

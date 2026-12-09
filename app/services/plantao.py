@@ -16,8 +16,8 @@ from typing import Literal
 
 from app.core.config import get_settings
 from app.core.http import http_client
+from app.services import learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
-from app.services import voice_minutes
 from app.services.conversation_credits import is_admin
 from app.services.user_data import get_subscription
 
@@ -75,6 +75,78 @@ async def refusal(user_id: str) -> Literal["month_spent", "free_spent"] | None:
     if await _is_subscriber(user_id):
         return "month_spent" if (await voice_minutes.get_status(user_id))["expired"] else None
     return "free_spent" if await free_seconds_remaining(user_id) <= 0 else None
+
+
+# ── Time (the app's heartbeats) ───────────────────────────────────────────────────────────────────────
+
+SESSION_SECONDS = lesson_timer.LESSON_LIMIT_SECONDS  # 10 minutes per Plantão, as a lesson
+STREAK_AFTER_SECONDS = 120  # past two minutes, the Plantão is a day of study
+_FREE_ADD_FN = "add_plantao_free_seconds"
+
+
+def _time_key(session_id: str) -> str:
+    """The Plantão's row in lesson_time_usage, beside the lessons' rows (whose ids never start with this)."""
+    return f"plantao:{session_id}"
+
+
+async def _spend_free(user_id: str, delta: int) -> int | None:
+    """The free seconds left after spending `delta`, or None when they could not be written (logged; the
+    beat still counts in the Plantão's own row, so the 10 minutes keep holding)."""
+    try:
+        if delta == 0:
+            return await free_seconds_remaining(user_id)
+        consumed = await db.rpc(_FREE_ADD_FN, {"p_user_id": user_id, "p_delta": delta})
+        return max(0, FREE_SECONDS - int(consumed))
+    except Exception as err:
+        logger.warning("plantao: %ss of free minutes not spent (%s)", delta, type(err).__name__)
+        return None
+
+
+async def _mark_study_day(user_id: str) -> int | None:
+    try:
+        return int((await learning.record_practice(user_id, 0, False)).get("streak") or 0)
+    except Exception as err:
+        logger.warning("plantao: study day not marked (%s)", type(err).__name__)
+        return None
+
+
+async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_id: str) -> dict:
+    """Count one beat of a Plantão and spend it from the right budget. A resent beat spends nothing."""
+    delta = max(0, min(int(delta_seconds or 0), lesson_timer.MAX_HEARTBEAT_DELTA))
+    consumed, counted = await lesson_timer.count_beat(user_id, _time_key(session_id), delta, heartbeat_id)
+    spent = delta if counted else 0
+    unlimited = await is_admin(user_id)
+    remaining = max(0, SESSION_SECONDS - consumed)
+    limited_by: str | None = "session"
+    # The account's own budget, when it limits this Plantão: the month's minutes or the free minutes.
+    budget: tuple[str, int] | None = None
+
+    if unlimited:
+        remaining, limited_by = SESSION_SECONDS, None
+    elif await _is_subscriber(user_id):
+        pool = await voice_minutes.add_time(user_id, spent)
+        if pool["applies"]:
+            budget = ("month", pool["remainingSeconds"])
+    else:
+        free_left = await _spend_free(user_id, spent)
+        if free_left is not None:
+            budget = ("free", free_left)
+    # The account's budget wins a tie: it also closes the next Plantão, which the learner needs to know.
+    if budget and budget[1] <= remaining:
+        limited_by, remaining = budget
+
+    reason = limited_by if limited_by and remaining == 0 else None
+    passed_two_minutes = counted and consumed - spent <= STREAK_AFTER_SECONDS < consumed
+    return {
+        "limitSeconds": SESSION_SECONDS,
+        "consumedSeconds": consumed,
+        "remainingSeconds": remaining,
+        "limitedBy": limited_by,
+        "expired": reason is not None,
+        "expiredReason": reason,
+        "isUnlimited": unlimited,
+        "streak": await _mark_study_day(user_id) if passed_two_minutes else None,
+    }
 
 
 async def topic_is_improper(topic: str) -> bool:

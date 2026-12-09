@@ -299,3 +299,15 @@ def test_metrics_allow_a_few_sessions_a_minute_not_a_loop(client, auth_headers, 
     ]
 
     assert statuses == [201] * 6 + [429]
+
+
+def test_metrics_take_the_plantao_mode(client, auth_headers, mock_transport):
+    # flueai-app docs/specs/2026-12-08-plantao-com-a-flua.md, ticket 04.
+    captured: list = []
+    mock_transport(recording_supabase(captured))
+    body = {**LESSON_BODY, "client": "app", "mode": "plantao", "lessonId": ""}
+
+    res = client.post("/api/realtime/session-metrics", json=body, headers=auth_headers)
+
+    assert res.status_code == 201
+    assert captured[0]["row"]["mode"] == "plantao"
