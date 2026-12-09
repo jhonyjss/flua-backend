@@ -544,6 +544,13 @@ def test_unreadable_subscription_counts_no_beat(client, auth_headers, mock_trans
     assert (state["pool_added"], state["free_added"]) == ([], [])
 
 
+def test_beats_are_limited_to_twelve_a_minute(client, auth_headers, mock_transport):
+    # A beat every 15 s is 4 a minute; 12 leave room for status reads and resends.
+    mock_transport(_time_backend({}, plan_level="pro"))
+    answers = [_beat(client, auth_headers, f"b{n}").status_code for n in range(13)]
+    assert answers == [200] * 12 + [429]
+
+
 def test_a_beat_needs_its_id_and_a_session(client, auth_headers, mock_transport):
     mock_transport(_time_backend({}, plan_level="pro"))
     no_id = client.post("/api/plantao/heartbeat", json={"sessionId": SESSION, "deltaSeconds": 15}, headers=auth_headers)
@@ -735,6 +742,12 @@ def test_the_summary_request_is_bounded_and_needs_a_session(client, auth_headers
     assert _summarize(client, auth_headers, turns=too_long).status_code == 422
     assert _summarize(client, auth_headers, turns=[{"speaker": "teacher", "text": "hi"}]).status_code == 422
     assert client.post("/api/plantao/summaries", json=_summary_body()).status_code == 401
+
+
+def test_summaries_are_limited_to_six_a_minute(client, auth_headers, mock_transport):
+    mock_transport(_summary_backend([], plan_level="pro_monthly"))
+    answers = [_summarize(client, auth_headers, turns=_turns(learner_lines=1)).status_code for _ in range(7)]
+    assert answers == [204] * 6 + [429]
 
 
 def test_context_brings_the_last_summary(client, auth_headers, mock_transport):
