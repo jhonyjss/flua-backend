@@ -82,16 +82,18 @@ TOPIC_REFUSED = {"code": "topic_refused", "message": "Esse assunto não dá para
 
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
-    minutes; then the topic's moderation. Access goes first, so a refused account costs no OpenAI call."""
+    minutes; then the topic's moderation. Access goes first, so a refused account costs no OpenAI call.
+    An unreadable account or a moderation out of reach opens nothing (503 plantao_unavailable)."""
     try:
         refused = await plantao.refusal(user.id)
+        if refused == "month_spent":
+            raise HTTPException(status_code=403, detail=MONTH_SPENT)
+        if refused == "free_spent":
+            raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
+        improper = await plantao.topic_is_improper(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
-    if refused == "month_spent":
-        raise HTTPException(status_code=403, detail=MONTH_SPENT)
-    if refused == "free_spent":
-        raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
-    if await plantao.topic_is_improper(body.plantao.topic):
+    if improper:
         raise HTTPException(status_code=422, detail=TOPIC_REFUSED)
 
 

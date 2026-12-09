@@ -91,9 +91,12 @@ def test_account_that_spent_the_free_minutes_goes_to_plans(client, auth_headers,
     }
 
 
-def test_unreadable_subscription_fails_open_like_the_other_budgets(client, auth_headers, mock_transport):
+def test_unreadable_subscription_is_an_error_not_a_guess(client, auth_headers, mock_transport):
+    # Owner's decision (2026-12-09): fail CLOSED. "form" could hand free time to an account without it.
     mock_transport(_backend(stripe_fails=True, free_consumed=120))
-    assert _context(client, auth_headers).json()["destination"] == "form"
+    res = _context(client, auth_headers)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_unavailable"
 
 
 def test_unreadable_free_minutes_is_an_error_not_a_guess(client, auth_headers, mock_transport):
@@ -212,11 +215,23 @@ def test_an_improper_topic_is_refused_without_opening_a_session(client, auth_hea
     assert _kinds(calls) == ["moderation"]
 
 
-def test_an_unreachable_moderation_does_not_block_the_learner(client, auth_headers, mock_transport):
+def test_an_unreachable_moderation_opens_no_session(client, auth_headers, mock_transport):
+    # Owner's decision (2026-12-09): an unchecked topic does not reach the voice model.
     calls = []
     mock_transport(_session_backend(plan_level="pro_monthly", moderation_fails=True, calls=calls))
-    assert _start(client, auth_headers).status_code == 200
-    assert _kinds(calls) == ["moderation", "openai"]
+    res = _start(client, auth_headers)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_unavailable"
+    assert _kinds(calls) == ["moderation"]
+
+
+def test_unreadable_subscription_opens_no_session(client, auth_headers, mock_transport):
+    calls = []
+    mock_transport(_session_backend(stripe_fails=True, free_consumed=120, calls=calls))
+    res = _start(client, auth_headers)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_unavailable"
+    assert calls == []
 
 
 def test_the_form_fields_are_bounded(client, auth_headers, mock_transport):
@@ -304,21 +319,33 @@ OTHER_SESSION = "7b2e4d3f-9e5c-4f8b-8d21-3c4e5f6a7b81"
 PRACTICE = {"streak": 5, "isNewDay": True, "achievementsUnlocked": []}
 
 
-def _time_backend(state, *, plan_level=None, role="student", month_consumed=0, free_consumed=None):
+def _time_backend(state, *, plan_level=None, role="student", month_consumed=0, free_consumed=None,
+                  stripe_fails=False, free_read_fails=False, free_add_fails=0):
     """Supabase for the heartbeat: the Plantão's time row per lesson id (add_lesson_heartbeat counts a beat
-    unless it is the row's last id, as the SQL does), the month's pool, the free minutes and the streak day.
-    `state` records what each budget was charged and every streak call."""
+    unless it is the row's last id, as the SQL does; a read of lesson_time_usage sees the row and its last
+    id), the month's pool, the free minutes and the streak day. `state` records what each budget was charged
+    and every streak call. `free_add_fails`: how many add_plantao_free_seconds calls fail first."""
     state.setdefault("rows", {})
     state.setdefault("pool_added", [])
     state.setdefault("free_added", [])
     state.setdefault("practice", [])
     state.setdefault("free", free_consumed)
+    state.setdefault("free_add_failures", free_add_fails)
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = json.loads(request.content or b"{}") if request.method == "POST" else {}
         if "stripe_subscriptions" in path:
+            if stripe_fails:
+                return httpx.Response(500, json={"message": "down"})
             return httpx.Response(200, json=[] if plan_level is None else [{"status": "active", "plan_level": plan_level}])
+        if path.endswith("/lesson_time_usage") and request.method == "GET":
+            lesson = request.url.params.get("lesson_id", "").removeprefix("eq.")
+            row = state["rows"].get(lesson)
+            if request.url.params.get("user_id") != f"eq.{USER_ID}" or not row:
+                return httpx.Response(200, json=[])
+            return httpx.Response(200, json=[{"user_id": USER_ID, "lesson_id": lesson,
+                                              "consumed_seconds": row["consumed"], "last_heartbeat_id": row["last"]}])
         if "profiles" in path:
             return httpx.Response(200, json=[{"id": "u", "role": role}])
         if path.endswith("/rpc/add_lesson_heartbeat"):
@@ -335,10 +362,15 @@ def _time_backend(state, *, plan_level=None, role="student", month_consumed=0, f
             spent = month_consumed + sum(state["pool_added"])
             return httpx.Response(200, json=[{"id": "m", "consumed_seconds": spent}] if spent else [])
         if path.endswith("/rpc/add_plantao_free_seconds"):
+            if state["free_add_failures"] > 0:
+                state["free_add_failures"] -= 1
+                return httpx.Response(500, json={"message": "down"})
             state["free_added"].append(body["p_delta"])
             state["free"] = (state["free"] or 0) + body["p_delta"]
             return httpx.Response(200, json=state["free"])
         if "plantao_free_minutes" in path:
+            if free_read_fails:
+                return httpx.Response(500, json={"message": "down"})
             free = state["free"]
             return httpx.Response(200, json=[] if free is None else [{"user_id": USER_ID, "consumed_seconds": free}])
         if path.endswith("/rpc/record_web_practice"):
@@ -450,6 +482,38 @@ def test_admin_has_no_limit_and_spends_nothing(client, auth_headers, mock_transp
     res = _beat(client, auth_headers, "b41").json()
     assert (res["isUnlimited"], res["expired"], res["expiredReason"]) == (True, False, None)
     assert state["free_added"] == []
+
+
+def test_free_minutes_that_cannot_be_spent_do_not_count_the_beat(client, auth_headers, mock_transport):
+    # Fail closed (owner, 2026-12-09): the beat is refused, and the app sends it again with the same id.
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=0, free_add_fails=1))
+    failed = _beat(client, auth_headers, "b1")
+    assert failed.status_code == 503
+    assert failed.json()["detail"]["code"] == "plantao_unavailable"
+    again = _beat(client, auth_headers, "b1")
+    assert again.status_code == 200
+    # Counted once, on the resend: 15 s of the Plantão and of the 120 free seconds.
+    assert (again.json()["consumedSeconds"], again.json()["remainingSeconds"], again.json()["limitedBy"]) == (15, 105, "free")
+    assert state["free"] == 15
+
+
+def test_unreadable_free_minutes_answer_no_beat(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=30, free_read_fails=True))
+    res = _beat(client, auth_headers, "status", delta=0)
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_unavailable"
+
+
+def test_unreadable_subscription_counts_no_beat(client, auth_headers, mock_transport):
+    state = {}
+    mock_transport(_time_backend(state, stripe_fails=True, free_consumed=120))
+    res = _beat(client, auth_headers, "b1")
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "plantao_unavailable"
+    assert state["rows"] == {}
+    assert (state["pool_added"], state["free_added"]) == ([], [])
 
 
 def test_a_beat_needs_its_id_and_a_session(client, auth_headers, mock_transport):

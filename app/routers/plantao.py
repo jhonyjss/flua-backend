@@ -46,5 +46,10 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(get_cu
 
 @router.post("/heartbeat", response_model=PlantaoTime)
 async def heartbeat(body: PlantaoHeartbeat, user: AuthUser = Depends(get_current_user)) -> PlantaoTime:
-    """One beat of a Plantão (every ~15 s): spends the time and says what is left and why it ended."""
-    return PlantaoTime(**await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId))
+    """One beat of a Plantão (every ~15 s): spends the time and says what is left and why it ended.
+    503 plantao_unavailable: the account's budget could not be read or spent, nothing counted; send it again."""
+    try:
+        time = await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId)
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(503, plantao.UNAVAILABLE) from err
+    return PlantaoTime(**time)
