@@ -1,14 +1,17 @@
 """The site's AI authoring routes are for admins only (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md,
-ticket A2). Seam: the four /api/ai routes, with Supabase, Anthropic and Replicate faked at the HTTP boundary."""
+ticket A2), except /api/ai/assist, which the rooms' guide uses for learners: it stays open to signed-in accounts
+with 10 calls a minute and a size cap (owner's decision D2, 11/12/2026). Seam: the four /api/ai routes, with
+Supabase, Anthropic and Replicate faked at the HTTP boundary."""
 import json
 
 import httpx
 import pytest
 
+from tests.conftest import make_token
 from tests.test_plantao import USER_ID
 
+# Spec change (D2): /api/ai/assist left this admin-only list.
 ROUTES = {
-    "assist": ("/api/ai/assist", {"action": "improve", "text": "Olá, turma"}, "api.anthropic.com"),
     "generate-class": ("/api/ai/generate-class", {"topic": "Greetings"}, "api.anthropic.com"),
     "generate-room": ("/api/ai/generate-room", {"prompt": "A café in London"}, "api.anthropic.com"),
     "generate-image": ("/api/ai/generate-image", {"prompt": "A café", "quality": "fast"}, "api.replicate.com"),
@@ -81,3 +84,46 @@ def test_an_unreadable_profile_is_not_an_admin(client, auth_headers, mock_transp
 def test_the_routes_still_need_a_session(client, route):
     path, body, _ = route
     assert client.post(path, json=body).status_code == 401
+
+
+# ── /api/ai/assist: any signed-in account, 10 a minute, bounded input (D2) ────
+
+
+def _assist(client, headers, **body):
+    return client.post("/api/ai/assist", json={"action": "respond", "text": "Give me a hint.", **body}, headers=headers)
+
+
+def test_assist_is_open_to_a_signed_in_account(client, auth_headers, mock_transport):
+    calls = []
+    mock_transport(_backend(calls, role="student"))
+    res = _assist(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json()["success"] is True
+    assert ("provider", "api.anthropic.com") in calls
+
+
+def test_assist_allows_ten_calls_a_minute_per_account(client, auth_headers, mock_transport):
+    calls = []
+    mock_transport(_backend(calls, role="admin"))
+    answers = [_assist(client, auth_headers).status_code for _ in range(11)]
+    assert answers == [200] * 10 + [429]
+    assert calls.count(("provider", "api.anthropic.com")) == 10
+    other = {"Authorization": f"Bearer {make_token(user_id='00000000-0000-0000-0000-0000000000f9')}"}
+    assert _assist(client, other).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("field", "size", "status"),
+    [("text", 4000, 200), ("text", 4001, 422), ("context", 2000, 200), ("context", 2001, 422),
+     ("field", 100, 200), ("field", 101, 422), ("targetLanguage", 40, 200), ("targetLanguage", 41, 422)],
+)
+def test_assist_input_is_capped(client, auth_headers, mock_transport, field, size, status):
+    calls = []
+    mock_transport(_backend(calls))
+    res = _assist(client, auth_headers, **{field: "a" * size})
+    assert res.status_code == status
+    assert (("provider", "api.anthropic.com") in calls) is (status == 200)
+
+
+def test_assist_still_needs_a_session(client):
+    assert client.post("/api/ai/assist", json={"action": "respond", "text": "hi"}).status_code == 401

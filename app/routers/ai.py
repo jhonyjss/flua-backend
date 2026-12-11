@@ -63,11 +63,14 @@ from app.services.speech_correction import correct_speech
 logger = logging.getLogger("flueai.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ai_guard = rate_limited("ai", max_requests=60, window_seconds=60)
+# /api/ai/assist stays open to every signed-in account (the rooms' guide uses it), with its own lower limit
+# (owner's decision D2, 11/12/2026) and a bounded body (AssistRequest).
+assist_guard = rate_limited("ai_assist", max_requests=10, window_seconds=60)
 ADMIN_ONLY = {"code": "admin_only", "message": "Só administradores usam esta rota."}
 
 
 async def admin_guard(user: AuthUser = Depends(ai_guard)) -> AuthUser:
-    """The site's AI authoring routes (assist, generate-class, generate-room, generate-image): admins only
+    """The site's AI authoring routes (generate-class, generate-room, generate-image): admins only
     (flueai-app spec 2026-12-11-seguranca-voz-e-contas), so another account spends no LLM or Replicate.
     An unreadable profile is not an admin (is_admin fails closed)."""
     if not await is_admin(user.id):
@@ -151,7 +154,7 @@ async def dynamic_examples_route(
 
 
 @router.post("/assist", response_model=AssistResult)
-async def assist_route(body: AssistRequest, user: AuthUser = Depends(admin_guard)) -> AssistResult:
+async def assist_route(body: AssistRequest, user: AuthUser = Depends(assist_guard)) -> AssistResult:
     return await assist(body)
 
 

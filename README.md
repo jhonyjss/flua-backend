@@ -33,10 +33,10 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | `POST /api/ai/validate-objective` | ✅ |
 | `POST /api/ai/generate-suggestions` | ✅ |
 | `POST /api/ai/dynamic-examples` | ✅ |
-| `POST /api/ai/assist` | ✅ |
-| `POST /api/ai/generate-class` | ✅ |
-| `POST /api/ai/generate-room` | ✅ |
-| `POST /api/ai/generate-image` | ✅ (Replicate + Supabase Storage) |
+| `POST /api/ai/assist` | ✅ (qualquer conta logada: 10 por minuto, texto até 4.000 caracteres; o guia dos rooms usa) |
+| `POST /api/ai/generate-class` | ✅ (só admin) |
+| `POST /api/ai/generate-room` | ✅ (só admin) |
+| `POST /api/ai/generate-image` | ✅ (Replicate + Supabase Storage; só admin) |
 | `POST /api/ai/transcribe` | ✅ JSON base64 PCM + multipart |
 | `POST /api/ai/speech-correct` | ✅ pipeline ASR |
 | `POST /api/ai/score-repeat` | ✅ fala das Rotas (Deepgram + WER; guarda transcrição e nota em `route_speech_scores`) |
