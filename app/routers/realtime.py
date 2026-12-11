@@ -137,6 +137,8 @@ async def create_session(
             result = await realtime.create_session(body, user=user)
     else:
         result = await realtime.create_session(body, user=user)
+    if body.mode == "plantao" and result.get("clientSecret"):
+        await plantao.trace_session(user.id, body.plantao, result.get("provider", "openai"), result["model"])
     return RealtimeSessionResponse(success=True, **result)
 
 

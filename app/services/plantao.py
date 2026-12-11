@@ -16,11 +16,13 @@ Unreadable summaries still open the Plantão without history: the summaries help
 import json
 import logging
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal
 
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.plantao import PlantaoSummaryRequest
+from app.schemas.realtime import PlantaoSession
 from app.services import learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
@@ -190,6 +192,7 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
 
     reason = limited_by if limited_by and remaining == 0 else None
     passed_two_minutes = counted and had_balance and consumed - spent <= STREAK_AFTER_SECONDS < consumed
+    await _trace_beat(user_id, session_id, consumed)
     return {
         "limitSeconds": SESSION_SECONDS,
         "consumedSeconds": consumed,
@@ -200,6 +203,40 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
         "isUnlimited": unlimited,
         "streak": await _mark_study_day(user_id) if passed_two_minutes else None,
     }
+
+
+# ── Trace of each Plantão (flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, B1) ───────────
+# One row per Plantão in plantao_sessions (flueai migration 20261211_plantao_sessions): who, when it started, provider
+# and model, language, level, topic, seconds used and the last beat. The owner reads it by SQL
+# (docs/plantao-rastreio.md). Best effort: a trace that fails is logged and never costs the learner the Plantão.
+
+SESSIONS_TABLE = "plantao_sessions"
+
+
+async def trace_session(user_id: str, form: PlantaoSession, provider: str, model: str) -> None:
+    """The Plantão's row, from the session that opened it. A Retomada or the reserve on OpenAI opens another session
+    with the same sessionId: the upsert updates the provider and the model and keeps the start (the table's default)
+    and the seconds, which it never sends."""
+    row = {
+        "user_id": user_id, "session_id": str(form.sessionId), "provider": provider, "model": model,
+        "language": form.language, "level": form.level, "topic": _flat(form.topic, 120),
+    }
+    try:
+        await db.upsert(SESSIONS_TABLE, row, "user_id,session_id")
+    except Exception as err:
+        logger.warning("plantao: session not traced (%s)", type(err).__name__)
+
+
+async def _trace_beat(user_id: str, session_id: str, consumed: int) -> None:
+    """The Plantão's seconds (its total in lesson_time_usage, so a resent beat adds nothing) and its last beat."""
+    values = {"seconds_used": consumed, "last_heartbeat_at": datetime.now(UTC).isoformat()}
+    try:
+        traced = await db.update_returning(SESSIONS_TABLE, {"user_id": user_id, "session_id": session_id}, values)
+    except Exception as err:
+        logger.warning("plantao: beat not traced (%s)", type(err).__name__)
+        return
+    if not traced:  # a Plantão opened before the trace existed, or whose row failed at the session
+        logger.info("plantao: beat without a session row")
 
 
 async def topic_is_improper(topic: str) -> bool:
