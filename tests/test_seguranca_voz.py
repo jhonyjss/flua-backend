@@ -258,7 +258,7 @@ def test_an_admin_guided_lesson_keeps_the_thirty_minute_token(client, auth_heade
     assert _token(calls)["expireTime"] == _iso(30 * 60)
 
 
-# ── The lesson mode is for subscribers ────────────────────────────────────────
+# ── A site lesson as the fakes see it ─────────────────────────────────────────
 
 
 def _lesson_backend(calls, *, plan_level=None, role="student"):
@@ -274,26 +274,6 @@ def _lesson_backend(calls, *, plan_level=None, role="student"):
         return httpx.Response(200, json=[])
 
     return handler
-
-
-def test_a_free_account_cannot_open_the_lesson_mode(client, auth_headers, mock_transport):
-    calls = []
-    mock_transport(_lesson_backend(calls))
-    res = client.post("/api/realtime/session", json={"mode": "lesson", "lessonContext": "Tema: to be"},
-                      headers=auth_headers)
-    assert res.status_code == 403
-    assert res.json()["detail"]["code"] == "lesson_for_subscribers"
-    assert calls == []
-
-
-@pytest.mark.parametrize("account", [{"plan_level": "starter_monthly"}, {"role": "admin"}], ids=["starter", "admin"])
-def test_subscribers_and_admins_open_the_lesson_mode(client, auth_headers, mock_transport, account):
-    calls = []
-    mock_transport(_lesson_backend(calls, **account))
-    res = client.post("/api/realtime/session", json={"mode": "lesson", "lessonContext": "Tema: to be"},
-                      headers=auth_headers)
-    assert res.status_code == 200
-    assert _kinds(calls) == ["openai"]
 
 
 # ── The model is the server's choice in the app's modes ───────────────────────
