@@ -71,7 +71,7 @@ async def free_seconds_remaining(user_id: str, email: str | None) -> int:
     larger of this account's row and the person's (free_perks), so neither another account of the same mailbox
     nor an account spent before the registry gets them again. Raises free_perks.NoPersonKey (logged) without a
     person key, and PlantaoUnavailable for an unreadable row."""
-    key = free_perks.person_key(email)
+    key = free_perks.person_key(email, user_id)
     try:
         row = await db.select_one(_FREE_TABLE, {"user_id": user_id})
         person = await free_perks.read(key)
@@ -177,7 +177,7 @@ async def reserve_free(user_id: str, session_id: str, seconds: int, email: str |
     try:
         held = await db.rpc(_RESERVE_FN, {
             "p_user_id": user_id, "p_session_id": session_id, "p_seconds": seconds, "p_limit": FREE_SECONDS,
-            "p_identity": free_perks.person_key(email),
+            "p_identity": free_perks.person_key(email, user_id),
         })
         granted, resumed = int(held["seconds"]), held["resumed"]
         if granted > 0:

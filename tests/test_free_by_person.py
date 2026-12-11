@@ -26,6 +26,11 @@ def _key(normalized_email: str) -> str:
     return hmac.new(SECRET.encode(), normalized_email.encode(), hashlib.sha256).hexdigest()
 
 
+def _account_key(user_id: str) -> str:
+    """The key of an account on PERK_EXEMPT_USER_IDS: the account is its own person."""
+    return hmac.new(SECRET.encode(), f"account:{user_id}".encode(), hashlib.sha256).hexdigest()
+
+
 def _as(email: str, user_id: str = USER_ID) -> dict:
     return {"Authorization": f"Bearer {make_token(user_id=user_id, email=email)}"}
 
@@ -146,6 +151,45 @@ def test_without_a_person_key_the_plantao_button_goes_to_plans(client, mock_tran
     assert res.json() == {"destination": "plans", "freeSecondsRemaining": 0, "monthSecondsRemaining": None,
                           "lastLevel": None, "lastTopic": None, "lastTopics": []}
     assert "free perks: no person key" in caplog.text
+
+
+# ── Accounts on PERK_EXEMPT_USER_IDS (owner's decision E1, 11/12/2026: the stores' review accounts) ──────────
+
+
+def _exempt(monkeypatch, ids: str):
+    monkeypatch.setenv("PERK_EXEMPT_USER_IDS", ids)
+    get_settings.cache_clear()
+
+
+def test_an_exempt_account_is_its_own_person_for_the_plantao(client, mock_transport, monkeypatch):
+    # The review accounts are "+" addresses of the owner's Gmail: without the exemption they share his free minutes.
+    _exempt(monkeypatch, f" other-id , {USER_ID.upper()} ")
+    people = {_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []}}
+    calls = []
+    mock_transport(_session_backend(people=people, calls=calls))
+    assert _start(client, _as("jhony.jss+appreview2@gmail.com")).status_code == 200
+    assert _kinds(calls) == ["moderation", "openai"]
+    assert people == {_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []},
+                      _account_key(USER_ID): {"seconds": 120, "lessons": []}}
+
+
+def test_an_account_off_the_exemption_list_still_shares_the_person(client, mock_transport, monkeypatch):
+    _exempt(monkeypatch, "00000000-0000-0000-0000-0000000000aa")
+    calls = []
+    mock_transport(_session_backend(people={_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []}}, calls=calls))
+    res = _start(client, _as("jhony.jss+appreview2@gmail.com"))
+    assert res.status_code == 403
+    assert calls == []
+
+
+def test_an_exempt_account_has_its_own_trials(client, mock_transport, monkeypatch):
+    _exempt(monkeypatch, NEW_ACCOUNT)
+    people = {_key("jhonyjss@gmail.com"): {"seconds": 0, "lessons": list(TAKEN)}}
+    calls = []
+    mock_transport(_trials_backend(people, calls=calls))
+    res = client.post("/api/realtime/session", json=_body(), headers=_as("jhony.jss+appreview2@gmail.com", NEW_ACCOUNT))
+    assert res.status_code == 200
+    assert calls[0][1]["p_identity"] == _account_key(NEW_ACCOUNT)
 
 
 # ── Trial lessons ─────────────────────────────────────────────────────────────

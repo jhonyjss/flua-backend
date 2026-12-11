@@ -101,3 +101,19 @@ def test_the_backfill_reads_every_page_of_the_tables(mock_transport, monkeypatch
         {"p_identity": _key("ana@gmail.com"), "p_plantao_seconds": 150, "p_trial_lesson_ids": ["l-a", "l-c"]},
         {"p_identity": _key("bia@test.dev"), "p_plantao_seconds": 0, "p_trial_lesson_ids": ["l-b"]},
     ], key=lambda m: m["p_identity"])
+
+
+def test_the_backfill_keeps_an_exempt_account_as_its_own_person(mock_transport, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("PERK_EXEMPT_USER_IDS", ANA_2)
+    get_settings.cache_clear()
+    merges = []
+    mock_transport(_supabase(merges))
+    asyncio.run(free_perks.backfill())
+    account_key = hmac.new(b"perk-test-secret", f"account:{ANA_2}".encode(), hashlib.sha256).hexdigest()
+    assert sorted(merges, key=lambda m: m["p_identity"]) == sorted([
+        {"p_identity": _key("ana@gmail.com"), "p_plantao_seconds": 70, "p_trial_lesson_ids": ["l-c"]},
+        {"p_identity": account_key, "p_plantao_seconds": 80, "p_trial_lesson_ids": ["l-a", "l-c"]},
+        {"p_identity": _key("bia@test.dev"), "p_plantao_seconds": 0, "p_trial_lesson_ids": ["l-b"]},
+    ], key=lambda m: m["p_identity"])

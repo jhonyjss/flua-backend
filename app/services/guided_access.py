@@ -88,7 +88,7 @@ async def get_access(user_id: str, lesson_id: str, email: str | None) -> GuidedA
     if entitled:
         return entitled
     try:
-        key = free_perks.person_key(email)
+        key = free_perks.person_key(email, user_id)
         rows = await db.select_many(
             _TABLE, {"user_id": user_id}, select="lesson_id", order="started_at.asc,lesson_id.asc",
         )
@@ -108,7 +108,7 @@ async def authorize(user_id: str, lesson_id: str, email: str | None) -> GuidedAc
     try:
         claimed = await db.rpc(_CLAIM_FN, {
             "p_user_id": user_id, "p_lesson_id": lesson_id, "p_limit": TRIAL_LIMIT,
-            "p_identity": free_perks.person_key(email),
+            "p_identity": free_perks.person_key(email, user_id),
         })
     except Exception:
         return GuidedAccess(False, "unavailable")

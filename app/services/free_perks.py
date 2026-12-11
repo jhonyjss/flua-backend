@@ -7,6 +7,9 @@ Key: HMAC-SHA256 of the normalized e-mail with PERK_IDENTITY_SECRET (a Fly secre
 case; the "+" and what follows it go; in Gmail (and Googlemail, the same mailboxes) the dots go too, and the domain
 is gmail.com. OAuth accounts use the e-mail the provider gave (the JWT's `email`).
 
+An account on PERK_EXEMPT_USER_IDS (owner's decision E1, 11/12/2026: the stores' review accounts) is its own person:
+its key is the HMAC of "account:<id>", whatever its e-mail.
+
 No secret, or no usable e-mail: no key, and the free perks fail CLOSED (logged, without the e-mail): a guess could
 hand free voice time to a person who spent it. Admins and subscribers never read the registry.
 
@@ -49,9 +52,13 @@ def normalize_email(email: str | None) -> str | None:
     return f"{local}@{domain}"
 
 
-def person_key(email: str | None) -> str:
-    """The person's key in the registry. Raises NoPersonKey (logged)."""
-    secret = get_settings().perk_identity_secret
+def person_key(email: str | None, user_id: str | None) -> str:
+    """The person's key in the registry (the account's own on PERK_EXEMPT_USER_IDS). Raises NoPersonKey (logged)."""
+    settings = get_settings()
+    secret = settings.perk_identity_secret
+    account = (user_id or "").strip().lower()
+    if secret and account and account in settings.perk_exempt_users:
+        return hmac.new(secret.encode(), f"account:{account}".encode(), hashlib.sha256).hexdigest()
     mailbox = normalize_email(email)
     if not secret or not mailbox:
         reason = "no PERK_IDENTITY_SECRET" if not secret else "no usable e-mail"
@@ -110,7 +117,7 @@ async def backfill() -> dict:
     """Fold every existing account's free Plantão seconds and trial lessons into its person's row (merge_free_perks
     never lowers a row, so running it again changes nothing). Accounts without a usable e-mail are skipped.
     Raises NoPersonKey without the secret, before writing anything. Logs counts only, never an e-mail."""
-    person_key("check@secret.invalid")  # fails fast without the secret
+    person_key("check@secret.invalid", None)  # fails fast without the secret
     accounts = await _accounts()
     trials = await _all_rows("guided_lesson_trials", "user_id,lesson_id", "started_at.asc,lesson_id.asc,user_id.asc")
     spent = await _all_rows("plantao_free_minutes", "user_id,consumed_seconds", "user_id.asc")
@@ -118,8 +125,8 @@ async def backfill() -> dict:
     owner: dict[str, str] = {}  # account id → person key
     skipped = 0
     for account in accounts:
-        if normalize_email(account["email"]):
-            owner[account["id"]] = person_key(account["email"])
+        if normalize_email(account["email"]) or account["id"].lower() in get_settings().perk_exempt_users:
+            owner[account["id"]] = person_key(account["email"], account["id"])
         else:
             skipped += 1
     people: dict[str, dict] = {key: {"seconds": 0, "lessons": []} for key in owner.values()}
