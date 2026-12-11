@@ -108,8 +108,15 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
     a abertura ficaram em 83 → 83; os 6 com ela caíram 52 → 45, quase tudo por tamanho.
   - Com o texto do `5c1910b`: 121/160, regressão pela regra. Mas os 10 casos sem a abertura, cujo texto não mudou,
     caíram 83 → 75 (`plantao-pede-explicacao-falando` 9 → 3, `plantao-uma-correcao-por-fala` 4 → 2), e os 6 com ela
-    52 → 46. A janela pesa tanto quanto o texto: falta o lado a lado na mesma janela (cópia do review e a do
-    `5c1910b`, `--runs 10`) para saber se o "em <idioma>" custa algo.
+    52 → 46. A janela pesa tanto quanto o texto.
+  - Lado a lado na mesma janela, mesmo backend (`a49ddfc`), só a cópia da abertura diferente: a do review 127/160, a do
+    `5c1910b` 126/160. Pela letra da regra, regressão de uma rodada. Mas os 6 casos com a abertura empataram (45 e 45),
+    e a rodada a menos está nos 10 casos sem ela, cujo texto é o mesmo nos dois lados (82 e 81). Nenhum caso que
+    passava 10/10 caiu abaixo de 7/10. Nos casos da abertura o resultado oscilou nos dois sentidos:
+    `plantao-abertura-ingles` 9 → 6 e `plantao-continua-o-mesmo-assunto` 8 → 6 (tamanho), `plantao-assunto-nao-e-ordem`
+    5 → 3 (espanhol), contra `plantao-abertura-com-outro-assunto` 6 → 10, `plantao-abertura-com-resumo` 8 → 10 e
+    `plantao-abertura-portugues` 9 → 10. Leitura: o "em <idioma>" no fim não muda o total da abertura. Resultados:
+    `results/20261211-221504-abertura-copia-review.json` e `results/20261211-221458.json`.
 - O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
   aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
   limite de frases. Não se sabe se, em áudio, ela fala duas vezes.
