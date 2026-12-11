@@ -2,6 +2,7 @@
 one row per sessionId in plantao_sessions (flueai migration 20261211_plantao_sessions.sql), born when the session
 opens and updated by its beats. Seams: POST /api/realtime/session (mode "plantao") and POST /api/plantao/heartbeat.
 Supabase, OpenAI and Google are faked at the HTTP boundary."""
+import asyncio
 import json
 from datetime import UTC, datetime
 
@@ -63,6 +64,24 @@ def _with_table(rows, inner, **table):
 
     def handler(request: httpx.Request) -> httpx.Response:
         return table_handler(request) or inner(request)
+
+    return handler
+
+
+def _with_slow_table(rows, inner, seconds, monkeypatch):
+    """As _with_table, with plantao_sessions answering once `seconds` passed on the event loop's clock, which is
+    moved, not waited for. A write the backend gives up on is cancelled before it changes the table."""
+    table = _sessions_table(rows)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if not request.url.path.endswith("/plantao_sessions"):
+            return inner(request)
+        loop = asyncio.get_running_loop()
+        now = loop.time
+        monkeypatch.setattr(loop, "time", lambda: now() + seconds)
+        for _ in range(5):  # let the loop run whatever timer is due by now
+            await asyncio.sleep(0)
+        return table(request)
 
     return handler
 
@@ -181,6 +200,22 @@ def test_the_trace_failing_never_costs_the_learner_the_plantao(client, auth_head
     assert "Viagem para Lisboa" not in caplog.text
 
 
+@pytest.mark.parametrize(("seconds", "kept"), [(1.9, True), (2.1, False)])
+def test_a_slow_trace_write_is_given_up_after_two_seconds(
+    client, auth_headers, mock_transport, monkeypatch, caplog, seconds, kept,
+):
+    # Review of 2026-12-11: the trace fails open, so a slow Supabase must not hold the session (the app gives up on
+    # it after 15 s, and moderation, Google and OpenAI come first).
+    caplog.set_level("INFO")
+    rows = []
+    mock_transport(_with_slow_table(rows, _session_backend(plan_level="pro_monthly"), seconds, monkeypatch))
+    res = _start(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json()["clientSecret"] == "ek_live_abc"
+    assert rows == ([_row()] if kept else [])
+    assert ("plantao: session not traced (TimeoutError)" in caplog.text) is (not kept)
+
+
 # ── The beats count the seconds in it ─────────────────────────────────────────
 
 
@@ -206,6 +241,17 @@ def test_the_beats_put_the_plantaos_seconds_and_last_beat_in_its_row(client, aut
     assert {k: v for k, v in rows[0].items() if k not in ("seconds_used", "last_heartbeat_at")} == {
         k: v for k, v in _beat_rows()[0].items() if k not in ("seconds_used", "last_heartbeat_at")
     }
+
+
+def test_the_zero_second_read_before_the_voice_opens_is_not_a_beat(client, auth_headers, mock_transport):
+    # Review of 2026-12-11: the app reads its budget with a 0 s beat before the voice session opens. Counted as a
+    # beat, a Plantão whose connection dropped at once would look like one that talked (query 6 of the doc).
+    rows = _beat_rows()
+    mock_transport(_with_table(rows, _time_backend({}, plan_level="pro")))
+    assert _beat(client, auth_headers, "status", delta=0).status_code == 200
+    assert rows == _beat_rows()
+    _beat(client, auth_headers, "b1")
+    assert rows[0]["seconds_used"] == 15 and rows[0]["last_heartbeat_at"] is not None
 
 
 def test_a_resent_beat_does_not_add_its_seconds_twice(client, auth_headers, mock_transport):
@@ -237,6 +283,21 @@ def test_a_beat_never_writes_another_accounts_row(client, auth_headers, mock_tra
     mock_transport(_with_table(rows, _time_backend({}, plan_level="pro")))
     assert _beat(client, auth_headers, "b1").status_code == 200
     assert rows == [theirs]
+
+
+@pytest.mark.parametrize(("seconds", "kept"), [(1.9, True), (2.1, False)])
+def test_a_slow_beat_trace_is_given_up_after_two_seconds(
+    client, auth_headers, mock_transport, monkeypatch, caplog, seconds, kept,
+):
+    caplog.set_level("INFO")
+    rows, state = _beat_rows(), {}
+    mock_transport(_with_slow_table(rows, _time_backend(state, plan_level="pro"), seconds, monkeypatch))
+    res = _beat(client, auth_headers, "b1")
+    assert res.status_code == 200
+    assert res.json()["consumedSeconds"] == 15
+    assert state["pool_added"] == [15]
+    assert rows[0]["seconds_used"] == (15 if kept else 0)
+    assert ("plantao: beat not traced (TimeoutError)" in caplog.text) is (not kept)
 
 
 def test_the_trace_failing_never_fails_the_beat(client, auth_headers, mock_transport, caplog):

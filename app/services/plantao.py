@@ -13,6 +13,7 @@ account without it. Each of these is PlantaoUnavailable (503 plantao_unavailable
 - the topic's moderation out of reach.
 Unreadable summaries still open the Plantão without history: the summaries help, they never block.
 """
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
@@ -192,7 +193,8 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
 
     reason = limited_by if limited_by and remaining == 0 else None
     passed_two_minutes = counted and had_balance and consumed - spent <= STREAK_AFTER_SECONDS < consumed
-    await _trace_beat(user_id, session_id, consumed)
+    if delta > 0:  # the 0 s read before the voice opens is not a beat: the trace would hide a dropped connection
+        await _trace_beat(user_id, session_id, consumed)
     return {
         "limitSeconds": SESSION_SECONDS,
         "consumedSeconds": consumed,
@@ -211,6 +213,9 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
 # (docs/plantao-rastreio.md). Best effort: a trace that fails is logged and never costs the learner the Plantão.
 
 SESSIONS_TABLE = "plantao_sessions"
+# A trace write waits at most this long (review of 2026-12-11): a slow Supabase must not hold the session, which the
+# app gives up on after 15 s, nor the beat. supabase_admin's own timeout is 15 s.
+TRACE_TIMEOUT_S = 2.0
 
 
 async def trace_session(user_id: str, form: PlantaoSession, provider: str, model: str) -> None:
@@ -222,7 +227,7 @@ async def trace_session(user_id: str, form: PlantaoSession, provider: str, model
         "language": form.language, "level": form.level, "topic": _flat(form.topic, 120),
     }
     try:
-        await db.upsert(SESSIONS_TABLE, row, "user_id,session_id")
+        await asyncio.wait_for(db.upsert(SESSIONS_TABLE, row, "user_id,session_id"), TRACE_TIMEOUT_S)
     except Exception as err:
         logger.warning("plantao: session not traced (%s)", type(err).__name__)
 
@@ -231,7 +236,9 @@ async def _trace_beat(user_id: str, session_id: str, consumed: int) -> None:
     """The Plantão's seconds (its total in lesson_time_usage, so a resent beat adds nothing) and its last beat."""
     values = {"seconds_used": consumed, "last_heartbeat_at": datetime.now(UTC).isoformat()}
     try:
-        traced = await db.update_returning(SESSIONS_TABLE, {"user_id": user_id, "session_id": session_id}, values)
+        traced = await asyncio.wait_for(
+            db.update_returning(SESSIONS_TABLE, {"user_id": user_id, "session_id": session_id}, values), TRACE_TIMEOUT_S,
+        )
     except Exception as err:
         logger.warning("plantao: beat not traced (%s)", type(err).__name__)
         return

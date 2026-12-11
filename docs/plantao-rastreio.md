@@ -14,7 +14,7 @@ por Plantão:
 | `provider`, `model` | o provedor e o modelo da **última** sessão do Plantão (`openai` ou `gemini`) |
 | `language`, `level`, `topic` | o formulário: idioma da conversa (`en`, `pt`), nível e assunto |
 | `seconds_used` | os segundos do Plantão, das batidas (o mesmo total de `lesson_time_usage`) |
-| `last_heartbeat_at` | a última batida; vazio = o Plantão abriu e nenhuma batida chegou |
+| `last_heartbeat_at` | a última batida com segundos; vazio = o Plantão abriu e nenhuma batida com segundos chegou |
 
 Como a linha muda:
 
@@ -22,9 +22,10 @@ Como a linha muda:
   sessão de voz que falha não deixa linha.
 - Uma Retomada ou a reserva na OpenAI abre outra sessão com o mesmo `sessionId`: muda `provider` e `model`, e o início e
   os segundos ficam. Um Plantão que começou no Gemini e caiu na reserva aparece como `openai`.
-- Cada batida (`POST /api/plantao/heartbeat`) grava `seconds_used` e `last_heartbeat_at`.
+- Cada batida com segundos (`POST /api/plantao/heartbeat`) grava `seconds_used` e `last_heartbeat_at`. A leitura de 0 s
+  que o app faz antes de abrir a voz não conta como batida.
 - A linha some com a conta.
-- O rastreio nunca bloqueia o aluno: se a escrita falhar, o log diz `plantao: session not traced` ou
+- O rastreio nunca bloqueia o aluno: se a escrita falhar ou passar de 2 s, o log diz `plantao: session not traced` ou
   `plantao: beat not traced`, e o Plantão segue.
 
 Os dados começam no deploy do backend com o B1. Para os Plantões de antes, veja a última consulta.
@@ -153,8 +154,8 @@ limit 30;
 
 ## 6. Plantões que abriram e não conversaram
 
-Nenhuma batida chegou (`last_heartbeat_at` vazio) ou nenhum segundo contou. Ajuda a achar falha de conexão por
-provedor.
+Nenhuma batida com segundos chegou (`last_heartbeat_at` vazio) ou nenhum segundo contou. Ajuda a achar falha de
+conexão por provedor.
 
 ```sql
 with periodo as (
