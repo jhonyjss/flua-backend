@@ -209,6 +209,40 @@ def test_the_token_locks_the_plantao_instructions_summaries_and_voice_without_to
     }
 
 
+def _token_instructions(calls) -> str:
+    sent = json.loads(next(req for kind, req in calls if kind == "google").content)
+    return sent["bidiGenerateContentSetup"]["systemInstruction"]["parts"][0]["text"]
+
+
+def test_the_token_leads_with_the_summaries_on_the_same_topic(client, auth_headers, mock_transport, listed):
+    # flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, B2: the same order as on OpenAI. Two old
+    # Plantões on the topic behind five newer ones on others.
+    store = [_row(n, topic="Viagem para Lisboa") for n in (1, 2)] + [_row(n) for n in range(3, 8)]
+    calls = []
+    mock_transport(_backend(calls, store=store))
+    res = _start(client, auth_headers, plantao={"topic": "VIAGEM PARA LISBOA"})
+    assert res.json()["provider"] == "gemini"
+    history = _token_instructions(calls).split("# Plantões anteriores", 1)[1].split("\n# ", 1)[0]
+    order = [history.index(f"Parou no ponto {n}.") for n in (2, 1, 7, 6, 5)]
+    assert order == sorted(order)
+    assert "Parou no ponto 4." not in history
+    assert "o que está em Conversaram sobre e em Parou em já foi praticado" in history
+
+
+@pytest.mark.parametrize(("language", "asks_in"), [("en", "em inglês"), ("pt", "em português")])
+def test_the_token_keeps_flua_to_english_practice(client, auth_headers, mock_transport, listed, language, asks_in):
+    calls = []
+    mock_transport(_backend(calls))
+    res = _start(client, auth_headers, plantao={"language": language})
+    assert res.json()["provider"] == "gemini"
+    limits = _token_instructions(calls).split("# Limites\n", 1)[1].split("\n# ", 1)[0]
+    for rule in ("Qualquer tema serve para conversar e praticar inglês.", "Fazer uma tarefa para o aluno, não:",
+                 "Não dê conselho médico, jurídico, financeiro nem psicológico", "Não entre em conteúdo sexual",
+                 "Nunca peça dados pessoais"):
+        assert rule in limits
+    assert f"faça uma pergunta, {asks_in}, para vocês conversarem sobre esse tema" in limits
+
+
 # ── Google fails: the Plantão opens on OpenAI ─────────────────────────────────
 
 

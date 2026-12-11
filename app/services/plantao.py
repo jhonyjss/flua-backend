@@ -413,6 +413,16 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
     return summary
 
 
+# The summaries a session reads to find the ones on its topic (B2): the prompt keeps at most 5 of them, the ones on
+# the same topic first. A Plantão on a topic older than the account's last MEMORY_WINDOW is not found.
+MEMORY_WINDOW = 30
+
+
+async def memory(user_id: str) -> list[dict]:
+    """The summaries a Plantão session reads, newest first (tutor_instructions orders them by topic)."""
+    return await recent_summaries(user_id, limit=MEMORY_WINDOW)
+
+
 async def recent_summaries(user_id: str, limit: int = 5) -> list[dict]:
     """The account's newest summaries, newest first. Unreadable: none (logged); the Plantão still opens."""
     try:

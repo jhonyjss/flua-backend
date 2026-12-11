@@ -109,7 +109,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
     """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini"."""
     settings = get_settings()
     # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
-    summaries = await plantao.recent_summaries(user.id) if req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
     now = datetime.now(UTC)
     body = {

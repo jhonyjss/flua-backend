@@ -299,7 +299,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
     # reads its own summaries instead.
     with_memory = user and req.mode not in ("guided_lesson", "plantao")
     mistakes = await learner_memory.recent(user.id) if with_memory else []
-    summaries = await plantao.recent_summaries(user.id) if user and req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id) if user and req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, mistakes, summaries)
 
     goal_tool = uses_goal_tool(req)
