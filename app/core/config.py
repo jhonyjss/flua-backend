@@ -70,7 +70,8 @@ class Settings(BaseSettings):
     gemini_plantao_all: bool = False
     gemini_live_model: str = "gemini-4-live"
     # Provisional until the owner's listening test (rollout step 3): a female prebuilt voice and Brazilian
-    # Portuguese, the language Flua explains in. An empty language code leaves it out of the token.
+    # Portuguese, the language Flua explains in. An empty language code leaves it out of the token. The Plantão
+    # never sets the language code (its English took a Portuguese accent), only the guided lesson does.
     gemini_live_voice: str = "Kore"
     gemini_live_language_code: str = "pt-BR"
     replicate_api_key: str = ""
