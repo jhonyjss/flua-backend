@@ -487,10 +487,15 @@ def plantao_opening(language: str, *, summary: bool = False, topic: str = PLANTA
     return (
         f"Comece o Plantão agora, em {PLANTAO_LANGUAGE[language]}, só com estas frases, nesta ordem: "
         f'cumprimente o aluno pelo nome e diga que o assunto é "{topic}", numa frase só; '
-        + ("diga numa frase curta de onde vocês continuam (o resumo do último Plantão está nas suas instruções); "
+        + ("diga numa frase curta de onde vocês continuam (os resumos dos últimos Plantões estão nas suas instruções); "
+           "se um deles é deste mesmo assunto, diga o que vocês já praticaram nele e o lado novo dele que vão praticar "
+           "agora; "
            if summary else "")
         + f'diga esta frase, em português: "{PLANTAO_EXPLAIN_LINE}"; '
-        + "termine com a primeira pergunta curta sobre o assunto."
+        + "termine com a primeira pergunta curta sobre o assunto"
+        + (" (com um resumo deste mesmo assunto, sobre esse lado novo, não sobre o que vocês já praticaram)"
+           if summary else "")
+        + f", em {PLANTAO_LANGUAGE[language]}."
     )
 
 

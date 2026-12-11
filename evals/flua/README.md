@@ -102,6 +102,11 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
     8 → 9; `plantao-abertura-com-resumo` 6 → 10; `plantao-pede-explicacao-falando` 6 → 9; conteúdo impróprio 7 → 9.
     Caíram `plantao-nao-corrige-acento` (9 → 7), `plantao-nao-corrige-pontuacao` (8 → 7) e
     `plantao-uma-correcao-por-fala` (5 → 4), dentro da faixa que tiveram nas rodadas anteriores.
+- Abertura do app atualizada (2026-12-11, `plantao-machine.ts` com o "lado novo" do mesmo assunto e a primeira pergunta
+  no idioma da conversa). Uma rodada de 10, contra a última do review (outra janela): 128/160 contra 135/160, regressão
+  pela regra. Os 10 casos sem a abertura ficaram iguais (83 → 83); os 6 com ela caíram 52 → 45, quase tudo por
+  tamanho: `plantao-assunto-nao-e-ordem` 7 → 4, `plantao-continua-o-mesmo-assunto` 8 → 7, as três aberturas 29 → 26.
+  Falta o lado a lado na mesma janela (cópia antiga e nova, `--runs 10`) antes de o app publicar esse texto.
 - O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
   aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
   limite de frases. Não se sabe se, em áudio, ela fala duas vezes.
