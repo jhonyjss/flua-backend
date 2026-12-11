@@ -105,6 +105,13 @@ class Settings(BaseSettings):
     # The exact Authorization header value set on the RevenueCat webhook (e.g. "Bearer <random>").
     revenuecat_webhook_auth: str = ""
 
+    # The free perks' person key: HMAC of the normalized e-mail (services/free_perks.py). Empty: the free Plantão
+    # minutes and the trial lessons fail closed (logged).
+    perk_identity_secret: str = ""
+    # Accounts that are each their own person for the free perks (comma-separated ids, empty = none): the stores'
+    # review accounts, "+" addresses of the owner's Gmail, which would otherwise share his free minutes and trials.
+    perk_exempt_user_ids: str = ""
+
     # Google Analytics 4: the account deletion also asks GA4 to delete that User-ID's events.
     # The property's numeric id and the JSON key of a service account with access to it.
     ga4_property_id: str = ""
@@ -115,6 +122,10 @@ class Settings(BaseSettings):
     def _empty_is_off(cls, value: object) -> object:
         """A blank GEMINI_PLANTAO_ALL (empty secret or .env line) is off, not a startup error."""
         return False if isinstance(value, str) and not value.strip() else value
+
+    @property
+    def perk_exempt_users(self) -> set[str]:
+        return {u.strip().lower() for u in self.perk_exempt_user_ids.split(",") if u.strip()}
 
     @property
     def gemini_live_users(self) -> set[str]:

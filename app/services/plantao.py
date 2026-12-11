@@ -3,25 +3,29 @@
 A voice conversation with Flua on a topic the learner picks. For subscribers (Starter and Pro), who
 spend the month's pool of Flua minutes (voice_minutes), and for accounts without a subscription
 while they have the "Minutos grátis do Plantão": FREE_SECONDS, once per account, kept in the
-plantao_free_minutes table (flueai migration 20261208_plantao). No row = nothing spent.
+plantao_free_minutes table (flueai migration 20261208_plantao). No row = nothing spent. Since
+flueai-app spec 2026-12-11-seguranca-voz-e-contas the free seconds are spent when a session opens,
+as its reservation (plantao_free_reservations); its beats count against the reservation only.
 
 Failure policy: CLOSED (owner's decision, 2026-12-09), because a guess could hand free voice time to an
 account without it. Each of these is PlantaoUnavailable (503 plantao_unavailable), never a guess:
 - an unreadable subscription (whether the account pays is unknown);
-- unreadable free minutes, or free minutes that could not be spent, for an account without a subscription
-  (the beat does not count, so the app's resend with the same heartbeatId counts it);
+- unreadable free minutes, or a reservation that could not be read or kept, for an account without a
+  subscription (a beat does not count, so the app's resend with the same heartbeatId counts it);
 - the topic's moderation out of reach.
 Unreadable summaries still open the Plantão without history: the summaries help, they never block.
 """
 import json
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal
 
+from app.core import clock
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.plantao import PlantaoSummaryRequest
-from app.services import learning, lesson_timer, voice_minutes
+from app.services import free_perks, learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
 from app.services.openai_client import extract_response_text
@@ -62,27 +66,37 @@ async def _is_subscriber(user_id: str) -> bool:
         raise PlantaoUnavailable from err
 
 
-async def free_seconds_remaining(user_id: str) -> int:
+async def free_seconds_remaining(user_id: str, email: str | None) -> int:
+    """The free seconds left to the person (spec 2026-12-11-seguranca-voz-e-contas, A3): what is spent is the
+    larger of this account's row and the person's (free_perks), so neither another account of the same mailbox
+    nor an account spent before the registry gets them again. Raises free_perks.NoPersonKey (logged) without a
+    person key, and PlantaoUnavailable for an unreadable row."""
+    key = free_perks.person_key(email, user_id)
     try:
         row = await db.select_one(_FREE_TABLE, {"user_id": user_id})
+        person = await free_perks.read(key)
     except Exception as err:
         raise PlantaoUnavailable from err
-    consumed = int((row or {}).get("consumed_seconds") or 0)
+    consumed = max(int((row or {}).get("consumed_seconds") or 0), free_perks.plantao_seconds(person))
     return max(0, FREE_SECONDS - consumed)
 
 
-async def _budget_context(user_id: str) -> tuple[str, int | None, int | None]:
+async def _budget_context(user_id: str, email: str | None) -> tuple[str, int | None, int | None]:
     if await is_admin(user_id):
         return "form", None, None
     if await _is_subscriber(user_id):
         month = await voice_minutes.get_status(user_id)
         return "form", None, month["remainingSeconds"] if month["applies"] else None
-    free = await free_seconds_remaining(user_id)
+    try:
+        free = await free_seconds_remaining(user_id, email)
+    except free_perks.NoPersonKey:
+        # No person key (no secret, or no e-mail): no free time to offer, so Planos, not an error (logged).
+        return "plans", 0, None
     return "form" if free > 0 else "plans", free, None
 
 
-async def get_context(user_id: str) -> Context:
-    destination, free, month = await _budget_context(user_id)
+async def get_context(user_id: str, email: str | None) -> Context:
+    destination, free, month = await _budget_context(user_id, email)
     last = next(iter(await recent_summaries(user_id, limit=1)), None)
     if not last:
         return Context(destination, free, month)
@@ -93,20 +107,92 @@ async def get_context(user_id: str) -> Context:
     )
 
 
-async def refusal(user_id: str) -> Literal["month_spent", "free_spent"] | None:
-    """Why this account may not start a Plantão now, or None. Raises PlantaoUnavailable."""
+# ── Opening a session: what it may spend (spec flueai-app 2026-12-11-seguranca-voz-e-contas) ─────────────────
+
+_RESERVATIONS = "plantao_free_reservations"
+_RESERVE_FN = "reserve_plantao_free_seconds"
+
+
+@dataclass(frozen=True)
+class Budget:
+    """What a Plantão session may spend, decided by the server when it opens.
+    `seconds`: what the session may still last (None: admins, no limit). A free session (`kind` "free") is held
+    by its reservation: the free seconds it took when it first opened; `resumed` when it already had one."""
+    kind: Literal["admin", "month", "free"]
+    seconds: int | None
+    resumed: bool = False
+    refused: Literal["month_spent", "free_spent"] | None = None
+
+
+async def _reservation(user_id: str, session_id: str) -> dict | None:
+    """The session's free reservation, None without one. Raises PlantaoUnavailable."""
+    try:
+        return await db.select_one(_RESERVATIONS, {"user_id": user_id, "session_id": session_id})
+    except Exception as err:
+        logger.warning("plantao: reservation unreadable (%s)", type(err).__name__)
+        raise PlantaoUnavailable from err
+
+
+def _reservation_left(seconds: int, reserved_at: str) -> int:
+    """What is left of a reservation by the clock: a Retomada never gets more time than the session reserved."""
+    elapsed = (clock.now() - datetime.fromisoformat(reserved_at)).total_seconds()
+    return max(0, int(seconds - elapsed))
+
+
+async def open_budget(user_id: str, session_id: str, email: str | None) -> Budget:
+    """The budget of a Plantão session about to open. Reads only: a free session's first opening reserves
+    after the voice provider answers (reserve_free), so a provider failure costs no free seconds.
+    Raises PlantaoUnavailable."""
     if await is_admin(user_id):
-        return None
+        return Budget("admin", None)
     if await _is_subscriber(user_id):
-        return "month_spent" if (await voice_minutes.get_status(user_id))["expired"] else None
-    return "free_spent" if await free_seconds_remaining(user_id) <= 0 else None
+        month = await voice_minutes.get_status(user_id)
+        if month["expired"]:
+            return Budget("month", 0, refused="month_spent")
+        try:
+            session_left = max(0, SESSION_SECONDS - await _played_seconds(user_id, session_id))
+        except Exception as err:
+            raise PlantaoUnavailable from err
+        left = min(session_left, month["remainingSeconds"]) if month["applies"] else session_left
+        return Budget("month", left)
+    held = await _reservation(user_id, session_id)
+    if held:
+        left = _reservation_left(int(held["seconds"]), str(held["reserved_at"]))
+        return Budget("free", left, resumed=True, refused=None if left > 0 else "free_spent")
+    try:
+        free = await free_seconds_remaining(user_id, email)
+    except free_perks.NoPersonKey as err:
+        raise PlantaoUnavailable from err  # fail closed: the session never opens on a guess
+    if free <= 0:
+        return Budget("free", 0, refused="free_spent")
+    return Budget("free", min(free, SESSION_SECONDS))
+
+
+async def reserve_free(user_id: str, session_id: str, seconds: int, email: str | None) -> Budget | None:
+    """Reserve `seconds` of the person's free minutes for this session and spend them at once, on the account and
+    on the person, in one SQL call (flueai migrations 20261211_free_plantao_reservations and
+    20261211_free_registry_by_person). The session's reservation when another request of it got there first;
+    None when the free minutes are gone (another session took them). Raises PlantaoUnavailable, with nothing
+    reserved."""
+    try:
+        held = await db.rpc(_RESERVE_FN, {
+            "p_user_id": user_id, "p_session_id": session_id, "p_seconds": seconds, "p_limit": FREE_SECONDS,
+            "p_identity": free_perks.person_key(email, user_id),
+        })
+        granted, resumed = int(held["seconds"]), held["resumed"]
+        if granted > 0:
+            left = _reservation_left(granted, str(held["reservedAt"])) if resumed else granted
+            return Budget("free", left, resumed=bool(resumed))
+    except Exception as err:
+        logger.warning("plantao: %ss of free minutes not reserved (%s)", seconds, type(err).__name__)
+        raise PlantaoUnavailable from err
+    return None
 
 
 # ── Time (the app's heartbeats) ───────────────────────────────────────────────────────────────────────
 
 SESSION_SECONDS = lesson_timer.LESSON_LIMIT_SECONDS  # 10 minutes per Plantão, as a lesson
 STREAK_AFTER_SECONDS = 120  # past two minutes, the Plantão is a day of study
-_FREE_ADD_FN = "add_plantao_free_seconds"
 _TIME_TABLE = "lesson_time_usage"  # lesson_timer's table: one row per Plantão, keyed by _time_key
 
 
@@ -115,37 +201,16 @@ def _time_key(session_id: str) -> str:
     return f"plantao:{session_id}"
 
 
-async def _is_resent(user_id: str, key: str, heartbeat_id: str) -> bool:
-    """Whether this beat is the Plantão's last counted one (its answer was lost). Raises PlantaoUnavailable."""
-    try:
-        row = await db.select_one(_TIME_TABLE, {"user_id": user_id, "lesson_id": key})
-    except Exception as err:
-        raise PlantaoUnavailable from err
-    return (row or {}).get("last_heartbeat_id") == heartbeat_id
-
-
-async def _spend_free(user_id: str, delta: int) -> int:
-    """The account's free seconds consumed after spending `delta`. Raises PlantaoUnavailable (logged)."""
-    try:
-        return int(await db.rpc(_FREE_ADD_FN, {"p_user_id": user_id, "p_delta": delta}))
-    except Exception as err:
-        logger.warning("plantao: %ss of free minutes not spent (%s)", delta, type(err).__name__)
-        raise PlantaoUnavailable from err
-
-
-async def _free_beat(user_id: str, key: str, delta: int, heartbeat_id: str) -> tuple[int, bool, int, bool]:
-    """A beat of an account without a subscription: (Plantão consumed, counted, free seconds left, whether
-    free seconds were left before the beat). A new beat spends the free seconds BEFORE it counts in the
-    Plantão's row: when they cannot be spent nothing counted, and the resend with the same id spends and
-    counts it. A resend that races its first copy can spend the same free seconds twice; the app sends one
-    beat at a time. Raises PlantaoUnavailable."""
-    if delta == 0 or await _is_resent(user_id, key, heartbeat_id):
-        consumed, counted = await lesson_timer.count_beat(user_id, key, delta, heartbeat_id)
-        left = await free_seconds_remaining(user_id)
-        return consumed, counted, left, left > 0
-    free_consumed = await _spend_free(user_id, delta)
+async def _free_beat(user_id: str, session_id: str, key: str, delta: int, heartbeat_id: str) -> tuple[int, bool, int, bool]:
+    """A beat of an account without a subscription: (Plantão consumed, counted, reserved seconds left, whether
+    reserved seconds were left before the beat). The free minutes were spent when the session opened (its
+    reservation); a beat spends none of them again, it only counts against the reservation. A session without
+    a reservation has nothing left. Raises PlantaoUnavailable, with nothing counted, when the reservation
+    cannot be read."""
+    reserved = int((await _reservation(user_id, session_id) or {}).get("seconds") or 0)
     consumed, counted = await lesson_timer.count_beat(user_id, key, delta, heartbeat_id)
-    return consumed, counted, max(0, FREE_SECONDS - free_consumed), free_consumed - delta < FREE_SECONDS
+    spent = delta if counted else 0
+    return consumed, counted, max(0, reserved - consumed), consumed - spent < reserved
 
 
 async def _mark_study_day(user_id: str) -> int | None:
@@ -176,7 +241,7 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
             budget = ("month", pool["remainingSeconds"])
             had_balance = pool["consumedSeconds"] - (delta if counted else 0) < pool["limitSeconds"]
     else:
-        consumed, counted, free_left, had_balance = await _free_beat(user_id, key, delta, heartbeat_id)
+        consumed, counted, free_left, had_balance = await _free_beat(user_id, session_id, key, delta, heartbeat_id)
         budget = ("free", free_left)
     spent = delta if counted else 0
 

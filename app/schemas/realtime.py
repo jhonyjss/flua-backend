@@ -94,7 +94,8 @@ class RealtimeSessionRequest(BaseModel):
     # learner's unit, e.g. "Primeiros contatos — Cumprimentar e se apresentar").
     # Flua opens on it instead of the goal menu. Empty keeps the menu (the site).
     topic: str = ""
-    # Guided lesson only. lessonId keys the trial and the per-lesson time budget.
+    # Guided lesson: keys the trial and the per-lesson time budget. Site lesson (mode "lesson"): the lesson's
+    # LessonMeta id, which an account without a subscription needs (one of site_lessons.FREE_LESSON_IDS).
     lessonId: str = Field("", max_length=64, pattern=r"^[a-z0-9-]*$")
     plan: GuidedPlan | None = None
     # Free practice only: up to 3 phrases due for review. Flua opens with a quick

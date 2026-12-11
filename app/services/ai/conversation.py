@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core.errors import safe_error
 from app.schemas.ai import ConversationHistoryItem, ConversationResponseRequest, NpcCharacter
-from app.services.ai.prompt_safety import INJECTION_GUARD
+from app.services.ai.prompt_safety import INJECTION_GUARD, prompt_first_name
 from app.services.anthropic_client import complete
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -181,8 +181,8 @@ def build_system_prompt(req: ConversationResponseRequest) -> str:
         max_words = "3-5 sentences. MAX 60 words."
 
     student_name = ""
-    if req.studentName:
-        student_name = f'\nSTUDENT NAME: "{req.studentName}". Use naturally.\n'
+    if first_name := prompt_first_name(req.studentName):
+        student_name = f'\nSTUDENT NAME: "{first_name}". Use naturally.\n'
 
     acceptance = """
 # Reconhecimento de acerto (CRÍTICO)
@@ -234,9 +234,10 @@ def _build_user_message(req: ConversationResponseRequest, safe_user: str) -> str
             f"CRITICAL: If the student said the target phrase correctly, celebrate and advance. "
             f"Do NOT ask to repeat slowly.\n{pt}Ask ONE question as the LAST sentence."
         )
+    first_name = prompt_first_name(req.studentName)
     name_note = (
-        f'The student name is "{req.studentName}".'
-        if req.studentName
+        f'The student name is "{first_name}".'
+        if first_name
         else "Ask for their name warmly if unknown."
     )
     return f'Student just started with: "{safe_user}"\n\n{name_note}\nGreet warmly and begin the lesson.'

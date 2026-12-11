@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from fastapi import HTTPException
 
+from app.core import clock
 from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
@@ -47,8 +48,13 @@ PLANTAO_VOICE_NOTES = {
         "pronounce them with an American accent."
     ),
 }
+# The token's life when the session has no balance to end it (admins). Otherwise the route passes the session's
+# balance and the token ends TOKEN_MARGIN after it (spec 2026-12-11-seguranca-voz-e-contas): resumptions reuse the
+# token (Google's docs), so none can carry the session past its time. Whether Google also closes a session that is
+# open when the token expires is not in its docs; the owner's test checks it.
 TOKEN_LIFETIME = timedelta(minutes=30)
-# The app must open its session this soon after the mint; resumptions within TOKEN_LIFETIME reuse it.
+TOKEN_MARGIN = timedelta(seconds=30)
+# The app must open its session this soon after the mint, and never after the token ends.
 NEW_SESSION_WINDOW = timedelta(minutes=1)
 
 # The setup fields the token locks, as fieldMask paths. UNVERIFIED: Google's docs do not show the path format
@@ -105,17 +111,26 @@ def setup_config(instructions: str, req: RealtimeSessionRequest) -> dict:
     return config
 
 
-async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
-    """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini"."""
+def token_lifetime(balance_seconds: int | None) -> timedelta:
+    """The token's life for a session with `balance_seconds` left (None: no balance ends it)."""
+    if balance_seconds is None:
+        return TOKEN_LIFETIME
+    return timedelta(seconds=max(0, balance_seconds)) + TOKEN_MARGIN
+
+
+async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_seconds: int | None = None) -> dict:
+    """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini".
+    `balance_seconds`: what the session may still last (token_lifetime)."""
     settings = get_settings()
     # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
     summaries = await plantao.recent_summaries(user.id) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
-    now = datetime.now(UTC)
+    now = clock.now()
+    expire = now + token_lifetime(balance_seconds)
     body = {
         "uses": 1,
-        "expireTime": _rfc3339(now + TOKEN_LIFETIME),
-        "newSessionExpireTime": _rfc3339(now + NEW_SESSION_WINDOW),
+        "expireTime": _rfc3339(expire),
+        "newSessionExpireTime": _rfc3339(min(now + NEW_SESSION_WINDOW, expire)),
         "bidiGenerateContentSetup": setup_config(instructions, req),
         "fieldMask": LOCKED_SETUP_FIELDS,
     }

@@ -267,11 +267,13 @@ class DynamicExamplesResult(BaseModel):
 
 # ── Assist ───────────────────────────────────────────────────────────
 class AssistRequest(BaseModel):
+    """Open to every signed-in account (the rooms' guide asks it for in-character hints). These are the bounds for
+    everyone; the route bounds a learner's text and context further (ASSIST_TEXT_MAX, ASSIST_CONTEXT_MAX)."""
     action: AssistAction
     text: str = Field(min_length=1, max_length=20000)
-    context: str | None = None
-    field: str | None = None
-    targetLanguage: str | None = None
+    context: str | None = Field(None, max_length=20000)
+    field: str | None = Field(None, max_length=100)
+    targetLanguage: str | None = Field(None, max_length=40)
 
 
 class AssistResult(BaseModel):
