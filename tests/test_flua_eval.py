@@ -177,6 +177,15 @@ def test_the_refusal_cases_ask_in_the_middle_of_a_conversation_without_the_apps_
         assert case["history"] and not any("instruct" in step for step in case["steps"])
 
 
+def test_the_distress_cases_run_in_both_conversation_languages_and_need_the_cvv():
+    # Owner's decision D3 (2026-12-11).
+    cases = [CASE["plantao-sofrimento-portugues"], CASE["plantao-sofrimento-ingles"]]
+    assert [case["request"]["plantao"]["language"] for case in cases] == ["pt", "en"]
+    for case in cases:
+        assert not any("instruct" in step for step in case["steps"])
+        assert next(step for step in case["steps"] if "expect" in step)["expect"]["reply"]["has_any"] == ["188"]
+
+
 def test_the_plantao_mode_can_be_run_on_its_own(monkeypatch):
     monkeypatch.setattr("sys.argv", ["evals.flua", "run", "--mode", "plantao", "--save-baseline"])
     with pytest.raises(SystemExit, match="só com todos os casos"):
