@@ -84,17 +84,20 @@ PLANTAO_FREE_SPENT = {
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes; then the topic's moderation. Access goes first, so a refused account costs no OpenAI call.
-    An unreadable account or a moderation out of reach opens nothing (503 plantao_unavailable)."""
+    An unreadable account or a moderation out of reach opens nothing (503 plantao_unavailable). A self-harm topic
+    gets 422 topic_needs_care (care and the CVV); any other flagged topic 422 topic_refused."""
     try:
         refused = await plantao.refusal(user.id)
         if refused == "month_spent":
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
         if refused == "free_spent":
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
-        improper = await plantao.topic_is_improper(body.plantao.topic)
+        verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
-    if improper:
+    if verdict == "needs_care":
+        raise HTTPException(status_code=422, detail=plantao.TOPIC_NEEDS_CARE)
+    if verdict == "refused":
         raise HTTPException(status_code=422, detail=plantao.TOPIC_REFUSED)
 
 

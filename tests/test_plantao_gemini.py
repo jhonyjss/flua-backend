@@ -146,9 +146,10 @@ def test_the_plantao_setting_reaches_no_other_mode(client, auth_headers, mock_tr
         ({"plan_level": None, "free_consumed": 120}, 403, "plantao_free_minutes_exhausted", []),
         ({"plan_level": "starter_monthly", "month_consumed": 60 * 60}, 403, "voice_minutes_exhausted", []),
         ({"flagged": True}, 422, "topic_refused", ["moderation"]),
+        ({"flagged_as": ("self-harm/intent",)}, 422, "topic_needs_care", ["moderation"]),
         ({"moderation_fails": True}, 503, "plantao_unavailable", ["moderation"]),
     ],
-    ids=["free-spent", "month-spent", "topic-refused", "moderation-down"],
+    ids=["free-spent", "month-spent", "topic-refused", "topic-needs-care", "moderation-down"],
 )
 def test_a_refusal_comes_before_any_call_to_google(
     client, auth_headers, mock_transport, listed, monkeypatch, account, status, code, kinds,

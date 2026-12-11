@@ -145,8 +145,9 @@ def test_another_accounts_plantao_with_the_same_id_is_left_alone(client, auth_he
 @pytest.mark.parametrize(
     ("account", "status"),
     [({"free_consumed": 120}, 403), ({"plan_level": "pro_monthly", "flagged": True}, 422),
+     ({"plan_level": "pro_monthly", "flagged_as": ("self-harm",)}, 422),
      ({"plan_level": "pro_monthly", "moderation_fails": True}, 503)],
-    ids=["free-spent", "topic-refused", "moderation-down"],
+    ids=["free-spent", "topic-refused", "topic-needs-care", "moderation-down"],
 )
 def test_a_plantao_that_does_not_open_leaves_no_row(client, auth_headers, mock_transport, account, status):
     rows = []

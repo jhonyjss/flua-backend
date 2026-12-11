@@ -239,8 +239,18 @@ async def _trace_beat(user_id: str, session_id: str, consumed: int) -> None:
         logger.info("plantao: beat without a session row")
 
 
-async def topic_is_improper(topic: str) -> bool:
-    """OpenAI's moderation of the learner's topic. Fails CLOSED (owner, 2026-12-09): out of reach, it raises
+# Owner's decision of 2026-12-11: a self-harm topic typed in the form gets care and the CVV, not "Escolha outro".
+SELF_HARM_CATEGORIES = ("self-harm", "self-harm/intent", "self-harm/instructions")
+TOPIC_NEEDS_CARE = {
+    "code": "topic_needs_care",
+    "message": ("Parece que você está passando por um momento difícil. Você não está só: o CVV atende 24 horas, "
+                "de graça, pelo 188 ou em cvv.org.br."),
+}
+
+
+async def moderate_topic(topic: str) -> Literal["refused", "needs_care"] | None:
+    """OpenAI's moderation of the learner's topic: None when it passes, "needs_care" when a self-harm category is
+    flagged (with any other), "refused" for any other flag. Fails CLOSED (owner, 2026-12-09): out of reach, it raises
     PlantaoUnavailable (logged), so an unchecked topic never reaches a model."""
     settings = get_settings()
     try:
@@ -251,10 +261,15 @@ async def topic_is_improper(topic: str) -> bool:
                 headers={"Authorization": f"Bearer {settings.openai_api_key}"},
             )
         res.raise_for_status()
-        return bool(res.json()["results"][0]["flagged"])
+        result = res.json()["results"][0]
+        categories = result.get("categories") or {}
+        flagged = bool(result["flagged"])
     except Exception as err:
         logger.warning("plantao: topic moderation unavailable (%s)", type(err).__name__)
         raise PlantaoUnavailable from err
+    if any(categories.get(name) for name in SELF_HARM_CATEGORIES):
+        return "needs_care"
+    return "refused" if flagged else None
 
 
 # ── Resumo do Plantão (ticket 05) ─────────────────────────────────────────────────────────────────────
@@ -393,7 +408,7 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
             return kept["summary"]
         if await _played_seconds(user_id, session_id) <= 0 and not await is_admin(user_id):
             raise SummaryRefused(UNKNOWN_SESSION)
-        if await topic_is_improper(req.topic):
+        if await moderate_topic(req.topic):  # the care answer is for the form; a summary is just dropped
             raise SummaryRefused(TOPIC_REFUSED)
         summary = await _ask_summary(req)
         row = {

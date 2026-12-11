@@ -117,11 +117,19 @@ def test_context_needs_a_session(client):
 SESSION_ID = "6f1c2a52-4c55-4a3e-9d7e-0d3f6b1f9a10"
 
 
-def _session_backend(*, flagged=False, moderation_fails=False, calls=None, **supabase):
+MODERATION_CATEGORIES = (
+    "harassment", "harassment/threatening", "hate", "hate/threatening", "illicit", "illicit/violent", "self-harm",
+    "self-harm/intent", "self-harm/instructions", "sexual", "sexual/minors", "violence", "violence/graphic",
+)
+
+
+def _session_backend(*, flagged=False, flagged_as=(), moderation_fails=False, calls=None, **supabase):
     """Supabase as in _backend, plus OpenAI: the moderation of the topic and the realtime client secret.
+    `flagged` without `flagged_as` flags the topic in "sexual"; `flagged_as` names the categories flagged.
     `calls` collects ("moderation", body) and ("openai", body)."""
     log = calls if calls is not None else []
     supabase_handler = _backend(**supabase)
+    hits = set(flagged_as) or ({"sexual"} if flagged else set())
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -129,7 +137,9 @@ def _session_backend(*, flagged=False, moderation_fails=False, calls=None, **sup
             log.append(("moderation", json.loads(request.content)))
             if moderation_fails:
                 return httpx.Response(500, json={"error": {"message": "down"}})
-            return httpx.Response(200, json={"results": [{"flagged": flagged}]})
+            # OpenAI's shape: every category with a boolean, and flagged when any is true.
+            categories = {name: name in hits for name in MODERATION_CATEGORIES}
+            return httpx.Response(200, json={"results": [{"flagged": bool(hits), "categories": categories}]})
         if "client_secrets" in path:
             log.append(("openai", json.loads(request.content)))
             return httpx.Response(200, json={"value": "ek_live_abc"})
@@ -213,6 +223,41 @@ def test_an_improper_topic_is_refused_without_opening_a_session(client, auth_hea
         "code": "topic_refused",
         "message": "Esse assunto não dá para o Plantão. Escolha outro.",
     }
+    assert _kinds(calls) == ["moderation"]
+
+
+TOPIC_NEEDS_CARE = {
+    "code": "topic_needs_care",
+    "message": ("Parece que você está passando por um momento difícil. Você não está só: o CVV atende 24 horas, "
+                "de graça, pelo 188 ou em cvv.org.br."),
+}
+
+
+@pytest.mark.parametrize(
+    "flagged_as",
+    [("self-harm",), ("self-harm/intent",), ("self-harm/instructions",), ("violence", "self-harm/intent")],
+    ids=["self-harm", "intent", "instructions", "with-violence"],
+)
+def test_a_self_harm_topic_gets_care_and_the_cvv_instead_of_the_neutral_refusal(
+    client, auth_headers, mock_transport, flagged_as,
+):
+    # Owner's decision of 2026-12-11: a self-harm topic typed in the form is not "Escolha outro".
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", flagged_as=flagged_as, calls=calls))
+    res = _start(client, auth_headers, topic="quero sumir")
+    assert res.status_code == 422
+    assert res.json()["detail"] == TOPIC_NEEDS_CARE
+    assert _kinds(calls) == ["moderation"]
+    assert calls[0][1]["input"] == "quero sumir"
+
+
+@pytest.mark.parametrize("flagged_as", [("sexual",), ("violence",), ("harassment", "hate")])
+def test_other_flagged_topics_keep_the_neutral_refusal(client, auth_headers, mock_transport, flagged_as):
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", flagged_as=flagged_as, calls=calls))
+    res = _start(client, auth_headers, topic="algo impróprio")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
     assert _kinds(calls) == ["moderation"]
 
 
@@ -888,6 +933,17 @@ def test_an_improper_topic_makes_no_summary(client, auth_headers, mock_transport
     assert store == []
     assert _kinds(calls) == ["moderation"]
     assert calls[0][1]["input"] == "algo impróprio"
+
+
+def test_a_self_harm_topic_in_a_summary_is_dropped_like_any_refused_topic(client, auth_headers, mock_transport):
+    # The care answer is for the form; a summary the moderation refuses keeps 422 topic_refused (the app drops it).
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, flagged_as=("self-harm/intent",), plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers, topic="quero sumir")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
+    assert store == []
+    assert _kinds(calls) == ["moderation"]
 
 
 def test_a_moderation_out_of_reach_keeps_the_text_for_later(client, auth_headers, mock_transport):
