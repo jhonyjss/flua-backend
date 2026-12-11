@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     # Flua's speaking speed in the app's guided lesson (audio.output.speed; the API takes 0.25-1.5, 1.0 is its
     # default). Above 1.0 to keep the class moving; the other modes keep the API default.
     openai_realtime_guided_voice_speed: float = Field(1.1, ge=0.8, le=1.3)
+    # The Plantão's own speaking speed (same bounds). It used the guided lesson's; owner's decision of 2026-12-11:
+    # a conversation at the API default. The speed only changes playback, never what Flua says.
+    openai_realtime_plantao_voice_speed: float = Field(1.0, ge=0.8, le=1.3)
     # Gemini Live: alternative voice provider for the app's guided lesson and Plantão (flueai-app ADRs 0002 and
     # 0004). The accounts in GEMINI_LIVE_USER_IDS (comma-separated, empty = nobody) get it in both, and only with
     # a key. Without a build, on the next session: emptying the key sends every app back to OpenAI; emptying the
@@ -70,7 +73,8 @@ class Settings(BaseSettings):
     gemini_plantao_all: bool = False
     gemini_live_model: str = "gemini-4-live"
     # Provisional until the owner's listening test (rollout step 3): a female prebuilt voice and Brazilian
-    # Portuguese, the language Flua explains in. An empty language code leaves it out of the token.
+    # Portuguese, the language Flua explains in. An empty language code leaves it out of the token. The Plantão
+    # never sets the language code (its English took a Portuguese accent), only the guided lesson does.
     gemini_live_voice: str = "Kore"
     gemini_live_language_code: str = "pt-BR"
     replicate_api_key: str = ""

@@ -183,9 +183,11 @@ def test_the_token_locks_the_plantao_instructions_summaries_and_voice_without_to
 
     setup = sent["bidiGenerateContentSetup"]
     assert setup["model"] == "models/gemini-4-live"
+    # No languageCode although GEMINI_LIVE_LANGUAGE_CODE is pt-BR: Google's native-audio models choose the
+    # language themselves, and a Portuguese code gave the English an accent (owner's test, 11/12/2026).
     assert setup["generationConfig"] == {
         "responseModalities": ["AUDIO"],
-        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}, "languageCode": "pt-BR"},
+        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}},
     }
     instructions = setup["systemInstruction"]["parts"][0]["text"]
     assert instructions == res.json()["instructions"]
@@ -339,3 +341,63 @@ def test_the_whole_google_call_has_five_seconds(
     res = _start(client, auth_headers)
     assert res.status_code == 200
     assert res.json()["provider"] == provider
+
+
+# ── The accent: language steered by the instructions, not by a language code ──
+
+
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_the_plantao_token_sets_no_language_code_in_either_conversation_language(
+    client, auth_headers, mock_transport, listed, language,
+):
+    calls = []
+    mock_transport(_backend(calls))
+    _start(client, auth_headers, plantao={"language": language})
+    sent = json.loads(next(req for kind, req in calls if kind == "google").content)
+    speech = sent["bidiGenerateContentSetup"]["generationConfig"]["speechConfig"]
+    assert "languageCode" not in speech
+    assert speech["voiceConfig"] == {"prebuiltVoiceConfig": {"voiceName": "Aoede"}}
+
+
+def test_the_plantao_token_adds_a_voice_note_as_its_own_instruction_part(
+    client, auth_headers, mock_transport, listed,
+):
+    calls = []
+    mock_transport(_backend(calls))
+    res = _start(client, auth_headers)
+    sent = json.loads(next(req for kind, req in calls if kind == "google").content)
+    parts = sent["bidiGenerateContentSetup"]["systemInstruction"]["parts"]
+    assert len(parts) == 2
+    # The first part is the Plantão prompt, the same text the response carries.
+    assert parts[0]["text"] == res.json()["instructions"]
+    note = parts[1]["text"]
+    assert "native speaker from the United States" in note and "American accent" in note
+    assert "Brazilian Portuguese" in note and "go back to English" in note
+    assert note not in res.json()["instructions"]
+
+
+def test_a_portuguese_plantao_has_a_voice_note_that_leads_in_portuguese(client, auth_headers, mock_transport, listed):
+    # The Plantão in `pt` is led in Portuguese with English phrases: the note must not send Flua back to English.
+    calls = []
+    mock_transport(_backend(calls))
+    res = _start(client, auth_headers, plantao={"language": "pt"})
+    sent = json.loads(next(req for kind, req in calls if kind == "google").content)
+    parts = sent["bidiGenerateContentSetup"]["systemInstruction"]["parts"]
+    assert len(parts) == 2
+    assert parts[0]["text"] == res.json()["instructions"]
+    note = parts[1]["text"]
+    assert "natural Brazilian Portuguese" in note
+    assert "English words or phrases" in note and "American accent" in note
+    assert "go back to English" not in note
+    assert "native speaker from the United States" not in note
+
+
+def test_the_voice_note_is_for_gemini_only(client, auth_headers, mock_transport, listed, monkeypatch):
+    # The reserve is the OpenAI Plantão as it always was: its prompt (and the eval's) has no Gemini voice note.
+    calls = []
+    mock_transport(_backend(calls, google=GOOGLE_FAILURES["500"]))
+    res = _start(client, auth_headers)
+    session = next(body for kind, body in calls if kind == "openai")["session"]
+    assert res.json()["provider"] == "openai"
+    assert "American accent" not in session["instructions"]
+    assert "native speaker from the United States" not in session["instructions"]

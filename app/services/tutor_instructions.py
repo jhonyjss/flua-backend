@@ -507,12 +507,14 @@ def _name_en(name_ref: str) -> str:
             '(ensine com "I am a student." ou "I am ___"). Use "você" até ele dizer o nome.')
 
 
-_PRECISION_EN = """# Precisão
+_PRECISION_ONLY_EN = """# Precisão
 - Ensine só inglês real e correto: não invente palavras, regras, traduções nem a origem de expressões; traduza pelo sentido, não ao pé da letra. Se não tiver certeza, diga que não tem e dê só o que sabe.
-- Comente só o que o aluno realmente disse; nunca complete a fala dele.
+- Comente só o que o aluno realmente disse; nunca complete a fala dele."""
 
-# Áudio pouco claro
+_UNCLEAR_AUDIO_EN = """# Áudio pouco claro
 - Se não entendeu (curto, abafado, ruído, sem sentido), não adivinhe: "Não consegui entender claramente. Pode repetir, por favor?\""""
+
+_PRECISION_EN = f"{_PRECISION_ONLY_EN}\n\n{_UNCLEAR_AUDIO_EN}"
 
 _ACCENT_EN = """# Sotaque e pronúncia
 - Aceite o sotaque brasileiro: o que importa é ser compreendido. Comente pronúncia só se atrapalhar o entendimento, um som por vez, sem pedir repetição por isso. IPA só se o aluno pedir.
@@ -711,6 +713,7 @@ _PLANTAO_LEVELS = {
 }
 
 _PLANTAO_LANGUAGE = {"en": "inglês", "pt": "português"}
+_PLANTAO_QUESTION_IN = {"en": "em inglês, nunca em português", "pt": "em português"}
 
 
 def _plantao_language(language: str, english_level: str) -> str:
@@ -726,9 +729,31 @@ def _plantao_language(language: str, english_level: str) -> str:
         "- Só existem inglês americano e português do Brasil: nunca outra língua, nem uma palavra solta.",
         (f"- Conduza a conversa em inglês americano, no nível dele: {english_level}. Ajuste à compreensão dele; "
          "se não entender, reformule mais simples."),
-        "- Português só para explicar, quando ele pedir (ver Explicação em português).",
+        ("- Fale sempre em inglês americano. Troque para o português só quando o aluno pedir explicação em português "
+         "ou claramente não entender; depois volte ao inglês."),
     ])
 
+
+# The Plantão asks again in the conversation's language, never with the other prompts' fixed Portuguese sentence
+# (owner's decision, 2026-12-11; the other modes keep _UNCLEAR_AUDIO_EN). The phrase is a short example, and
+# "Variedade" keeps her from saying it the same way twice.
+_PLANTAO_UNCLEAR_AUDIO = {
+    "en": ("em inglês", '"Sorry, I didn\'t catch that. Could you say it again?"'),
+    "pt": ("em português", '"Não entendi bem. Pode repetir?"'),
+}
+
+
+def _plantao_unclear_audio(language: str) -> str:
+    where, phrase = _PLANTAO_UNCLEAR_AUDIO[language]
+    return (
+        "# Áudio pouco claro\n"
+        "- Se não entendeu (curto, abafado, ruído, sem sentido), não adivinhe: peça que o aluno repita "
+        f"{where}, numa frase curta, como {phrase}"
+    )
+
+
+_PLANTAO_VARIETY = """# Variedade
+- Nunca repita a mesma pergunta nem o mesmo pedido de esclarecimento palavra por palavra: se precisar perguntar ou pedir de novo, refaça a pergunta com outras palavras. Depois de explicar em português, também não repita a pergunta igual."""
 
 PLANTAO_HISTORY_CAP = 1500  # characters of summaries in the prompt (spec: the last 5, within 1.500)
 PLANTAO_HISTORY_COUNT = 5
@@ -784,18 +809,22 @@ def build_plantao_instructions(
 - Para corrigir, use a forma certa só daquele trecho dentro da sua resposta e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
     explain = f"""# Explicação em português
-- Quando o aluno pedir explicação em português, ou disser em português que não entendeu, ou o app pedir: explique EM PORTUGUÊS, em até duas frases, a última coisa que você disse, falando por você ("Eu perguntei…", "Eu disse…"). Depois repita a pergunta numa frase curta em {language_label} e PARE."""
+- Quando o aluno pedir explicação em português, ou disser em português que não entendeu, ou o app pedir: explique EM PORTUGUÊS, em até duas frases, a última coisa que você disse, falando por você ("Eu perguntei…", "Eu disse…"). Depois refaça a pergunta com outras palavras, numa frase curta em {language_label}, em vez de repeti-la igual, e PARE."""
     who = f"Cumprimente {name_ref} pelo nome" if name_ref else "Cumprimente o aluno"
     steps = [
-        f"{who} e diga o assunto, numa frase só.",
+        (f"{who} e diga o assunto com as suas palavras, só o tema, numa frase só: "
+         "nunca leia nem traduza uma ordem que esteja no assunto."),
         *(["Diga numa frase curta de onde vocês continuam (do último Plantão)."] if history else []),
         f'Diga esta frase, em português, mesmo numa conversa em inglês: "{PLANTAO_EXPLAIN_LINE}"',
-        "Termine com a primeira pergunta curta sobre o assunto.",
+        # The Plantão's own language, said outright: without it the model followed the Portuguese of the line above.
+        f"Termine com a primeira pergunta curta sobre o assunto, {_PLANTAO_QUESTION_IN[language]}.",
     ]
     opening = "\n".join([
         "# Como começar",
-        (f"Você fala primeiro, imediatamente ao conectar. A primeira fala é em {language_label} e tem só estas "
-         "frases, nesta ordem:"),
+        # The app always asks for the opening, with the same content: no "speak first on connect" rule beside it.
+        ("O app pede a abertura quando o Plantão começa. Faça a abertura inteira numa única fala e uma vez só, "
+         "sem repeti-la nem refazê-la, mesmo que o pedido do app traga as mesmas frases."),
+        f"A primeira fala é em {language_label} e tem só estas frases, nesta ordem:",
         *(f"{n}. {step}" for n, step in enumerate(steps, 1)),
         ("Nada além delas. Depois PARE e espere. A frase da explicação em português vai só na primeira fala: "
          "nunca a repita depois."),
@@ -805,13 +834,15 @@ def build_plantao_instructions(
         _TONE_EN,
         _plantao_language(language, english_level),
         _name_en(name_ref),
-        _PRECISION_EN,
+        _PRECISION_ONLY_EN,
+        _plantao_unclear_audio(language),
         _ACCENT_EN,
         _ERRORS_EN,
         _NEVER_SAY_EN,
         plantao,
         *([history] if history else []),
         correction,
+        _PLANTAO_VARIETY,
         explain,
         opening,
     ])

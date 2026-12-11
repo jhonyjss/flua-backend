@@ -174,6 +174,7 @@ def test_token_is_one_use_and_locks_model_voice_instructions_tool_and_turns(
     # Flua's guided-lesson instructions, the same ones the response carries.
     instructions = setup["systemInstruction"]["parts"][0]["text"]
     assert instructions == res.json()["instructions"]
+    assert len(setup["systemInstruction"]["parts"]) == 1  # the Plantão's voice note does not reach the lesson
     assert "id=c-my-name-is" in instructions and "Diga o seu nome para a Flua." in instructions
     # registrar_resultado, blocking: Flua waits for the app's answer before she goes on (review, 08/12).
     [declaration] = setup["tools"][0]["functionDeclarations"]
