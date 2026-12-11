@@ -57,11 +57,22 @@ from app.services.ai.recommendations import learning_recommendations
 from app.services.ai.suggestions import generate_suggestions
 from app.services.ai.validate_objective import validate_objective
 from app.services import repeat_scoring, stt
+from app.services.conversation_credits import is_admin
 from app.services.speech_correction import correct_speech
 
 logger = logging.getLogger("flueai.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ai_guard = rate_limited("ai", max_requests=60, window_seconds=60)
+ADMIN_ONLY = {"code": "admin_only", "message": "Só administradores usam esta rota."}
+
+
+async def admin_guard(user: AuthUser = Depends(ai_guard)) -> AuthUser:
+    """The site's AI authoring routes (assist, generate-class, generate-room, generate-image): admins only
+    (flueai-app spec 2026-12-11-seguranca-voz-e-contas), so another account spends no LLM or Replicate.
+    An unreadable profile is not an admin (is_admin fails closed)."""
+    if not await is_admin(user.id):
+        raise HTTPException(403, ADMIN_ONLY)
+    return user
 
 
 @router.post("/grammar-analysis", response_model=GrammarAnalysisResult)
@@ -140,22 +151,22 @@ async def dynamic_examples_route(
 
 
 @router.post("/assist", response_model=AssistResult)
-async def assist_route(body: AssistRequest, user: AuthUser = Depends(ai_guard)) -> AssistResult:
+async def assist_route(body: AssistRequest, user: AuthUser = Depends(admin_guard)) -> AssistResult:
     return await assist(body)
 
 
 @router.post("/generate-class", response_model=GenerateClassResult)
-async def generate_class_route(body: GenerateClassRequest, user: AuthUser = Depends(ai_guard)) -> GenerateClassResult:
+async def generate_class_route(body: GenerateClassRequest, user: AuthUser = Depends(admin_guard)) -> GenerateClassResult:
     return await generate_class(body)
 
 
 @router.post("/generate-room", response_model=GenerateRoomResult)
-async def generate_room_route(body: GenerateRoomRequest, user: AuthUser = Depends(ai_guard)) -> GenerateRoomResult:
+async def generate_room_route(body: GenerateRoomRequest, user: AuthUser = Depends(admin_guard)) -> GenerateRoomResult:
     return await generate_room(body)
 
 
 @router.post("/generate-image", response_model=GenerateImageResult)
-async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depends(ai_guard)) -> GenerateImageResult:
+async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depends(admin_guard)) -> GenerateImageResult:
     return await generate_image(body)
 
 
