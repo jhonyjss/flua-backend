@@ -18,7 +18,14 @@ def _key(mailbox: str) -> str:
     return hmac.new(b"perk-test-secret", mailbox.encode(), hashlib.sha256).hexdigest()
 
 
-def _supabase(merges: list, *, users_per_page=1000):
+def _page(request: httpx.Request, rows: list, cap: int) -> httpx.Response:
+    """PostgREST's answer: at most `cap` rows (its max-rows setting), from `offset`, `limit` of them when asked."""
+    offset = int(request.url.params.get("offset", 0))
+    limit = min(int(request.url.params.get("limit", cap)), cap)
+    return httpx.Response(200, json=rows[offset:offset + limit])
+
+
+def _supabase(merges: list, *, users_per_page=1000, rows_cap=1000):
     users = [
         {"id": ANA_1, "email": "ana@gmail.com"},
         {"id": ANA_2, "email": "A.na+2@googlemail.com"},
@@ -34,16 +41,16 @@ def _supabase(merges: list, *, users_per_page=1000):
             assert per_page == users_per_page
             return httpx.Response(200, json={"users": users[(page - 1) * per_page: page * per_page]})
         if path.endswith("/plantao_free_minutes"):
-            return httpx.Response(200, json=[
+            return _page(request, [
                 {"user_id": ANA_1, "consumed_seconds": 70}, {"user_id": ANA_2, "consumed_seconds": 80},
                 {"user_id": NO_MAIL, "consumed_seconds": 120},
-            ])
+            ], rows_cap)
         if path.endswith("/guided_lesson_trials"):
-            assert request.url.params["order"] == "started_at.asc,lesson_id.asc"
-            return httpx.Response(200, json=[
+            assert request.url.params["order"].startswith("started_at.asc,lesson_id.asc")
+            return _page(request, [
                 {"user_id": ANA_2, "lesson_id": "l-a"}, {"user_id": BIA, "lesson_id": "l-b"},
                 {"user_id": ANA_1, "lesson_id": "l-c"}, {"user_id": ANA_2, "lesson_id": "l-c"},
-            ])
+            ], rows_cap)
         if path.endswith("/rpc/merge_free_perks"):
             merges.append(json.loads(request.content))
             return httpx.Response(200, json=json.loads(request.content)["p_plantao_seconds"])
@@ -82,3 +89,15 @@ def test_without_the_secret_the_backfill_writes_nothing(mock_transport, monkeypa
     with pytest.raises(free_perks.NoPersonKey):
         asyncio.run(free_perks.backfill())
     assert merges == []
+
+
+def test_the_backfill_reads_every_page_of_the_tables(mock_transport, monkeypatch):
+    # Review suggestion (11/12/2026): PostgREST answers at most a page of rows; the backfill must read them all.
+    monkeypatch.setattr(free_perks, "ROWS_PER_PAGE", 2, raising=False)
+    merges = []
+    mock_transport(_supabase(merges, rows_cap=2))
+    asyncio.run(free_perks.backfill())
+    assert sorted(merges, key=lambda m: m["p_identity"]) == sorted([
+        {"p_identity": _key("ana@gmail.com"), "p_plantao_seconds": 150, "p_trial_lesson_ids": ["l-a", "l-c"]},
+        {"p_identity": _key("bia@test.dev"), "p_plantao_seconds": 0, "p_trial_lesson_ids": ["l-b"]},
+    ], key=lambda m: m["p_identity"])

@@ -330,6 +330,16 @@ def test_a_free_lesson_whose_time_is_spent_is_refused(client, auth_headers, mock
     assert _site_lesson(client, auth_headers, SITE_FREE[1]).status_code == 200
 
 
+def test_a_free_account_s_site_lesson_uses_the_mini_model_at_any_level(client, auth_headers, mock_transport):
+    # Review finding (11/12/2026): the level chose the full model for a free account too.
+    calls = []
+    mock_transport(_lesson_backend(calls))
+    body = {"mode": "lesson", "level": "advanced", "lessonId": SITE_FREE[0]}
+    res = client.post("/api/realtime/session", json=body, headers=auth_headers)
+    assert res.json()["model"] == "gpt-realtime-2.1-mini"
+    assert [sent["session"]["model"] for _, sent in calls] == ["gpt-realtime-2.1-mini"]
+
+
 @pytest.mark.parametrize("account", [{"plan_level": "starter_monthly"}, {"role": "admin"}], ids=["starter", "admin"])
 def test_subscribers_and_admins_open_any_lesson(client, auth_headers, mock_transport, account):
     calls = []

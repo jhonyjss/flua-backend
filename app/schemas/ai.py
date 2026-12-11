@@ -267,11 +267,11 @@ class DynamicExamplesResult(BaseModel):
 
 # ── Assist ───────────────────────────────────────────────────────────
 class AssistRequest(BaseModel):
-    """Open to every signed-in account (the rooms' guide asks it for in-character hints), so its input is bounded
-    (owner's decision D2, 11/12/2026): a guide prompt is about 1,000 to 2,500 characters."""
+    """Open to every signed-in account (the rooms' guide asks it for in-character hints). These are the bounds for
+    everyone; the route bounds a learner's text and context further (ASSIST_TEXT_MAX, ASSIST_CONTEXT_MAX)."""
     action: AssistAction
-    text: str = Field(min_length=1, max_length=4000)
-    context: str | None = Field(None, max_length=2000)
+    text: str = Field(min_length=1, max_length=20000)
+    context: str | None = Field(None, max_length=20000)
     field: str | None = Field(None, max_length=100)
     targetLanguage: str | None = Field(None, max_length=40)
 

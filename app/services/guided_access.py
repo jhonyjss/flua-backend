@@ -67,10 +67,14 @@ async def _entitled(user_id: str) -> GuidedAccess | None:
     return None
 
 
-def _trial_answer(lesson_ids: tuple[str, ...], lesson_id: str) -> GuidedAccess:
-    """What the trials already taken mean for lesson_id."""
-    if lesson_id in lesson_ids:
+def _trial_answer(lesson_ids: tuple[str, ...], lesson_id: str, own: tuple[str, ...]) -> GuidedAccess:
+    """What the person's trials (`lesson_ids`, this account's `own` among them) mean for lesson_id. Only a trial
+    this account took resumes: the lesson time is kept per account, so resuming a trial taken on another account
+    of the person would start its 10 minutes again. That one is used, like a fourth lesson."""
+    if lesson_id in own:
         return GuidedAccess(True, "trial_in_progress", lesson_id, lesson_ids)
+    if lesson_id in lesson_ids:
+        return GuidedAccess(False, "trial_used", lesson_id, lesson_ids)
     latest = lesson_ids[-1] if lesson_ids else None
     if len(lesson_ids) < TRIAL_LIMIT:
         return GuidedAccess(True, "trial_available", latest, lesson_ids)
@@ -93,7 +97,7 @@ async def get_access(user_id: str, lesson_id: str, email: str | None) -> GuidedA
         return GuidedAccess(False, "unavailable")
     account = tuple(str(row.get("lesson_id") or "") for row in rows)
     others = tuple(lesson for lesson in free_perks.trial_lessons(person) if lesson not in account)
-    return _trial_answer(account + others, lesson_id)
+    return _trial_answer(account + others, lesson_id, account)
 
 
 async def authorize(user_id: str, lesson_id: str, email: str | None) -> GuidedAccess:
@@ -110,11 +114,11 @@ async def authorize(user_id: str, lesson_id: str, email: str | None) -> GuidedAc
         return GuidedAccess(False, "unavailable")
     if not isinstance(claimed, dict):
         return GuidedAccess(False, "unavailable")
-    granted, raw_ids = claimed.get("granted"), claimed.get("lessonIds")
-    if not isinstance(granted, bool) or not isinstance(raw_ids, list):
+    granted, raw_ids, raw_own = claimed.get("granted"), claimed.get("lessonIds"), claimed.get("accountLessonIds")
+    if not isinstance(granted, bool) or not isinstance(raw_ids, list) or not isinstance(raw_own, list):
         return GuidedAccess(False, "unavailable")
     lesson_ids = tuple(str(item) for item in raw_ids)
-    answer = _trial_answer(lesson_ids, lesson_id)
+    answer = _trial_answer(lesson_ids, lesson_id, tuple(str(item) for item in raw_own))
     # The claim and the list must agree: a grant for a lesson not in the list, or a refusal while the
     # list has room or holds the lesson, is a malformed answer, and malformed fails closed.
     if granted and answer.reason == "trial_in_progress":

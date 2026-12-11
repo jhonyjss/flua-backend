@@ -69,10 +69,10 @@ async def _is_subscriber(user_id: str) -> bool:
 async def free_seconds_remaining(user_id: str, email: str | None) -> int:
     """The free seconds left to the person (spec 2026-12-11-seguranca-voz-e-contas, A3): what is spent is the
     larger of this account's row and the person's (free_perks), so neither another account of the same mailbox
-    nor an account spent before the registry gets them again. Raises PlantaoUnavailable (no person key, or an
-    unreadable row)."""
+    nor an account spent before the registry gets them again. Raises free_perks.NoPersonKey (logged) without a
+    person key, and PlantaoUnavailable for an unreadable row."""
+    key = free_perks.person_key(email)
     try:
-        key = free_perks.person_key(email)
         row = await db.select_one(_FREE_TABLE, {"user_id": user_id})
         person = await free_perks.read(key)
     except Exception as err:
@@ -87,7 +87,11 @@ async def _budget_context(user_id: str, email: str | None) -> tuple[str, int | N
     if await _is_subscriber(user_id):
         month = await voice_minutes.get_status(user_id)
         return "form", None, month["remainingSeconds"] if month["applies"] else None
-    free = await free_seconds_remaining(user_id, email)
+    try:
+        free = await free_seconds_remaining(user_id, email)
+    except free_perks.NoPersonKey:
+        # No person key (no secret, or no e-mail): no free time to offer, so Planos, not an error (logged).
+        return "plans", 0, None
     return "form" if free > 0 else "plans", free, None
 
 
@@ -155,7 +159,10 @@ async def open_budget(user_id: str, session_id: str, email: str | None) -> Budge
     if held:
         left = _reservation_left(int(held["seconds"]), str(held["reserved_at"]))
         return Budget("free", left, resumed=True, refused=None if left > 0 else "free_spent")
-    free = await free_seconds_remaining(user_id, email)
+    try:
+        free = await free_seconds_remaining(user_id, email)
+    except free_perks.NoPersonKey as err:
+        raise PlantaoUnavailable from err  # fail closed: the session never opens on a guess
     if free <= 0:
         return Budget("free", 0, refused="free_spent")
     return Budget("free", min(free, SESSION_SECONDS))

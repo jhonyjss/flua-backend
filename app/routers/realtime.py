@@ -59,13 +59,15 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
     if access.can_start and (claim or access.reason != "trial_available"):
         return None if time["isUnlimited"] else int(time["remainingSeconds"])
     if access.reason == "trial_used":
+        # Fewer than the limit used: this lesson's trial was taken on another account of the same e-mail.
+        used_up = (access.trials_used or 0) >= guided_access.TRIAL_LIMIT
         raise HTTPException(
             status_code=403,
             detail={
                 "code": "guided_trial_used",
-                "message": (
-                    "Aulas com a Flua são para assinantes. "
-                    f"Suas {guided_access.TRIAL_LIMIT} aulas de teste já foram usadas."
+                "message": "Aulas com a Flua são para assinantes. " + (
+                    f"Suas {guided_access.TRIAL_LIMIT} aulas de teste já foram usadas." if used_up
+                    else "Esta aula de teste já foi feita com este e-mail."
                 ),
                 "trialLessonId": access.trial_lesson_id,
                 "trialsUsed": access.trials_used,
@@ -90,21 +92,23 @@ LESSON_FOR_SUBSCRIBERS = {
 LESSON_TIME_EXPIRED = {"code": "lesson_time_expired", "message": "O tempo desta aula acabou."}
 
 
-async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> None:
+async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> bool:
     """The site's lesson (mode "lesson"): subscribers within the month's minutes, admins, and an account without a
     subscription only in one of the lessons the site gives for free (site_lessons), while that lesson's time is
     left (owner's decision D1, 11/12/2026). An unreadable plan passes ("unknown"), as everywhere a lesson is
     concerned (voice_minutes and lesson_timer fail open and log it). The OpenAI session itself is not cut by the
-    server when the time ends: the site's timer and heartbeats end it."""
+    server when the time ends: the site's timer and heartbeats end it. Returns whether the account is a free one,
+    whose lesson always uses the mini model (review, 11/12/2026)."""
     month = await voice_minutes.get_status(user.id)
     if month["expired"]:
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
     if month["planLevel"] != "free":
-        return
+        return False
     if body.lessonId not in site_lessons.FREE_LESSON_IDS:
         raise HTTPException(status_code=403, detail=LESSON_FOR_SUBSCRIBERS)
     if (await lesson_timer.get_status(user.id, body.lessonId))["expired"]:
         raise HTTPException(status_code=403, detail=LESSON_TIME_EXPIRED)
+    return True
 
 
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
@@ -164,8 +168,7 @@ async def create_session(
     balance: int | None = None
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
-    if body.mode == "lesson":
-        await _guard_site_lesson(body, user)
+    free_lesson = await _guard_site_lesson(body, user) if body.mode == "lesson" else False
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds
@@ -180,7 +183,7 @@ async def create_session(
             logger.warning("[Realtime] reserve provider=openai mode=plantao: no gemini token (%s)", err.status_code)
             result = await realtime.create_session(body, user=user)
     else:
-        result = await realtime.create_session(body, user=user)
+        result = await realtime.create_session(body, user=user, mini=free_lesson)
     if budget:
         await _reserve_plantao(body, user, budget)
     return RealtimeSessionResponse(success=True, **result)

@@ -27,6 +27,8 @@ from app.services import supabase_admin as db
 
 TABLE = "free_perks_by_person"
 USERS_PER_PAGE = 1000
+# PostgREST answers at most its max-rows (1,000 on Supabase) per request: the backfill reads the tables page by page.
+ROWS_PER_PAGE = 1000
 _GMAIL = {"gmail.com", "googlemail.com"}
 
 logger = logging.getLogger(__name__)
@@ -94,15 +96,24 @@ async def _accounts() -> list[dict]:
             page += 1
 
 
+async def _all_rows(table: str, select: str, order: str) -> list[dict]:
+    """Every row of `table`, page by page in a stable `order`."""
+    rows: list[dict] = []
+    while True:
+        page = await db.select_many(table, {}, select=select, order=order, limit=ROWS_PER_PAGE, offset=len(rows))
+        rows += page
+        if len(page) < ROWS_PER_PAGE:
+            return rows
+
+
 async def backfill() -> dict:
     """Fold every existing account's free Plantão seconds and trial lessons into its person's row (merge_free_perks
     never lowers a row, so running it again changes nothing). Accounts without a usable e-mail are skipped.
     Raises NoPersonKey without the secret, before writing anything. Logs counts only, never an e-mail."""
     person_key("check@secret.invalid")  # fails fast without the secret
     accounts = await _accounts()
-    trials = await db.select_many("guided_lesson_trials", {}, select="user_id,lesson_id",
-                                  order="started_at.asc,lesson_id.asc")
-    spent = await db.select_many("plantao_free_minutes", {}, select="user_id,consumed_seconds")
+    trials = await _all_rows("guided_lesson_trials", "user_id,lesson_id", "started_at.asc,lesson_id.asc,user_id.asc")
+    spent = await _all_rows("plantao_free_minutes", "user_id,consumed_seconds", "user_id.asc")
 
     owner: dict[str, str] = {}  # account id → person key
     skipped = 0

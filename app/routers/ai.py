@@ -64,8 +64,11 @@ logger = logging.getLogger("flueai.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ai_guard = rate_limited("ai", max_requests=60, window_seconds=60)
 # /api/ai/assist stays open to every signed-in account (the rooms' guide uses it), with its own lower limit
-# (owner's decision D2, 11/12/2026) and a bounded body (AssistRequest).
-assist_guard = rate_limited("ai_assist", max_requests=10, window_seconds=60)
+# (owner's decision D2, 11/12/2026: 10 a minute per account) and a bounded body. The limiter counts in each
+# machine's memory and Fly runs up to ASSIST_MACHINES machines (fly.toml), so each one allows its share.
+ASSIST_PER_MINUTE = 10
+ASSIST_MACHINES = 2
+assist_guard = rate_limited("ai_assist", max_requests=ASSIST_PER_MINUTE // ASSIST_MACHINES, window_seconds=60)
 ADMIN_ONLY = {"code": "admin_only", "message": "Só administradores usam esta rota."}
 
 
@@ -153,8 +156,18 @@ async def dynamic_examples_route(
     return await dynamic_examples(body)
 
 
+# A learner's input (owner's decision D2): a guide prompt is about 1,000 to 2,500 characters. Admins write longer
+# texts in the authoring screens, so the cap is not theirs (review, 11/12/2026); AssistRequest still bounds them.
+ASSIST_TEXT_MAX = 4000
+ASSIST_CONTEXT_MAX = 2000
+ASSIST_TOO_LONG = {"code": "assist_input_too_long", "message": "Texto grande demais para o assistente."}
+
+
 @router.post("/assist", response_model=AssistResult)
 async def assist_route(body: AssistRequest, user: AuthUser = Depends(assist_guard)) -> AssistResult:
+    too_long = len(body.text) > ASSIST_TEXT_MAX or len(body.context or "") > ASSIST_CONTEXT_MAX
+    if too_long and not await is_admin(user.id):
+        raise HTTPException(422, ASSIST_TOO_LONG)
     return await assist(body)
 
 

@@ -50,6 +50,10 @@ def _backend(*, plan_level=None, role="student", trial_lessons=(), claim_result=
             log.append(("claim", json.loads(request.content)))
             if claim_fails:
                 return httpx.Response(500, json={"message": "boom"})
+            # The SQL also says which trials are the account's own (migration 20261211_free_registry_by_person);
+            # in these tests every trial is.
+            if isinstance(claim_result, dict) and isinstance(claim_result.get("lessonIds"), list):
+                return httpx.Response(200, json={"accountLessonIds": claim_result["lessonIds"], **claim_result})
             return httpx.Response(200, json=claim_result)
         if "stripe_subscriptions" in path:
             if stripe_fails:

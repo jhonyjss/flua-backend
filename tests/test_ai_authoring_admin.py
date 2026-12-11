@@ -102,12 +102,14 @@ def test_assist_is_open_to_a_signed_in_account(client, auth_headers, mock_transp
     assert ("provider", "api.anthropic.com") in calls
 
 
-def test_assist_allows_ten_calls_a_minute_per_account(client, auth_headers, mock_transport):
+def test_assist_allows_five_calls_a_minute_per_account_on_each_machine(client, auth_headers, mock_transport):
+    # Review finding (11/12/2026): the limit lives in each machine's memory and Fly runs up to 2 machines, so
+    # this test pinned 10 per machine (20 a minute in all). 5 per machine keeps the documented 10 a minute.
     calls = []
     mock_transport(_backend(calls, role="admin"))
-    answers = [_assist(client, auth_headers).status_code for _ in range(11)]
-    assert answers == [200] * 10 + [429]
-    assert calls.count(("provider", "api.anthropic.com")) == 10
+    answers = [_assist(client, auth_headers).status_code for _ in range(6)]
+    assert answers == [200] * 5 + [429]
+    assert calls.count(("provider", "api.anthropic.com")) == 5
     other = {"Authorization": f"Bearer {make_token(user_id='00000000-0000-0000-0000-0000000000f9')}"}
     assert _assist(client, other).status_code == 200
 
@@ -120,6 +122,16 @@ def test_assist_allows_ten_calls_a_minute_per_account(client, auth_headers, mock
 def test_assist_input_is_capped(client, auth_headers, mock_transport, field, size, status):
     calls = []
     mock_transport(_backend(calls))
+    res = _assist(client, auth_headers, **{field: "a" * size})
+    assert res.status_code == status
+    assert (("provider", "api.anthropic.com") in calls) is (status == 200)
+
+
+@pytest.mark.parametrize(("field", "size", "status"), [("text", 4001, 200), ("context", 2001, 200), ("text", 20001, 422)])
+def test_an_admin_s_assist_has_no_learner_size_cap(client, auth_headers, mock_transport, field, size, status):
+    # Review suggestion (11/12/2026): the learners' cap does not apply to admins; the old 20,000 still does.
+    calls = []
+    mock_transport(_backend(calls, role="admin"))
     res = _assist(client, auth_headers, **{field: "a" * size})
     assert res.status_code == status
     assert (("provider", "api.anthropic.com") in calls) is (status == 200)

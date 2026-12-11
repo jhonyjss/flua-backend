@@ -33,7 +33,7 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | `POST /api/ai/validate-objective` | ✅ |
 | `POST /api/ai/generate-suggestions` | ✅ |
 | `POST /api/ai/dynamic-examples` | ✅ |
-| `POST /api/ai/assist` | ✅ (qualquer conta logada: 10 por minuto, texto até 4.000 caracteres; o guia dos rooms usa) |
+| `POST /api/ai/assist` | ✅ (qualquer conta logada: até 10 por minuto, 5 em cada uma das 2 máquinas, porque o limite fica na memória de cada máquina; texto até 4.000 caracteres, sem teto para admin; o guia dos rooms usa) |
 | `POST /api/ai/generate-class` | ✅ (só admin) |
 | `POST /api/ai/generate-room` | ✅ (só admin) |
 | `POST /api/ai/generate-image` | ✅ (Replicate + Supabase Storage; só admin) |

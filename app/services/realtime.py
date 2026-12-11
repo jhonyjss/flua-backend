@@ -1,7 +1,6 @@
 """OpenAI Realtime — ephemeral client secret (parity with server/api/realtime/session.post.ts)."""
 import asyncio
 import logging
-import unicodedata
 
 from fastapi import HTTPException
 
@@ -10,6 +9,7 @@ from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
 from app.services import learner_memory, plantao
+from app.services.ai.prompt_safety import prompt_first_name
 from app.services.tutor_instructions import (
     build_plantao_instructions,
     build_tutor_instructions,
@@ -88,22 +88,6 @@ MAX_RETRIES = 1
 # 2026-12-08-gemini-live, "Erros"): 504 for a timeout or network error, 502 for an error answer.
 UNAVAILABLE = "O serviço de voz está temporariamente indisponível. Tente novamente."
 UPSTREAM_ERROR = "O serviço de voz retornou um erro. Tente novamente em instantes."
-
-
-NAME_MAX_CHARS = 40
-
-
-def prompt_first_name(raw: str | None) -> str:
-    """The first name as it may go into Flua's instructions: line breaks and other spaces split it, control and
-    format characters go, and it is cut at NAME_MAX_CHARS (flueai-app spec 2026-12-11-seguranca-voz-e-contas).
-    The name comes from the account's metadata, which the learner writes."""
-    kept = "".join(
-        " " if ch.isspace() else ch
-        for ch in raw or ""
-        if ch.isspace() or not unicodedata.category(ch).startswith("C")
-    )
-    words = kept.split()
-    return words[0][:NAME_MAX_CHARS] if words else ""
 
 
 def _resolve_student_name(req: RealtimeSessionRequest, user: AuthUser | None) -> str:
@@ -270,20 +254,22 @@ def model_for_level(level: str) -> str:
     return settings.openai_realtime_model or REALTIME_MODEL
 
 
-def model_for(req: RealtimeSessionRequest) -> str:
+def model_for(req: RealtimeSessionRequest, *, mini: bool = False) -> str:
     """The app's modes (guided lesson, Plantão) always use the mini model, whatever level the request names, so
-    a tampered app cannot ask for the dearer one (spec 2026-12-11-seguranca-voz-e-contas). The site follows the
-    level."""
-    if req.mode in ("guided_lesson", "plantao"):
+    a tampered app cannot ask for the dearer one (spec 2026-12-11-seguranca-voz-e-contas); so does a session the
+    route marks `mini` (a free account's site lesson). Otherwise the site follows the level."""
+    if mini or req.mode in ("guided_lesson", "plantao"):
         return model_for_level("beginner")
     return model_for_level(req.level)
 
 
-def session_config(req: RealtimeSessionRequest, user: AuthUser | None, instructions: str) -> dict:
+def session_config(
+    req: RealtimeSessionRequest, user: AuthUser | None, instructions: str, *, mini: bool = False,
+) -> dict:
     """The realtime session as minted for the client. The eval (evals/flua) builds its sessions from this
-    same function, so what it measures is what learners get."""
+    same function, so what it measures is what learners get. `mini`: the mini model whatever the level."""
     settings = get_settings()
-    model = model_for(req)
+    model = model_for(req, mini=mini)
     turn_detection = _turn_detection(turn_mode_for(req))
     config = {
         "type": "realtime",
@@ -317,8 +303,9 @@ def session_config(req: RealtimeSessionRequest, user: AuthUser | None, instructi
     return config
 
 
-async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = None) -> dict:
-    """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}."""
+async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False) -> dict:
+    """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}.
+    `mini`: the mini model whatever the level (model_for)."""
     settings = get_settings()
     # Flua's memory of recent mistakes; the guided lesson follows the app's script and skips it, and the Plantão
     # reads its own summaries instead.
@@ -338,7 +325,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
     if not settings.openai_api_key:
         raise HTTPException(500, "OPENAI_API_KEY not configured")
 
-    config = session_config(req, user, instructions)
+    config = session_config(req, user, instructions, mini=mini)
     model = config["model"]
     logger.info(
         "[Realtime] session provider=openai model=%s language=%s mode=%s goalTool=%s turnMode=%s vad=%s",

@@ -59,8 +59,9 @@ async def select_many(
     limit: int | None = None,
     in_filters: dict[str, list[str]] | None = None,
     op_filters: dict[str, str] | None = None,
+    offset: int | None = None,
 ) -> list[dict]:
-    """SELECT <select> FROM table WHERE ... [IN (...)] [ORDER BY] [LIMIT].
+    """SELECT <select> FROM table WHERE ... [IN (...)] [ORDER BY] [LIMIT] [OFFSET].
 
     `op_filters` takes PostgREST operators as they are, e.g. {"due_day": "lte.2026-10-14"}."""
     settings = get_settings()
@@ -74,6 +75,8 @@ async def select_many(
         params["order"] = order
     if limit:
         params["limit"] = str(limit)
+    if offset:
+        params["offset"] = str(offset)
     async with http_client(timeout=15.0) as client:
         res = await client.get(
             f"{settings.supabase_url}/rest/v1/{table}",
