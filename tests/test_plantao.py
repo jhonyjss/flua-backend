@@ -915,6 +915,34 @@ def test_each_summary_request_logs_its_result_without_text(
         assert text not in caplog.text
 
 
+def test_a_summary_the_schema_refuses_is_logged_without_text(client, auth_headers, mock_transport, caplog):
+    # Review of 2026-12-11: on this 422 the app drops the text for good, so it goes to the log too: where the body broke
+    # the schema, never what it said.
+    caplog.set_level("INFO")
+    calls = []
+    mock_transport(_summary_backend([], calls=calls, plan_level="pro_monthly"))
+    turns = [*_turns(), {"speaker": "learner", "text": "Lisboa " * 300}]
+    res = _summarize(client, auth_headers, turns=turns)
+    assert res.status_code == 422
+    assert [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG] == [
+        f"plantao summary: status=422 code=invalid_request user={USER_ID} session={SESSION} learner_turns=3 "
+        "errors=body.turns.5.text:string_too_long"
+    ]
+    assert "Lisboa" not in caplog.text and "Lisbon" not in caplog.text
+    assert calls == []
+
+
+def test_a_refused_body_with_a_broken_session_id_logs_no_id(client, auth_headers, mock_transport, caplog):
+    caplog.set_level("INFO")
+    mock_transport(_summary_backend([], plan_level="pro_monthly"))
+    assert _summarize(client, auth_headers, sessionId="Lisboa; drop table").status_code == 422
+    assert [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG] == [
+        f"plantao summary: status=422 code=invalid_request user={USER_ID} session=- learner_turns=2 "
+        "errors=body.sessionId:uuid_parsing"
+    ]
+    assert "Lisboa" not in caplog.text
+
+
 def test_unreadable_time_keeps_the_text_for_later(client, auth_headers, mock_transport):
     store = []
     mock_transport(_summary_backend(store, time_read_fails=True, plan_level="pro_monthly"))
