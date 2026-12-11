@@ -82,6 +82,12 @@ PLANTAO_FREE_SPENT = {
     "message": "Seus 2 minutos grátis do Plantão acabaram.",
 }
 
+LESSON_FOR_SUBSCRIBERS = {
+    "code": "lesson_for_subscribers",
+    "message": "As aulas com a Flua por voz são para assinantes.",
+}
+
+
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
@@ -139,8 +145,14 @@ async def create_session(
     balance: int | None = None
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
-    if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
-        raise HTTPException(status_code=403, detail=MONTH_SPENT)
+    if body.mode == "lesson":
+        # Subscribers and admins only (spec 2026-12-11-seguranca-voz-e-contas). An unreadable plan passes
+        # ("unknown"), as everywhere else a lesson is concerned: voice_minutes fails open and logs it.
+        month = await voice_minutes.get_status(user.id)
+        if month["planLevel"] == "free":
+            raise HTTPException(status_code=403, detail=LESSON_FOR_SUBSCRIBERS)
+        if month["expired"]:
+            raise HTTPException(status_code=403, detail=MONTH_SPENT)
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds
