@@ -22,6 +22,7 @@ from app.services import (
     lesson_timer,
     plantao,
     realtime,
+    site_lessons,
     voice_metrics,
     voice_minutes,
 )
@@ -82,6 +83,30 @@ PLANTAO_FREE_SPENT = {
     "message": "Seus 2 minutos grátis do Plantão acabaram.",
 }
 
+LESSON_FOR_SUBSCRIBERS = {
+    "code": "lesson_for_subscribers",
+    "message": "Esta aula com a Flua é para assinantes.",
+}
+LESSON_TIME_EXPIRED = {"code": "lesson_time_expired", "message": "O tempo desta aula acabou."}
+
+
+async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> None:
+    """The site's lesson (mode "lesson"): subscribers within the month's minutes, admins, and an account without a
+    subscription only in one of the lessons the site gives for free (site_lessons), while that lesson's time is
+    left (owner's decision D1, 11/12/2026). An unreadable plan passes ("unknown"), as everywhere a lesson is
+    concerned (voice_minutes and lesson_timer fail open and log it). The OpenAI session itself is not cut by the
+    server when the time ends: the site's timer and heartbeats end it."""
+    month = await voice_minutes.get_status(user.id)
+    if month["expired"]:
+        raise HTTPException(status_code=403, detail=MONTH_SPENT)
+    if month["planLevel"] != "free":
+        return
+    if body.lessonId not in site_lessons.FREE_LESSON_IDS:
+        raise HTTPException(status_code=403, detail=LESSON_FOR_SUBSCRIBERS)
+    if (await lesson_timer.get_status(user.id, body.lessonId))["expired"]:
+        raise HTTPException(status_code=403, detail=LESSON_TIME_EXPIRED)
+
+
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
@@ -139,8 +164,8 @@ async def create_session(
     balance: int | None = None
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
-    if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
-        raise HTTPException(status_code=403, detail=MONTH_SPENT)
+    if body.mode == "lesson":
+        await _guard_site_lesson(body, user)
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds

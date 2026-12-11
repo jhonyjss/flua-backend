@@ -296,11 +296,19 @@ def test_free_practice_still_open_to_admins(client, auth_headers, mock_transport
     assert res.json()["clientSecret"] == "ek_live_abc"
 
 
-def test_guided_lesson_stays_open_to_free_accounts(client, auth_headers, mock_transport):
-    # Lessons have their own per-lesson budget (lesson_timer); the conversation gate must not touch them.
-    mock_transport(_plan_and_openai(plan_level=None))
-    res = client.post("/api/realtime/session", json={"mode": "lesson"}, headers=auth_headers)
+def test_the_lesson_mode_opens_to_free_accounts_only_in_a_free_lesson(client, auth_headers, mock_transport):
+    # Spec change (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md, owner's decision D1): this test
+    # pinned the lesson mode open to free accounts with no lesson named. They now need one of the site's free
+    # lessons (tests/test_seguranca_voz.py), and the conversation gate still does not touch lessons.
+    calls = []
+    mock_transport(_plan_and_openai(plan_level=None, calls=calls))
+    refused = client.post("/api/realtime/session", json={"mode": "lesson"}, headers=auth_headers)
+    assert refused.status_code == 403
+    assert calls == []
+    res = client.post("/api/realtime/session", json={"mode": "lesson", "lessonId": "beginner-01-verb-to-be"},
+                      headers=auth_headers)
     assert res.status_code == 200
+    assert calls == ["openai"]
 
 
 def test_transcription_prompt_names_the_tutor(client, auth_headers, mock_transport):

@@ -261,7 +261,11 @@ def test_an_admin_guided_lesson_keeps_the_thirty_minute_token(client, auth_heade
 # ── A site lesson as the fakes see it ─────────────────────────────────────────
 
 
-def _lesson_backend(calls, *, plan_level=None, role="student"):
+def _lesson_backend(calls, *, plan_level=None, role="student", lesson_time=None):
+    """A site lesson's backend: the plan, OpenAI, and `lesson_time` ({lesson id: consumed seconds}), the
+    per-lesson budget, read by lesson and account as lesson_timer does."""
+    spent = lesson_time or {}
+
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if "client_secrets" in path:
@@ -271,9 +275,68 @@ def _lesson_backend(calls, *, plan_level=None, role="student"):
             return httpx.Response(200, json=[] if plan_level is None else [{"status": "active", "plan_level": plan_level}])
         if "profiles" in path:
             return httpx.Response(200, json=[{"id": USER_ID, "role": role}])
+        if "lesson_time_usage" in path:
+            lesson = request.url.params.get("lesson_id", "").removeprefix("eq.")
+            mine = request.url.params.get("user_id") == f"eq.{USER_ID}"
+            consumed = spent.get(lesson) if mine else None
+            return httpx.Response(200, json=[] if consumed is None else [{"id": "t", "consumed_seconds": consumed}])
         return httpx.Response(200, json=[])
 
     return handler
+
+
+# ── The site's lesson mode: an account without a subscription, only in the site's free lessons ─────────────
+# Owner's decision D1 (11/12/2026): the site's free voice lessons stay open, and the server checks what the site
+# grants (app/composables/useLessonAccess.ts: the first 3 Básico lessons, in English and in Spanish) while the
+# lesson's time is left.
+
+SITE_FREE = ["beginner-01-verb-to-be", "beginner-02-personal-pronouns", "beginner-03-simple-present",
+             "es-beginner-01-ser-estar", "es-beginner-02-saludos-vocabulario", "es-beginner-03-presente-indicativo"]
+
+
+def _site_lesson(client, auth_headers, lesson_id=None):
+    body = {"mode": "lesson", "goalTool": True, "lessonContext": "Metas: 1. Dizer quem você é"}
+    if lesson_id is not None:
+        body["lessonId"] = lesson_id
+    return client.post("/api/realtime/session", json=body, headers=auth_headers)
+
+
+@pytest.mark.parametrize("lesson_id", SITE_FREE)
+def test_a_free_account_opens_the_site_s_free_lessons(client, auth_headers, mock_transport, lesson_id):
+    calls = []
+    mock_transport(_lesson_backend(calls, lesson_time={lesson_id: 599}))
+    assert _site_lesson(client, auth_headers, lesson_id).status_code == 200
+    assert _kinds(calls) == ["openai"]
+
+
+@pytest.mark.parametrize("lesson_id", ["beginner-04-articles", "es-beginner-04-preterito", "intermediate-01-x", None, ""])
+def test_a_free_account_cannot_open_another_lesson(client, auth_headers, mock_transport, lesson_id):
+    calls = []
+    mock_transport(_lesson_backend(calls))
+    res = _site_lesson(client, auth_headers, lesson_id)
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "lesson_for_subscribers"
+    assert calls == []
+
+
+def test_a_free_lesson_whose_time_is_spent_is_refused(client, auth_headers, mock_transport):
+    calls = []
+    # Its own 10 minutes are spent; another free lesson's time is not, and it still opens.
+    mock_transport(_lesson_backend(calls, lesson_time={SITE_FREE[0]: 600, SITE_FREE[1]: 30}))
+    res = _site_lesson(client, auth_headers, SITE_FREE[0])
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "lesson_time_expired"
+    assert calls == []
+    assert _site_lesson(client, auth_headers, SITE_FREE[1]).status_code == 200
+
+
+@pytest.mark.parametrize("account", [{"plan_level": "starter_monthly"}, {"role": "admin"}], ids=["starter", "admin"])
+def test_subscribers_and_admins_open_any_lesson(client, auth_headers, mock_transport, account):
+    calls = []
+    mock_transport(_lesson_backend(calls, lesson_time={"beginner-04-articles": 600}, **account))
+    assert _site_lesson(client, auth_headers).status_code == 200
+    assert _site_lesson(client, auth_headers, "beginner-04-articles").status_code == 200
+    assert _kinds(calls) == ["openai", "openai"]
 
 
 # ── The model is the server's choice in the app's modes ───────────────────────
