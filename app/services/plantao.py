@@ -15,16 +15,18 @@ account without it. Each of these is PlantaoUnavailable (503 plantao_unavailable
 - the topic's moderation out of reach.
 Unreadable summaries still open the Plantão without history: the summaries help, they never block.
 """
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from app.core import clock
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.plantao import PlantaoSummaryRequest
+from app.schemas.realtime import PlantaoSession
 from app.services import free_perks, learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
@@ -255,6 +257,8 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
 
     reason = limited_by if limited_by and remaining == 0 else None
     passed_two_minutes = counted and had_balance and consumed - spent <= STREAK_AFTER_SECONDS < consumed
+    if delta > 0:  # the 0 s read before the voice opens is not a beat: the trace would hide a dropped connection
+        await _trace_beat(user_id, session_id, consumed)
     return {
         "limitSeconds": SESSION_SECONDS,
         "consumedSeconds": consumed,
@@ -267,8 +271,57 @@ async def add_time(user_id: str, session_id: str, delta_seconds: int, heartbeat_
     }
 
 
-async def topic_is_improper(topic: str) -> bool:
-    """OpenAI's moderation of the learner's topic. Fails CLOSED (owner, 2026-12-09): out of reach, it raises
+# ── Trace of each Plantão (flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, B1) ───────────
+# One row per Plantão in plantao_sessions (flueai migration 20261211_plantao_sessions): who, when it started, provider
+# and model, language, level, topic, seconds used and the last beat. The owner reads it by SQL
+# (docs/plantao-rastreio.md). Best effort: a trace that fails is logged and never costs the learner the Plantão.
+
+SESSIONS_TABLE = "plantao_sessions"
+# A trace write waits at most this long (review of 2026-12-11): a slow Supabase must not hold the session, which the
+# app gives up on after 15 s, nor the beat. supabase_admin's own timeout is 15 s.
+TRACE_TIMEOUT_S = 2.0
+
+
+async def trace_session(user_id: str, form: PlantaoSession, provider: str, model: str) -> None:
+    """The Plantão's row, from the session that opened it. A Retomada or the reserve on OpenAI opens another session
+    with the same sessionId: the upsert updates the provider and the model and keeps the start (the table's default)
+    and the seconds, which it never sends."""
+    row = {
+        "user_id": user_id, "session_id": str(form.sessionId), "provider": provider, "model": model,
+        "language": form.language, "level": form.level, "topic": _flat(form.topic, 120),
+    }
+    try:
+        await asyncio.wait_for(db.upsert(SESSIONS_TABLE, row, "user_id,session_id"), TRACE_TIMEOUT_S)
+    except Exception as err:
+        logger.warning("plantao: session not traced (%s)", type(err).__name__)
+
+
+async def _trace_beat(user_id: str, session_id: str, consumed: int) -> None:
+    """The Plantão's seconds (its total in lesson_time_usage, so a resent beat adds nothing) and its last beat."""
+    values = {"seconds_used": consumed, "last_heartbeat_at": datetime.now(UTC).isoformat()}
+    try:
+        traced = await asyncio.wait_for(
+            db.update_returning(SESSIONS_TABLE, {"user_id": user_id, "session_id": session_id}, values), TRACE_TIMEOUT_S,
+        )
+    except Exception as err:
+        logger.warning("plantao: beat not traced (%s)", type(err).__name__)
+        return
+    if not traced:  # a Plantão opened before the trace existed, or whose row failed at the session
+        logger.info("plantao: beat without a session row")
+
+
+# Owner's decision of 2026-12-11: a self-harm topic typed in the form gets care and the CVV, not "Escolha outro".
+SELF_HARM_CATEGORIES = ("self-harm", "self-harm/intent", "self-harm/instructions")
+TOPIC_NEEDS_CARE = {
+    "code": "topic_needs_care",
+    "message": ("Parece que você está passando por um momento difícil. Você não está só: o CVV atende 24 horas, "
+                "de graça, pelo 188 ou em cvv.org.br."),
+}
+
+
+async def moderate_topic(topic: str) -> Literal["refused", "needs_care"] | None:
+    """OpenAI's moderation of the learner's topic: None when it passes, "needs_care" when a self-harm category is
+    flagged (with any other), "refused" for any other flag. Fails CLOSED (owner, 2026-12-09): out of reach, it raises
     PlantaoUnavailable (logged), so an unchecked topic never reaches a model."""
     settings = get_settings()
     try:
@@ -279,10 +332,15 @@ async def topic_is_improper(topic: str) -> bool:
                 headers={"Authorization": f"Bearer {settings.openai_api_key}"},
             )
         res.raise_for_status()
-        return bool(res.json()["results"][0]["flagged"])
+        result = res.json()["results"][0]
+        categories = result.get("categories") or {}
+        flagged = bool(result["flagged"])
     except Exception as err:
         logger.warning("plantao: topic moderation unavailable (%s)", type(err).__name__)
         raise PlantaoUnavailable from err
+    if any(categories.get(name) for name in SELF_HARM_CATEGORIES):
+        return "needs_care"
+    return "refused" if flagged else None
 
 
 # ── Resumo do Plantão (ticket 05) ─────────────────────────────────────────────────────────────────────
@@ -409,7 +467,9 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
     when the session already has one (the app's queue resends); otherwise a new one, kept without the turns.
     Only a Plantão this account spent time in (its row in lesson_time_usage, past 0 s) gets a summary, and
     only on a topic the moderation lets through. Raises SummaryRefused (the same answer every time) or
-    SummaryUnavailable. Logs never carry the conversation, the topic or the summary."""
+    SummaryUnavailable. Logs never carry the conversation, the topic or the summary.
+    An admin needs no time spent (story 3 of flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md):
+    app builds before fix/plantao-resumo count no seconds for an unlimited account."""
     if learner_turns(req) < MIN_LEARNER_TURNS:
         return None
     session_id = str(req.sessionId)
@@ -417,9 +477,9 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
         kept = await db.select_one(SUMMARY_TABLE, {"user_id": user_id, "session_id": session_id})
         if kept:
             return kept["summary"]
-        if await _played_seconds(user_id, session_id) <= 0:
+        if await _played_seconds(user_id, session_id) <= 0 and not await is_admin(user_id):
             raise SummaryRefused(UNKNOWN_SESSION)
-        if await topic_is_improper(req.topic):
+        if await moderate_topic(req.topic):  # the care answer is for the form; a summary is just dropped
             raise SummaryRefused(TOPIC_REFUSED)
         summary = await _ask_summary(req)
         row = {
@@ -437,6 +497,16 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
         logger.warning("plantao: summary not kept (%s)", type(err).__name__)
         raise SummaryUnavailable from err
     return summary
+
+
+# The summaries a session reads to find the ones on its topic (B2): the prompt keeps at most 5 of them, the ones on
+# the same topic first. A Plantão on a topic older than the account's last MEMORY_WINDOW is not found.
+MEMORY_WINDOW = 30
+
+
+async def memory(user_id: str) -> list[dict]:
+    """The summaries a Plantão session reads, newest first (tutor_instructions orders them by topic)."""
+    return await recent_summaries(user_id, limit=MEMORY_WINDOW)
 
 
 async def recent_summaries(user_id: str, limit: int = 5) -> list[dict]:

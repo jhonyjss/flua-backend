@@ -125,17 +125,21 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
     Access goes first, so a refused account costs no OpenAI call. An unreadable account or a moderation out
-    of reach opens nothing (503 plantao_unavailable)."""
+    of reach opens nothing (503 plantao_unavailable). A self-harm topic gets 422 topic_needs_care (care and the
+    CVV); any other flagged topic 422 topic_refused. Every refusal here comes before the free reservation and the
+    Plantão's trace row, so neither is written."""
     try:
         budget = await plantao.open_budget(user.id, str(body.plantao.sessionId), user.email)
         if budget.refused == "month_spent":
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
         if budget.refused == "free_spent":
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
-        improper = await plantao.topic_is_improper(body.plantao.topic)
+        verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
-    if improper:
+    if verdict == "needs_care":
+        raise HTTPException(status_code=422, detail=plantao.TOPIC_NEEDS_CARE)
+    if verdict == "refused":
         raise HTTPException(status_code=422, detail=plantao.TOPIC_REFUSED)
     return budget
 
@@ -196,6 +200,9 @@ async def create_session(
         result = await realtime.create_session(body, user=user, mini=free_lesson)
     if budget:
         await _reserve_plantao(body, user, budget)
+    # The trace row comes after the reservation: a session that lost its free minutes never opened.
+    if body.mode == "plantao" and result.get("clientSecret"):
+        await plantao.trace_session(user.id, body.plantao, result.get("provider", "openai"), result["model"])
     return RealtimeSessionResponse(success=True, **result)
 
 

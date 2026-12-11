@@ -50,6 +50,8 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | **Realtime** | |
 | `POST /api/realtime/session` | ✅ (devolve `promptVersion`: etiqueta de `FLY_IMAGE_REF` ou `dev`; `provider` `openai` ou `gemini` — Gemini Live só na aula guiada e no Plantão, quando o app manda `voiceProviders` com `gemini` e há `GEMINI_API_KEY`: na aula guiada, para contas em `GEMINI_LIVE_USER_IDS`; no Plantão, para essas contas ou para todas com `GEMINI_PLANTAO_ALL=true` (padrão `false`). Se o Google não der o token, o Plantão responde `openai` e o log diz `reserve`; a aula guiada responde 502/504. Velocidade da voz na OpenAI: `OPENAI_REALTIME_GUIDED_VOICE_SPEED` (aula guiada, padrão 1.1) e `OPENAI_REALTIME_PLANTAO_VOICE_SPEED` (Plantão, padrão 1.0). Segurança (spec do app 2026-12-11-seguranca-voz-e-contas): o Plantão grátis reserva e gasta os minutos grátis ao abrir (`plantao_free_reservations`, migração `20261211_free_plantao_reservations` do `flueai`) e a Retomada não reserva de novo; o token do Gemini vence 30 s depois do saldo da sessão (30 min para admin); no modo `lesson`, conta sem assinatura só abre as aulas grátis do site (`lessonId` em `app/services/site_lessons.py`) enquanto há tempo da aula e se a pessoa não a fez em outra conta (403 `lesson_for_subscribers`, `lesson_time_expired`, `lesson_free_used` ou `lesson_unavailable`; migração `20261211_site_free_lessons_by_person`); aula guiada e Plantão usam sempre o modelo mini; os Minutos grátis do Plantão e as aulas de teste são da pessoa, pelo HMAC do e-mail normalizado com `PERK_IDENTITY_SECRET` (`free_perks_by_person`, migração `20261211_free_registry_by_person`; sem o segredo, o grátis falha fechado; as contas em `PERK_EXEMPT_USER_IDS` são cada uma a sua própria pessoa; backfill único: `python -m app.services.free_perks backfill`)) |
 | `POST /api/realtime/session-metrics` | ✅ contadores de uma sessão de voz → `voice_session_metrics` |
+| **Plantão com a Flua** (só no app) | |
+| `GET /api/plantao/context` · `POST /api/plantao/heartbeat` · `POST /api/plantao/summaries` | ✅ (a sessão é `POST /api/realtime/session` com `mode: "plantao"`; assunto recusado pela moderação: 422 `topic_refused`, ou 422 `topic_needs_care`, com o CVV, quando a categoria é de autolesão) |
 | **Stories** (leitura graduada) | |
 | `GET /api/stories` · `POST /api/stories/{id}/open` · `/progress` · `/complete` | ✅ (cota semanal, XP e ofensiva pelo núcleo) |
 | **Billing / users / content** | ✅ (inalterados) |
@@ -70,6 +72,11 @@ tests/        pytest com MockTransport — sem chamadas de rede reais
 ```
 
 Prompts do tutor: fonte única em `app/services/tutor_instructions.py` (usado por `/api/realtime/session` e `/api/voice/chat`).
+
+Memória do Plantão: a sessão lê os 30 resumos mais novos da conta (`plantao.MEMORY_WINDOW`), e o prompt põe primeiro os
+do mesmo assunto (sem diferença de maiúsculas, acentos e espaços), no máximo 5 em 1.500 caracteres. Um Plantão sobre um
+assunto mais velho que os últimos 30 resumos não é achado. Rastreio de cada Plantão: tabela `plantao_sessions`, com as
+consultas do dono em `docs/plantao-rastreio.md`.
 
 ## Git
 

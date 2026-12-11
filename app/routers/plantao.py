@@ -1,5 +1,13 @@
 """Plantão com a Flua (app only). The session itself is minted by POST /api/realtime/session."""
-from fastapi import APIRouter, Depends, HTTPException, Response
+import logging
+from collections.abc import Callable, Coroutine
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.rate_limit import rate_limited
@@ -13,6 +21,7 @@ from app.schemas.plantao import (
 from app.services import plantao
 
 router = APIRouter(prefix="/api/plantao", tags=["plantao"])
+logger = logging.getLogger(__name__)
 
 # A summary per finished Plantão (each one a model call); a beat every 15 s, plus status reads and resends.
 summary_guard = rate_limited("plantao_summary", max_requests=6, window_seconds=60)
@@ -36,20 +45,83 @@ async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
     )
 
 
-@router.post("/summaries", response_model=PlantaoSummary, responses={204: {"description": "Too short: no summary"}})
+async def _account(request: Request) -> str:
+    """The account of a request the schema refused (its auth already passed: dependencies run first), or "-"."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    try:
+        return (await get_current_user(HTTPAuthorizationCredentials(scheme=scheme, credentials=token))).id
+    except Exception:
+        return "-"
+
+
+def _refused_body(err: RequestValidationError) -> tuple[str, int, str]:
+    """(session id, learner lines, where the body broke the schema) of a refused summary. Never the text: the session
+    id only when it is a UUID, the places as field paths and error types, never the values."""
+    body = err.body if isinstance(err.body, dict) else {}
+    try:
+        session = str(UUID(str(body.get("sessionId"))))
+    except ValueError:
+        session = "-"
+    turns = body.get("turns") if isinstance(body.get("turns"), list) else []
+    learner = sum(
+        1 for t in turns if isinstance(t, dict) and t.get("speaker") == "learner" and str(t.get("text") or "").strip()
+    )
+    places = ",".join(f"{'.'.join(map(str, e['loc']))}:{e['type']}" for e in err.errors()[:5])
+    return session, learner, places
+
+
+class _SummaryRoute(APIRoute):
+    """The summaries route also logs the 422 of a body the schema refuses (review of 2026-12-11): the app drops that
+    text for good, and FastAPI answers it before the handler runs."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def logged(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as err:
+                session, learner, places = _refused_body(err)
+                logger.info(
+                    "plantao summary: status=422 code=invalid_request user=%s session=%s learner_turns=%s errors=%s",
+                    await _account(request), session, learner, places,
+                )
+                raise
+
+        return logged
+
+
 async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summary_guard)):
     """The Resumo do Plantão of a finished session. 204 when the learner said less than two lines; the same
     session again returns the kept summary. 422 unknown_session: this account spent no time in that Plantão;
-    422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again."""
+    422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again.
+    Every answer leaves one log line with its status and code, never the topic, the turns or the summary."""
+
+    def outcome(status: int, code: str = "-") -> None:
+        logger.info(
+            "plantao summary: status=%s code=%s user=%s session=%s learner_turns=%s",
+            status, code, user.id, body.sessionId, plantao.learner_turns(body),
+        )
+
     try:
         summary = await plantao.summarize(user.id, body)
     except plantao.SummaryRefused as err:
+        outcome(422, err.detail["code"])
         raise HTTPException(422, err.detail) from err
     except plantao.SummaryUnavailable as err:
+        outcome(503, plantao.SUMMARY_UNAVAILABLE["code"])
         raise HTTPException(503, plantao.SUMMARY_UNAVAILABLE) from err
     if summary is None:
+        outcome(204)
         return Response(status_code=204)
+    outcome(200)
     return PlantaoSummary(**summary)
+
+
+router.add_api_route(
+    "/summaries", summaries, methods=["POST"], response_model=PlantaoSummary,
+    responses={204: {"description": "Too short: no summary"}}, route_class_override=_SummaryRoute,
+)
 
 
 @router.post("/heartbeat", response_model=PlantaoTime)

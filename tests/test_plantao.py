@@ -3,6 +3,7 @@ what the central tab button opens, what the form shows, and the session."""
 import json
 
 import httpx
+import pytest
 
 from app.core import clock
 
@@ -174,11 +175,19 @@ def test_context_needs_a_session(client):
 SESSION_ID = "6f1c2a52-4c55-4a3e-9d7e-0d3f6b1f9a10"
 
 
-def _session_backend(*, flagged=False, moderation_fails=False, calls=None, **supabase):
+MODERATION_CATEGORIES = (
+    "harassment", "harassment/threatening", "hate", "hate/threatening", "illicit", "illicit/violent", "self-harm",
+    "self-harm/intent", "self-harm/instructions", "sexual", "sexual/minors", "violence", "violence/graphic",
+)
+
+
+def _session_backend(*, flagged=False, flagged_as=(), moderation_fails=False, calls=None, **supabase):
     """Supabase as in _backend, plus OpenAI: the moderation of the topic and the realtime client secret.
+    `flagged` without `flagged_as` flags the topic in "sexual"; `flagged_as` names the categories flagged.
     `calls` collects ("moderation", body) and ("openai", body)."""
     log = calls if calls is not None else []
     supabase_handler = _backend(**supabase)
+    hits = set(flagged_as) or ({"sexual"} if flagged else set())
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -186,7 +195,9 @@ def _session_backend(*, flagged=False, moderation_fails=False, calls=None, **sup
             log.append(("moderation", json.loads(request.content)))
             if moderation_fails:
                 return httpx.Response(500, json={"error": {"message": "down"}})
-            return httpx.Response(200, json={"results": [{"flagged": flagged}]})
+            # OpenAI's shape: every category with a boolean, and flagged when any is true.
+            categories = {name: name in hits for name in MODERATION_CATEGORIES}
+            return httpx.Response(200, json={"results": [{"flagged": bool(hits), "categories": categories}]})
         if "client_secrets" in path:
             log.append(("openai", json.loads(request.content)))
             return httpx.Response(200, json={"value": "ek_live_abc"})
@@ -270,6 +281,41 @@ def test_an_improper_topic_is_refused_without_opening_a_session(client, auth_hea
         "code": "topic_refused",
         "message": "Esse assunto não dá para o Plantão. Escolha outro.",
     }
+    assert _kinds(calls) == ["moderation"]
+
+
+TOPIC_NEEDS_CARE = {
+    "code": "topic_needs_care",
+    "message": ("Parece que você está passando por um momento difícil. Você não está só: o CVV atende 24 horas, "
+                "de graça, pelo 188 ou em cvv.org.br."),
+}
+
+
+@pytest.mark.parametrize(
+    "flagged_as",
+    [("self-harm",), ("self-harm/intent",), ("self-harm/instructions",), ("violence", "self-harm/intent")],
+    ids=["self-harm", "intent", "instructions", "with-violence"],
+)
+def test_a_self_harm_topic_gets_care_and_the_cvv_instead_of_the_neutral_refusal(
+    client, auth_headers, mock_transport, flagged_as,
+):
+    # Owner's decision of 2026-12-11: a self-harm topic typed in the form is not "Escolha outro".
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", flagged_as=flagged_as, calls=calls))
+    res = _start(client, auth_headers, topic="quero sumir")
+    assert res.status_code == 422
+    assert res.json()["detail"] == TOPIC_NEEDS_CARE
+    assert _kinds(calls) == ["moderation"]
+    assert calls[0][1]["input"] == "quero sumir"
+
+
+@pytest.mark.parametrize("flagged_as", [("sexual",), ("violence",), ("harassment", "hate")])
+def test_other_flagged_topics_keep_the_neutral_refusal(client, auth_headers, mock_transport, flagged_as):
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", flagged_as=flagged_as, calls=calls))
+    res = _start(client, auth_headers, topic="algo impróprio")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
     assert _kinds(calls) == ["moderation"]
 
 
@@ -903,6 +949,83 @@ def test_another_accounts_time_in_the_same_session_makes_no_summary(client, auth
     assert store == []
 
 
+def test_an_admin_summary_is_kept_without_seconds_spent(client, auth_headers, mock_transport):
+    # docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, story 3: app builds before fix/plantao-resumo count
+    # no seconds for an admin, so the owner's account never had a summary.
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, played={}, role="admin"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json() == SUMMARY
+    assert [(r["user_id"], r["session_id"], r["summary"]) for r in store] == [(USER_ID, SESSION, SUMMARY)]
+    assert _kinds(calls) == ["moderation", "summary"]
+
+
+def test_an_admin_summary_still_passes_the_moderation(client, auth_headers, mock_transport):
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, played={}, role="admin", flagged=True))
+    res = _summarize(client, auth_headers, topic="algo impróprio")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
+    assert store == []
+
+
+SUMMARY_LOG = "app.routers.plantao"
+
+
+@pytest.mark.parametrize(
+    ("backend", "patch", "line"),
+    [
+        ({}, {}, "status=200 code=- user={user} session={session} learner_turns=2"),
+        ({}, {"turns": _turns(learner_lines=1)}, "status=204 code=- user={user} session={session} learner_turns=1"),
+        ({"played": {}}, {}, "status=422 code=unknown_session user={user} session={session} learner_turns=2"),
+        ({"flagged": True}, {}, "status=422 code=topic_refused user={user} session={session} learner_turns=2"),
+        ({"model_fails": True}, {},
+         "status=503 code=plantao_summary_unavailable user={user} session={session} learner_turns=2"),
+    ],
+    ids=["kept", "too-short", "unknown-session", "topic-refused", "unavailable"],
+)
+def test_each_summary_request_logs_its_result_without_text(
+    client, auth_headers, mock_transport, caplog, backend, patch, line,
+):
+    # Story 4: the owner sees in the log why a summary was not kept. Never the topic, the turns or the summary.
+    caplog.set_level("INFO")
+    mock_transport(_summary_backend([], plan_level="pro_monthly", **backend))
+    _summarize(client, auth_headers, **patch)
+    lines = [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG]
+    assert lines == ["plantao summary: " + line.format(user=USER_ID, session=SESSION)]
+    for text in ("Lisboa", "Lisbon", "Tell me more", "pastel", "Comida portuguesa", "I want go"):
+        assert text not in caplog.text
+
+
+def test_a_summary_the_schema_refuses_is_logged_without_text(client, auth_headers, mock_transport, caplog):
+    # Review of 2026-12-11: on this 422 the app drops the text for good, so it goes to the log too: where the body broke
+    # the schema, never what it said.
+    caplog.set_level("INFO")
+    calls = []
+    mock_transport(_summary_backend([], calls=calls, plan_level="pro_monthly"))
+    turns = [*_turns(), {"speaker": "learner", "text": "Lisboa " * 300}]
+    res = _summarize(client, auth_headers, turns=turns)
+    assert res.status_code == 422
+    assert [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG] == [
+        f"plantao summary: status=422 code=invalid_request user={USER_ID} session={SESSION} learner_turns=3 "
+        "errors=body.turns.5.text:string_too_long"
+    ]
+    assert "Lisboa" not in caplog.text and "Lisbon" not in caplog.text
+    assert calls == []
+
+
+def test_a_refused_body_with_a_broken_session_id_logs_no_id(client, auth_headers, mock_transport, caplog):
+    caplog.set_level("INFO")
+    mock_transport(_summary_backend([], plan_level="pro_monthly"))
+    assert _summarize(client, auth_headers, sessionId="Lisboa; drop table").status_code == 422
+    assert [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG] == [
+        f"plantao summary: status=422 code=invalid_request user={USER_ID} session=- learner_turns=2 "
+        "errors=body.sessionId:uuid_parsing"
+    ]
+    assert "Lisboa" not in caplog.text
+
+
 def test_unreadable_time_keeps_the_text_for_later(client, auth_headers, mock_transport):
     store = []
     mock_transport(_summary_backend(store, time_read_fails=True, plan_level="pro_monthly"))
@@ -921,6 +1044,17 @@ def test_an_improper_topic_makes_no_summary(client, auth_headers, mock_transport
     assert store == []
     assert _kinds(calls) == ["moderation"]
     assert calls[0][1]["input"] == "algo impróprio"
+
+
+def test_a_self_harm_topic_in_a_summary_is_dropped_like_any_refused_topic(client, auth_headers, mock_transport):
+    # The care answer is for the form; a summary the moderation refuses keeps 422 topic_refused (the app drops it).
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, flagged_as=("self-harm/intent",), plan_level="pro_monthly"))
+    res = _summarize(client, auth_headers, topic="quero sumir")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
+    assert store == []
+    assert _kinds(calls) == ["moderation"]
 
 
 def test_a_moderation_out_of_reach_keeps_the_text_for_later(client, auth_headers, mock_transport):
@@ -1004,15 +1138,150 @@ def test_prompt_keeps_the_summaries_within_1500_characters(client, auth_headers,
 
 
 def test_with_summaries_the_first_line_says_where_it_continues(client, auth_headers, mock_transport):
+    # "Assunto 1" is another topic than the session's. Wording since the eval of the review (2026-12-11).
     instructions = _instructions_with([_row(1)], client, auth_headers, mock_transport)
     opening = instructions.split("# Como começar", 1)[1]
-    assert "de onde vocês continuam" in opening
+    assert "último Plantão" in opening
 
 
 def test_without_summaries_the_prompt_has_no_history(client, auth_headers, mock_transport):
     instructions = _instructions_with([], client, auth_headers, mock_transport)
     assert "# Plantões anteriores" not in instructions
-    assert "de onde vocês continuam" not in instructions.split("# Como começar", 1)[1]
+    assert "último Plantão" not in instructions.split("# Como começar", 1)[1]
+
+
+# ── Memory by topic and Flua's limits (flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, B2) ──
+
+
+def _instructions_on(topic, store, client, auth_headers, mock_transport):
+    calls = []
+    mock_transport(_summary_backend(store, calls=calls, plan_level="pro_monthly"))
+    assert _start(client, auth_headers, topic=topic).status_code == 200
+    return _session(calls)["instructions"]
+
+
+def _history_lines(instructions):
+    section = instructions.split("# Plantões anteriores", 1)[1].split("\n# ", 1)[0]
+    return [line for line in section.splitlines() if line.startswith("- ")]
+
+
+def test_summaries_on_the_same_topic_come_first_whatever_the_case_and_accents(client, auth_headers, mock_transport):
+    # Two old Plantões on the topic, then five newer ones on others: the old ones lead, then the newest others.
+    store = [_row(n, topic="Minha família") for n in (1, 2)] + [_row(n) for n in range(3, 8)]
+    instructions = _instructions_on("  MINHA   familia ", store, client, auth_headers, mock_transport)
+    lines = _history_lines(instructions)
+    assert ["Parou no ponto 2." in lines[0], "Parou no ponto 1." in lines[1]] == [True, True]
+    assert ["Assunto 7" in lines[2], "Assunto 6" in lines[3], "Assunto 5" in lines[4]] == [True, True, True]
+    assert len(lines) == 5
+    assert "Assunto 4" not in instructions
+
+
+def test_without_a_summary_on_the_topic_the_newest_lead_as_before(client, auth_headers, mock_transport):
+    store = [_row(1, topic="Minha família")] + [_row(n) for n in range(2, 8)]
+    lines = _history_lines(_instructions_on("Trabalho", store, client, auth_headers, mock_transport))
+    assert [line.split(" | ", 1)[0] for line in lines] == [f"- Assunto: Assunto {n}" for n in (7, 6, 5, 4, 3)]
+
+
+def test_a_topic_is_not_the_same_because_one_contains_the_other(client, auth_headers, mock_transport):
+    store = [_row(1, topic="Viagem"), _row(2, topic="Trabalho")]
+    instructions = _instructions_on("Viagem para Lisboa", store, client, auth_headers, mock_transport)
+    assert "Do mesmo assunto" not in instructions
+    assert [line.split(" | ", 1)[0] for line in _history_lines(instructions)] == [
+        "- Assunto: Trabalho", "- Assunto: Viagem",
+    ]
+
+
+SAME_TOPIC_RULE = ("Neste assunto, o que está em Conversaram sobre e em Parou em já foi praticado: puxe um lado novo "
+                   "dele, um dos Próximos assuntos ou outro que vocês ainda não conversaram.")
+
+
+def test_with_a_summary_on_the_topic_flua_continues_from_it_and_branches(client, auth_headers, mock_transport):
+    store = [_row(1, topic="Viagem para Lisboa"), _row(2, topic="Trabalho")]
+    instructions = _instructions_on("viagem para lisboa", store, client, auth_headers, mock_transport)
+    history = instructions.split("# Plantões anteriores", 1)[1].split("\n# ", 1)[0]
+    assert SAME_TOPIC_RULE in history
+    assert "não repita assunto já conversado" in history
+    assert history.index("Do mesmo assunto") < history.index("Parou no ponto 1.") < history.index(
+        "De outros assuntos") < history.index("Parou no ponto 2.")
+    opening = instructions.split("# Como começar", 1)[1]
+    assert ("Diga numa frase curta o que vocês já praticaram neste assunto e o lado novo dele que vão praticar agora "
+            "(um dos Próximos assuntos do último Plantão sobre ele).") in opening
+    assert "Termine com a primeira pergunta curta sobre esse lado novo do assunto, em inglês" in opening
+
+
+def test_without_a_summary_on_the_topic_there_is_no_continuation_rule(client, auth_headers, mock_transport):
+    store = [_row(1, topic="Trabalho")]
+    instructions = _instructions_on("Viagem para Lisboa", store, client, auth_headers, mock_transport)
+    assert SAME_TOPIC_RULE not in instructions
+    assert "Do mesmo assunto" not in instructions
+    assert "não repita assunto já conversado" in instructions
+    # Eval of the review (2026-12-11): "diga de onde vocês continuam" on a new topic gave "we're starting fresh" in
+    # 8 to 10 of 10 openings; she names the last Plantão's topic and today's instead.
+    opening = instructions.split("# Como começar", 1)[1]
+    assert ("Diga numa frase curta sobre o que vocês conversaram no último Plantão e que hoje o assunto é outro."
+            in opening)
+    assert "de onde vocês continuam" not in opening
+    assert "Termine com a primeira pergunta curta sobre o assunto, em inglês" in instructions
+
+
+LIMITS = (
+    "Qualquer tema serve para conversar e praticar inglês.",
+    "Fazer uma tarefa para o aluno, não: trabalho de escola ou da faculdade, redação, código, contas, pesquisa, "
+    "tradução de documento.",
+    "Não dê conselho médico, jurídico, financeiro nem psicológico",
+    "Não entre em conteúdo sexual",
+    "Nunca peça dados pessoais",
+)
+
+
+@pytest.mark.parametrize(("language", "asks_in"), [("en", "em inglês"), ("pt", "em português")])
+def test_flua_keeps_to_english_practice_in_the_openai_prompt(client, auth_headers, mock_transport, language, asks_in):
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
+    _start(client, auth_headers, language=language)
+    limits = _session(calls)["instructions"].split("# Limites\n", 1)[1].split("\n# ", 1)[0]
+    assert all(rule in limits for rule in LIMITS)
+    assert f"faça uma pergunta, {asks_in}, para vocês conversarem sobre esse tema" in limits
+
+
+# Owner's decision D3 (2026-12-11): distress or self-harm in the Plantão.
+CVV = "ligue 188, 24 horas, gratuito, ou cvv.org.br"
+
+
+def _distress_section(instructions):
+    return instructions.split("# Aluno em sofrimento\n", 1)[1].split("\n# ", 1)[0]
+
+
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_a_learner_in_distress_gets_care_in_portuguese_and_the_cvv(client, auth_headers, mock_transport, language):
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
+    _start(client, auth_headers, language=language)
+    instructions = _session(calls)["instructions"]
+    section = _distress_section(instructions)
+    assert CVV in section
+    assert "EM PORTUGUÊS, mesmo numa conversa em inglês" in section
+    assert "Não aconselhe" in section
+    assert "não volte à conversa de inglês como se nada tivesse acontecido" in section
+    # It comes before the limits, whose refusal ("siga com uma pergunta sobre o tema") must not answer distress.
+    assert instructions.index("# Aluno em sofrimento") < instructions.index("# Limites")
+    # Review of 2026-12-11: the length covers everything she must say, the closing question included, in this order.
+    assert "numa fala de até 5 frases curtas, nesta ordem" in section
+    assert section.index("sente muito") < section.index(CVV) < section.index(
+        "pergunte, em português, se ele prefere parar por hoje ou seguir com calma")
+    assert "até 4 frases" not in section
+
+
+def test_a_refusal_always_carries_its_question_even_after_two_questions(client, auth_headers, mock_transport):
+    # Review of 2026-12-11: "after two lines with a question, the next has none" against "recuse e, na mesma fala, faça
+    # uma pergunta".
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
+    _start(client, auth_headers)
+    plantao_section = _session(calls)["instructions"].split("# Plantão\n", 1)[1].split("\n# ", 1)[0]
+    rule = "Depois de duas falas suas com pergunta, a próxima não tem pergunta"
+    exception = "Exceção: uma recusa da seção Limites sempre leva a pergunta, mesmo depois de duas falas com pergunta."
+    assert plantao_section.index(rule) < plantao_section.index(exception)
 
 
 def test_summary_text_cannot_open_a_new_section_of_the_prompt(client, auth_headers, mock_transport):

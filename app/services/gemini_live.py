@@ -123,7 +123,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     `balance_seconds`: what the session may still last (token_lifetime)."""
     settings = get_settings()
     # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
-    summaries = await plantao.recent_summaries(user.id) if req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
     now = clock.now()
     expire = now + token_lifetime(balance_seconds)
