@@ -109,7 +109,7 @@ class RealtimeSessionRequest(BaseModel):
     # learner turn, like the guided lesson. False keeps the spoken "Correct!" marker (older clients).
     goalTool: bool = False
     pipelineMode: bool = False
-    # The voice providers this client can drive. The app sends "gemini" only in the guided lesson, on
+    # The voice providers this client can drive. The app sends "gemini" in the guided lesson and the Plantão, on
     # iOS 14+ / Android 12+; the backend still decides (realtime.choose_provider). Older clients and the
     # site send nothing and stay on OpenAI.
     voiceProviders: list[VoiceProvider] = Field(default_factory=lambda: ["openai"], max_length=2)

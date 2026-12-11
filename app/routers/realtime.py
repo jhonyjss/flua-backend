@@ -1,5 +1,7 @@
 """POST /api/realtime/session — the voice session's ephemeral secret; /session-metrics — its counters;
 /learner-transcript — the Transcrição de conferência of a Gemini turn (flueai-app ADR 0003)."""
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.auth import AuthUser
@@ -25,6 +27,7 @@ from app.services import (
 )
 
 router = APIRouter(prefix="/api/realtime", tags=["realtime"])
+logger = logging.getLogger(__name__)
 
 MONTH_SPENT = {
     "code": "voice_minutes_exhausted",
@@ -124,7 +127,14 @@ async def create_session(
         await _guard_plantao(body, user)
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     if realtime.choose_provider(body, user) == "gemini":
-        result = await gemini_live.create_session(body, user)
+        try:
+            result = await gemini_live.create_session(body, user)
+        except HTTPException as err:
+            if body.mode != "plantao":  # the guided lesson has no reserve (ADR 0002)
+                raise
+            # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
+            logger.warning("[Realtime] reserve provider=openai mode=plantao: no gemini token (%s)", err.status_code)
+            result = await realtime.create_session(body, user=user)
     else:
         result = await realtime.create_session(body, user=user)
     return RealtimeSessionResponse(success=True, **result)
