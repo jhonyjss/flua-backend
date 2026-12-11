@@ -2,7 +2,9 @@
 
 The app opens the Live WebSocket straight to Google with a one-use token minted here; the API key never
 leaves the backend. The token locks Flua's setup (model, audio, voice, instructions, tools, turn-taking), so
-a tampered app cannot change her; only sessionResumption stays open, for the app's resumption handle."""
+that a tampered app cannot change those. The setup fields outside LOCKED_SETUP_FIELDS stay open to the client:
+sessionResumption (on purpose, for the app's resumption handle), proactivity, historyConfig and labels."""
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -26,16 +28,18 @@ logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens"
 TOKEN_TIMEOUT_S = 18.0
-# The Plantão has OpenAI in reserve and the app gives up on the request after 15 s: a silent Google must leave
-# the reserve time to answer.
+# The Plantão has OpenAI in reserve and the app gives up on the request after 15 s: a silent or slow Google must
+# leave the reserve time to answer. This one bounds the whole call (httpx alone counts it per phase).
 PLANTAO_TOKEN_TIMEOUT_S = 5.0
 TOKEN_LIFETIME = timedelta(minutes=30)
 # The app must open its session this soon after the mint; resumptions within TOKEN_LIFETIME reuse it.
 NEW_SESSION_WINDOW = timedelta(minutes=1)
 
 # The setup fields the token locks, as fieldMask paths. UNVERIFIED: Google's docs do not show the path format
-# (relative to bidiGenerateContentSetup, as here, or prefixed with it). Ticket 06 checks it against the real
-# API with the key (rollout step 2) before any paid session. sessionResumption is deliberately left out.
+# (relative to bidiGenerateContentSetup, as here, or prefixed with it). For the Plantão, ticket 05 of flueai-app
+# docs/specs/2026-12-11-gemini-no-plantao checks it against the real API: from the client, send `tools` and a
+# different instruction, and Google must refuse or ignore both. The Plantão's setup has no `tools` field, so
+# only this mask keeps a client from adding one. sessionResumption is deliberately left out.
 LOCKED_SETUP_FIELDS = (
     "model,generationConfig,systemInstruction,tools,realtimeInputConfig,"
     "inputAudioTranscription,outputAudioTranscription,contextWindowCompression"
@@ -95,15 +99,15 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
         "fieldMask": LOCKED_SETUP_FIELDS,
     }
     model = settings.gemini_live_model
-    # Provider and model only: never the key, the token, the instructions or Google's error body.
-    logger.info("[Realtime] session provider=gemini model=%s language=%s mode=%s", model, req.language, req.mode)
     # No retry: a failed mint costs nothing. A failure raises; the route answers the Plantão with OpenAI instead
     # (ADR 0004) and passes it on for the guided lesson, whose provider never changes (ADR 0002).
-    timeout = PLANTAO_TOKEN_TIMEOUT_S if req.mode == "plantao" else TOKEN_TIMEOUT_S
+    # httpx's timeout counts per phase (connect, write, read, pool). The Plantão also bounds the whole call.
+    total = PLANTAO_TOKEN_TIMEOUT_S if req.mode == "plantao" else None
     try:
-        async with http_client(timeout=timeout) as client:
-            res = await client.post(TOKEN_URL, json=body, headers={"x-goog-api-key": settings.gemini_api_key})
-    except httpx.HTTPError as err:  # timeout / network, as on OpenAI
+        async with http_client(timeout=total or TOKEN_TIMEOUT_S) as client:
+            call = client.post(TOKEN_URL, json=body, headers={"x-goog-api-key": settings.gemini_api_key})
+            res = await asyncio.wait_for(call, total)
+    except (httpx.HTTPError, TimeoutError) as err:  # timeout / network, as on OpenAI
         logger.warning("gemini token timeout or network error: %s", type(err).__name__)
         raise HTTPException(504, UNAVAILABLE) from err
     if res.status_code != 200:
@@ -117,6 +121,8 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
     if not isinstance(token, str) or not token:
         logger.warning("gemini token response without a token name")
         raise HTTPException(502, UPSTREAM_ERROR)
+    # Provider and model only: never the key, the token, the instructions or Google's error body.
+    logger.info("[Realtime] session provider=gemini model=%s language=%s mode=%s", model, req.language, req.mode)
     return {
         "provider": "gemini",
         "clientSecret": token,

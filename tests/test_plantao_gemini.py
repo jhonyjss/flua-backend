@@ -1,5 +1,6 @@
 """The Plantão com a Flua on Gemini Live (flueai-app docs/specs/2026-12-11-gemini-no-plantao.md, ticket 01;
 ADR 0004). Seam: POST /api/realtime/session, mode "plantao". Google and OpenAI are faked at the HTTP boundary."""
+import asyncio
 import json
 
 import httpx
@@ -288,6 +289,7 @@ def test_the_log_says_when_the_reserve_was_used(client, auth_headers, mock_trans
         res = _start(client, auth_headers)
     assert res.status_code == 200
     assert "reserve provider=openai mode=plantao" in caplog.text
+    assert "session provider=gemini" not in caplog.text  # no token, no Gemini session to report
     assert all(secret not in caplog.text for secret in SECRETS)
 
 
@@ -300,3 +302,40 @@ def test_a_gemini_plantao_logs_no_reserve_and_no_content(client, auth_headers, m
     assert "provider=gemini" in caplog.text and "mode=plantao" in caplog.text
     assert "reserve" not in caplog.text
     assert all(secret not in caplog.text for secret in SECRETS)
+
+
+# ── The setting and the wait ──────────────────────────────────────────────────
+
+
+def test_an_empty_setting_means_off(client, auth_headers, mock_transport, listed, monkeypatch):
+    # `fly secrets set GEMINI_PLANTAO_ALL=` or a blank line in .env must not stop the API.
+    _env(monkeypatch, GEMINI_LIVE_USER_IDS=OTHER_ACCOUNT, GEMINI_PLANTAO_ALL="")
+    calls = []
+    mock_transport(_backend(calls))
+    _assert_on_openai(_start(client, auth_headers), calls)
+
+
+def _google_answering_after(seconds, monkeypatch):
+    """Google answers once `seconds` have passed on the event loop's clock, which is moved, not waited for.
+    No httpx timeout fires: they count per phase (connect, write, read, pool), never the whole call."""
+
+    async def google(request):
+        loop = asyncio.get_running_loop()
+        now = loop.time
+        monkeypatch.setattr(loop, "time", lambda: now() + seconds)
+        for _ in range(5):  # let the loop run whatever timer is due by now
+            await asyncio.sleep(0)
+        return httpx.Response(200, json={"name": EPHEMERAL_TOKEN})
+
+    return google
+
+
+@pytest.mark.parametrize(("seconds", "provider"), [(4.9, "gemini"), (5.1, "openai")])
+def test_the_whole_google_call_has_five_seconds(
+    client, auth_headers, mock_transport, listed, monkeypatch, seconds, provider,
+):
+    calls = []
+    mock_transport(_backend(calls, google=_google_answering_after(seconds, monkeypatch)))
+    res = _start(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json()["provider"] == provider

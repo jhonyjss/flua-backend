@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 CLAUDE_HAIKU_55 = "claude-haiku-5-5"
@@ -105,6 +105,12 @@ class Settings(BaseSettings):
     # The property's numeric id and the JSON key of a service account with access to it.
     ga4_property_id: str = ""
     ga4_service_account_json: str = ""
+
+    @field_validator("gemini_plantao_all", mode="before")
+    @classmethod
+    def _empty_is_off(cls, value: object) -> object:
+        """A blank GEMINI_PLANTAO_ALL (empty secret or .env line) is off, not a startup error."""
+        return False if isinstance(value, str) and not value.strip() else value
 
     @property
     def gemini_live_users(self) -> set[str]:
