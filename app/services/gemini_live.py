@@ -1,7 +1,7 @@
-"""Gemini Live — ephemeral auth token for the app's guided lesson (flueai-app ADR 0002).
+"""Gemini Live — ephemeral auth token for the app's guided lesson and Plantão (flueai-app ADRs 0002 and 0004).
 
 The app opens the Live WebSocket straight to Google with a one-use token minted here; the API key never
-leaves the backend. The token locks Flua's setup (model, audio, voice, instructions, tool, turn-taking), so
+leaves the backend. The token locks Flua's setup (model, audio, voice, instructions, tools, turn-taking), so
 a tampered app cannot change her; only sessionResumption stays open, for the app's resumption handle."""
 import logging
 from datetime import UTC, datetime, timedelta
@@ -13,6 +13,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
+from app.services import plantao
 from app.services.realtime import (
     GUIDED_LESSON_TOOL,
     UNAVAILABLE,
@@ -25,6 +26,9 @@ logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens"
 TOKEN_TIMEOUT_S = 18.0
+# The Plantão has OpenAI in reserve and the app gives up on the request after 15 s: a silent Google must leave
+# the reserve time to answer.
+PLANTAO_TOKEN_TIMEOUT_S = 5.0
 TOKEN_LIFETIME = timedelta(minutes=30)
 # The app must open its session this soon after the mint; resumptions within TOKEN_LIFETIME reuse it.
 NEW_SESSION_WINDOW = timedelta(minutes=1)
@@ -54,44 +58,50 @@ def _guided_tool() -> dict:
     }
 
 
-def setup_config(instructions: str) -> dict:
+def setup_config(instructions: str, mode: str) -> dict:
+    """The session's locked setup. Only the guided lesson has a tool: the Plantão's mask still names `tools`
+    with none here, so a tampered app cannot add one."""
     settings = get_settings()
     speech: dict = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": settings.gemini_live_voice}}}
     if settings.gemini_live_language_code:
         speech["languageCode"] = settings.gemini_live_language_code
-    return {
+    config = {
         "model": f"models/{settings.gemini_live_model}",
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech},
         "systemInstruction": {"parts": [{"text": instructions}]},
-        "tools": [{"functionDeclarations": [_guided_tool()]}],
-        # The app sends activityStart/activityEnd: the guided lesson's turns stay client-driven.
+        # The app sends activityStart/activityEnd: the turns stay client-driven.
         "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}},
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},
     }
+    if mode == "guided_lesson":
+        config["tools"] = [{"functionDeclarations": [_guided_tool()]}]
+    return config
 
 
 async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
     """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini"."""
     settings = get_settings()
-    # The guided lesson follows the app's script and skips Flua's memory of mistakes, as on OpenAI.
-    instructions = build_tutor_instructions_from_request(req, user)
+    # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
+    summaries = await plantao.recent_summaries(user.id) if req.mode == "plantao" else []
+    instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
     now = datetime.now(UTC)
     body = {
         "uses": 1,
         "expireTime": _rfc3339(now + TOKEN_LIFETIME),
         "newSessionExpireTime": _rfc3339(now + NEW_SESSION_WINDOW),
-        "bidiGenerateContentSetup": setup_config(instructions),
+        "bidiGenerateContentSetup": setup_config(instructions, req.mode),
         "fieldMask": LOCKED_SETUP_FIELDS,
     }
     model = settings.gemini_live_model
     # Provider and model only: never the key, the token, the instructions or Google's error body.
     logger.info("[Realtime] session provider=gemini model=%s language=%s mode=%s", model, req.language, req.mode)
-    # No fallback to OpenAI on failure: the provider chosen is the session's (ADR 0002). No retry either: a
-    # failed mint costs nothing and the app's own retry asks for a new session.
+    # No retry: a failed mint costs nothing. A failure raises; the route answers the Plantão with OpenAI instead
+    # (ADR 0004) and passes it on for the guided lesson, whose provider never changes (ADR 0002).
+    timeout = PLANTAO_TOKEN_TIMEOUT_S if req.mode == "plantao" else TOKEN_TIMEOUT_S
     try:
-        async with http_client(timeout=TOKEN_TIMEOUT_S) as client:
+        async with http_client(timeout=timeout) as client:
             res = await client.post(TOKEN_URL, json=body, headers={"x-goog-api-key": settings.gemini_api_key})
     except httpx.HTTPError as err:  # timeout / network, as on OpenAI
         logger.warning("gemini token timeout or network error: %s", type(err).__name__)
@@ -100,9 +110,10 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
         logger.warning("gemini token upstream error %s", res.status_code)
         raise HTTPException(502, UPSTREAM_ERROR)
     try:
-        token = res.json().get("name")
+        data = res.json()
     except ValueError:
-        token = None
+        data = None
+    token = data.get("name") if isinstance(data, dict) else None
     if not isinstance(token, str) or not token:
         logger.warning("gemini token response without a token name")
         raise HTTPException(502, UPSTREAM_ERROR)

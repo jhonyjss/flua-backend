@@ -109,7 +109,7 @@ def test_without_a_gemini_key_the_listed_account_stays_on_openai(
 
 
 @pytest.mark.parametrize("mode", ["lesson", "free_practice"])
-def test_gemini_is_only_for_the_guided_lesson(client, auth_headers, mock_transport, gemini_env, mode):
+def test_lesson_and_free_practice_never_go_to_gemini(client, auth_headers, mock_transport, gemini_env, mode):
     calls = []
     mock_transport(_with_google(calls, role="admin"))  # admin: free practice is still open to them
     body = {"mode": mode, "studentName": "Jhony", "voiceProviders": ["openai", "gemini"]}
@@ -161,6 +161,7 @@ def test_token_is_one_use_and_locks_model_voice_instructions_tool_and_turns(
     request = next(req for kind, req in calls if kind == "google")
     assert str(request.url) == TOKEN_URL  # the key travels in the header, never in the URL
     assert request.headers["x-goog-api-key"] == GEMINI_KEY
+    assert request.extensions["timeout"]["read"] == 18.0  # the Plantão's shorter wait does not reach the lesson
     sent = json.loads(request.content)
 
     assert sent["uses"] == 1

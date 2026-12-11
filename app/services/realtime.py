@@ -220,19 +220,20 @@ def turn_mode_for(req: RealtimeSessionRequest) -> str:
 
 
 def choose_provider(req: RealtimeSessionRequest, user: AuthUser) -> str:
-    """The session's voice provider (flueai-app ADR 0002). Gemini only for the app's guided lesson, an account
-    on GEMINI_LIVE_USER_IDS, a client that says it can drive Gemini, and a configured key; OpenAI otherwise.
+    """The session's voice provider (flueai-app ADRs 0002 and 0004). Gemini only for the app's guided lesson or
+    Plantão, with a client that says it can drive Gemini and a configured key, and then for an account on
+    GEMINI_LIVE_USER_IDS, or for any account in the Plantão when GEMINI_PLANTAO_ALL is on; OpenAI otherwise.
     pipelineMode mints nothing, so it stays on the OpenAI path, which returns the instructions only."""
     settings = get_settings()
     if (
-        req.mode == "guided_lesson"
-        and not req.pipelineMode
-        and "gemini" in req.voiceProviders
-        and settings.gemini_api_key
-        and user.id.lower() in settings.gemini_live_users
+        req.mode not in ("guided_lesson", "plantao")
+        or req.pipelineMode
+        or "gemini" not in req.voiceProviders
+        or not settings.gemini_api_key
     ):
-        return "gemini"
-    return "openai"
+        return "openai"
+    for_everyone = req.mode == "plantao" and settings.gemini_plantao_all
+    return "gemini" if for_everyone or user.id.lower() in settings.gemini_live_users else "openai"
 
 
 def prompt_version() -> str:
