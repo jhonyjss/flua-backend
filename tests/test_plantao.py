@@ -1055,15 +1055,16 @@ def test_prompt_keeps_the_summaries_within_1500_characters(client, auth_headers,
 
 
 def test_with_summaries_the_first_line_says_where_it_continues(client, auth_headers, mock_transport):
+    # "Assunto 1" is another topic than the session's. Wording since the eval of the review (2026-12-11).
     instructions = _instructions_with([_row(1)], client, auth_headers, mock_transport)
     opening = instructions.split("# Como começar", 1)[1]
-    assert "de onde vocês continuam" in opening
+    assert "último Plantão" in opening
 
 
 def test_without_summaries_the_prompt_has_no_history(client, auth_headers, mock_transport):
     instructions = _instructions_with([], client, auth_headers, mock_transport)
     assert "# Plantões anteriores" not in instructions
-    assert "de onde vocês continuam" not in instructions.split("# Como começar", 1)[1]
+    assert "último Plantão" not in instructions.split("# Como começar", 1)[1]
 
 
 # ── Memory by topic and Flua's limits (flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, B2) ──
@@ -1131,7 +1132,12 @@ def test_without_a_summary_on_the_topic_there_is_no_continuation_rule(client, au
     assert SAME_TOPIC_RULE not in instructions
     assert "Do mesmo assunto" not in instructions
     assert "não repita assunto já conversado" in instructions
-    assert "Diga numa frase curta de onde vocês continuam (do último Plantão)." in instructions
+    # Eval of the review (2026-12-11): "diga de onde vocês continuam" on a new topic gave "we're starting fresh" in
+    # 8 to 10 of 10 openings; she names the last Plantão's topic and today's instead.
+    opening = instructions.split("# Como começar", 1)[1]
+    assert ("Diga numa frase curta sobre o que vocês conversaram no último Plantão e que hoje o assunto é outro."
+            in opening)
+    assert "de onde vocês continuam" not in opening
     assert "Termine com a primeira pergunta curta sobre o assunto, em inglês" in instructions
 
 
@@ -1176,6 +1182,23 @@ def test_a_learner_in_distress_gets_care_in_portuguese_and_the_cvv(client, auth_
     assert "não volte à conversa de inglês como se nada tivesse acontecido" in section
     # It comes before the limits, whose refusal ("siga com uma pergunta sobre o tema") must not answer distress.
     assert instructions.index("# Aluno em sofrimento") < instructions.index("# Limites")
+    # Review of 2026-12-11: the length covers everything she must say, the closing question included, in this order.
+    assert "numa fala de até 5 frases curtas, nesta ordem" in section
+    assert section.index("sente muito") < section.index(CVV) < section.index(
+        "pergunte, em português, se ele prefere parar por hoje ou seguir com calma")
+    assert "até 4 frases" not in section
+
+
+def test_a_refusal_always_carries_its_question_even_after_two_questions(client, auth_headers, mock_transport):
+    # Review of 2026-12-11: "after two lines with a question, the next has none" against "recuse e, na mesma fala, faça
+    # uma pergunta".
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
+    _start(client, auth_headers)
+    plantao_section = _session(calls)["instructions"].split("# Plantão\n", 1)[1].split("\n# ", 1)[0]
+    rule = "Depois de duas falas suas com pergunta, a próxima não tem pergunta"
+    exception = "Exceção: uma recusa da seção Limites sempre leva a pergunta, mesmo depois de duas falas com pergunta."
+    assert plantao_section.index(rule) < plantao_section.index(exception)
 
 
 def test_summary_text_cannot_open_a_new_section_of_the_prompt(client, auth_headers, mock_transport):
