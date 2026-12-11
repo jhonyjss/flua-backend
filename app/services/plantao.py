@@ -344,7 +344,9 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
     when the session already has one (the app's queue resends); otherwise a new one, kept without the turns.
     Only a Plantão this account spent time in (its row in lesson_time_usage, past 0 s) gets a summary, and
     only on a topic the moderation lets through. Raises SummaryRefused (the same answer every time) or
-    SummaryUnavailable. Logs never carry the conversation, the topic or the summary."""
+    SummaryUnavailable. Logs never carry the conversation, the topic or the summary.
+    An admin needs no time spent (story 3 of flueai-app docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md):
+    app builds before fix/plantao-resumo count no seconds for an unlimited account."""
     if learner_turns(req) < MIN_LEARNER_TURNS:
         return None
     session_id = str(req.sessionId)
@@ -352,7 +354,7 @@ async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
         kept = await db.select_one(SUMMARY_TABLE, {"user_id": user_id, "session_id": session_id})
         if kept:
             return kept["summary"]
-        if await _played_seconds(user_id, session_id) <= 0:
+        if await _played_seconds(user_id, session_id) <= 0 and not await is_admin(user_id):
             raise SummaryRefused(UNKNOWN_SESSION)
         if await topic_is_improper(req.topic):
             raise SummaryRefused(TOPIC_REFUSED)

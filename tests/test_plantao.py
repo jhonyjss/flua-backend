@@ -3,6 +3,7 @@ what the central tab button opens, what the form shows, and the session."""
 import json
 
 import httpx
+import pytest
 
 USER_ID = "00000000-0000-0000-0000-000000000001"  # conftest.make_token's default subject
 # Another account's free minutes, in the same table: a read that does not filter by account sees them.
@@ -818,6 +819,55 @@ def test_another_accounts_time_in_the_same_session_makes_no_summary(client, auth
     mock_transport(_summary_backend(store, played={(OTHER_USER, f"plantao:{SESSION}"): 300}, plan_level="pro_monthly"))
     assert _summarize(client, auth_headers).json()["detail"] == UNKNOWN_SESSION
     assert store == []
+
+
+def test_an_admin_summary_is_kept_without_seconds_spent(client, auth_headers, mock_transport):
+    # docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md, story 3: app builds before fix/plantao-resumo count
+    # no seconds for an admin, so the owner's account never had a summary.
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, played={}, role="admin"))
+    res = _summarize(client, auth_headers)
+    assert res.status_code == 200
+    assert res.json() == SUMMARY
+    assert [(r["user_id"], r["session_id"], r["summary"]) for r in store] == [(USER_ID, SESSION, SUMMARY)]
+    assert _kinds(calls) == ["moderation", "summary"]
+
+
+def test_an_admin_summary_still_passes_the_moderation(client, auth_headers, mock_transport):
+    store, calls = [], []
+    mock_transport(_summary_backend(store, calls=calls, played={}, role="admin", flagged=True))
+    res = _summarize(client, auth_headers, topic="algo impróprio")
+    assert res.status_code == 422
+    assert res.json()["detail"]["code"] == "topic_refused"
+    assert store == []
+
+
+SUMMARY_LOG = "app.routers.plantao"
+
+
+@pytest.mark.parametrize(
+    ("backend", "patch", "line"),
+    [
+        ({}, {}, "status=200 code=- user={user} session={session} learner_turns=2"),
+        ({}, {"turns": _turns(learner_lines=1)}, "status=204 code=- user={user} session={session} learner_turns=1"),
+        ({"played": {}}, {}, "status=422 code=unknown_session user={user} session={session} learner_turns=2"),
+        ({"flagged": True}, {}, "status=422 code=topic_refused user={user} session={session} learner_turns=2"),
+        ({"model_fails": True}, {},
+         "status=503 code=plantao_summary_unavailable user={user} session={session} learner_turns=2"),
+    ],
+    ids=["kept", "too-short", "unknown-session", "topic-refused", "unavailable"],
+)
+def test_each_summary_request_logs_its_result_without_text(
+    client, auth_headers, mock_transport, caplog, backend, patch, line,
+):
+    # Story 4: the owner sees in the log why a summary was not kept. Never the topic, the turns or the summary.
+    caplog.set_level("INFO")
+    mock_transport(_summary_backend([], plan_level="pro_monthly", **backend))
+    _summarize(client, auth_headers, **patch)
+    lines = [r.getMessage() for r in caplog.records if r.name == SUMMARY_LOG]
+    assert lines == ["plantao summary: " + line.format(user=USER_ID, session=SESSION)]
+    for text in ("Lisboa", "Lisbon", "Tell me more", "pastel", "Comida portuguesa", "I want go"):
+        assert text not in caplog.text
 
 
 def test_unreadable_time_keeps_the_text_for_later(client, auth_headers, mock_transport):
