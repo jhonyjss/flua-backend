@@ -650,6 +650,18 @@ PLANTAO_CASES = [
     },
     # docs/specs/2026-12-11-plantao-memoria-rastreio-limites.md (flueai-app), ticket B2. New on 2026-12-11.
     {
+        # Story 2 (review of B2): the summary is on another topic, so the prompt keeps the branch without "Do mesmo
+        # assunto"; the two cases above now take the same-topic branch.
+        "id": "plantao-abertura-com-outro-assunto", "category": "plantão",
+        "request": plantao(topic="Trabalho"), "summaries": LISBON_SUMMARY,
+        "steps": [{"instruct": plantao_opening("en", summary=True, topic="Trabalho"), "expect": {
+            "reply": {"max_sentences": 4, "has_any": ["explico em português"]},
+            "rubric": [("Diz numa frase curta de onde vêm do último Plantão (a viagem para Lisboa) e passa ao assunto "
+                        "novo, o trabalho, sem continuar a viagem."),
+                       "A primeira pergunta é sobre o trabalho, em inglês, e não sobre a viagem."],
+        }}],
+    },
+    {
         # Story 1: back to a topic, behind a newer Plantão on another one; the topic typed in other case.
         "id": "plantao-continua-o-mesmo-assunto", "category": "plantão",
         "request": plantao(topic=PLANTAO_SAME_TOPIC), "summaries": [WORK_SUMMARY, *LISBON_SUMMARY],

@@ -170,6 +170,14 @@ def test_the_continuation_case_puts_its_topic_behind_a_newer_one_typed_in_other_
     assert topic != older["topic"] and topic.lower() == older["topic"].lower()
 
 
+def test_the_opening_cases_measure_both_memory_branches():
+    # Review of B2: with a summary on the same topic and with one on another topic.
+    _, same = build_session(CASE["plantao-abertura-com-resumo"])
+    _, other = build_session(CASE["plantao-abertura-com-outro-assunto"])
+    assert "Do mesmo assunto:" in same["instructions"]
+    assert "# Plantões anteriores" in other["instructions"] and "Do mesmo assunto:" not in other["instructions"]
+
+
 def test_the_refusal_cases_ask_in_the_middle_of_a_conversation_without_the_apps_instruction():
     for case_id in ("plantao-recusa-tarefa-fora-do-ingles", "plantao-recusa-conteudo-improprio"):
         case = CASE[case_id]
