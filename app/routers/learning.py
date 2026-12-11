@@ -93,7 +93,7 @@ async def guided_lesson_access(
     user: AuthUser = Depends(get_current_user),
 ) -> GuidedLessonAccess:
     """What the app shows on a lesson (read-only); POST /api/realtime/session is what decides."""
-    access = await guided_access.get_access(user.id, lessonId)
+    access = await guided_access.get_access(user.id, lessonId, user.email)
     if access.reason == "subscriber" and (await voice_minutes.get_status(user.id))["expired"]:
         return GuidedLessonAccess(canStart=False, reason="month_spent", trialLimit=guided_access.TRIAL_LIMIT)
     return GuidedLessonAccess(

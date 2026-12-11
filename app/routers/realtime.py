@@ -52,9 +52,9 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
             detail={"code": "lesson_time_expired", "message": "O tempo desta aula acabou."},
         )
     if claim:
-        access = await guided_access.authorize(user.id, lesson_id)
+        access = await guided_access.authorize(user.id, lesson_id, user.email)
     else:
-        access = await guided_access.get_access(user.id, lesson_id)
+        access = await guided_access.get_access(user.id, lesson_id, user.email)
     if access.can_start and (claim or access.reason != "trial_available"):
         return None if time["isUnlimited"] else int(time["remainingSeconds"])
     if access.reason == "trial_used":
@@ -94,7 +94,7 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     Access goes first, so a refused account costs no OpenAI call. An unreadable account or a moderation out
     of reach opens nothing (503 plantao_unavailable)."""
     try:
-        budget = await plantao.open_budget(user.id, str(body.plantao.sessionId))
+        budget = await plantao.open_budget(user.id, str(body.plantao.sessionId), user.email)
         if budget.refused == "month_spent":
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
         if budget.refused == "free_spent":
@@ -113,7 +113,7 @@ async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget:
     if budget.kind != "free" or budget.resumed:
         return
     try:
-        reserved = await plantao.reserve_free(user.id, str(body.plantao.sessionId), budget.seconds or 0)
+        reserved = await plantao.reserve_free(user.id, str(body.plantao.sessionId), budget.seconds or 0, user.email)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
     if reserved is None:

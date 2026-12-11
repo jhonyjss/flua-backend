@@ -1,5 +1,7 @@
 """Guided voice lesson ("Aula com a Flua" in the app): who may start one, the per-lesson time budget,
 the plan contract, and the evaluation tool in the realtime session."""
+import hashlib
+import hmac
 import json
 
 import httpx
@@ -111,7 +113,10 @@ def test_non_subscriber_takes_a_trial_on_their_first_lesson(client, auth_headers
     assert res.status_code == 200
     assert _kinds(calls) == ["claim", "openai"]
     claim = calls[0][1]
-    assert claim == {"p_user_id": USER_ID, "p_lesson_id": LESSON, "p_limit": 3}
+    # Spec change (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md, A3): the trials are the person's,
+    # so the claim also carries the person's key, an HMAC of the account's normalized e-mail (conftest's).
+    person = hmac.new(b"perk-test-secret", b"jhony@test.dev", hashlib.sha256).hexdigest()
+    assert claim == {"p_user_id": USER_ID, "p_lesson_id": LESSON, "p_limit": 3, "p_identity": person}
 
 
 def test_non_subscriber_takes_a_third_lesson(client, auth_headers, mock_transport):

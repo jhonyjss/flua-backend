@@ -38,7 +38,8 @@ fly secrets set \
   STRIPE_PRICE_STARTER_MONTHLY="..." \
   STRIPE_PRICE_STARTER_YEARLY="..." \
   STRIPE_PRICE_PRO_MONTHLY="..." \
-  STRIPE_PRICE_PRO_YEARLY="..."
+  STRIPE_PRICE_PRO_YEARLY="..." \
+  PERK_IDENTITY_SECRET="..."   # free perks by person: set once, never change (it would forget every person's spending)
 ```
 
 ## 4. Deploy

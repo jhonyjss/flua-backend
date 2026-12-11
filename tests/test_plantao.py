@@ -11,19 +11,33 @@ USER_ID = "00000000-0000-0000-0000-000000000001"  # conftest.make_token's defaul
 OTHER_ACCOUNT_FREE = {"user_id": "00000000-0000-0000-0000-000000000002", "consumed_seconds": 120}
 
 
-def _reservation_rpc(body: dict, held: dict, free: dict) -> dict:
-    """reserve_plantao_free_seconds as the SQL does it (flueai migration 20261211_free_plantao_reservations):
-    the session's reservation when it has one; otherwise the smaller of the seconds asked for and the
-    account's free seconds left, kept for the session and spent at once, or 0 seconds and nothing kept."""
+def _reservation_rpc(body: dict, held: dict, free: dict, people: dict) -> dict:
+    """reserve_plantao_free_seconds as the SQL does it (flueai migrations 20261211_free_plantao_reservations and
+    20261211_free_registry_by_person): the session's reservation when it has one; otherwise the smaller of the
+    seconds asked for and the free seconds left, kept for the session and spent at once, or 0 seconds and
+    nothing kept. With p_identity, what is spent is the larger of the account's and the person's, and the
+    seconds reserved are added to both."""
     session = body["p_session_id"]
     if session in held:
         return {"seconds": held[session]["seconds"], "reservedAt": held[session]["reserved_at"], "resumed": True}
-    granted = min(body["p_seconds"], max(body["p_limit"] - (free["consumed"] or 0), 0))
+    person = people.setdefault(body["p_identity"], {"seconds": 0, "lessons": []}) if "p_identity" in body else None
+    spent = max(free["consumed"] or 0, person["seconds"] if person else 0)
+    granted = min(body["p_seconds"], max(body["p_limit"] - spent, 0))
     if granted <= 0:
         return {"seconds": 0, "reservedAt": None, "resumed": False}
     held[session] = {"seconds": granted, "reserved_at": clock.now().isoformat()}
     free["consumed"] = (free["consumed"] or 0) + granted
+    if person is not None:
+        person["seconds"] = spent + granted
     return {"seconds": granted, "reservedAt": held[session]["reserved_at"], "resumed": False}
+
+
+def _people_read(request: httpx.Request, people: dict) -> httpx.Response:
+    """free_perks_by_person, read by its key: a read without the key sees every person's row."""
+    key = request.url.params.get("person_key", "").removeprefix("eq.")
+    rows = [{"person_key": k, "plantao_free_seconds": v["seconds"], "trial_lesson_ids": v["lessons"]}
+            for k, v in people.items() if not key or k == key]
+    return httpx.Response(200, json=rows)
 
 
 def _reservations_read(request: httpx.Request, held: dict) -> httpx.Response:
@@ -34,12 +48,15 @@ def _reservations_read(request: httpx.Request, held: dict) -> httpx.Response:
 
 
 def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_fails=False,
-             month_consumed=0, stripe_fails=False, reservations=None, reservation_fails=False, rival_takes=0):
+             month_consumed=0, stripe_fails=False, reservations=None, reservation_fails=False, rival_takes=0,
+             people=None):
     """Supabase as seen from the backend. `free_consumed` is the account's spent free Plantão seconds
     (None = no row yet); `month_consumed` the month's pool of Flua minutes. `reservations` holds the free
     Plantão reservations by session id ({"seconds", "reserved_at"}), shared with the test; `rival_takes`
-    free seconds another session of the account reserves just before this one writes (a race)."""
+    free seconds another session of the account reserves just before this one writes (a race). `people`:
+    the free perks by person ({person key: {"seconds", "lessons"}}), shared with the test."""
     held = reservations if reservations is not None else {}
+    persons = people if people is not None else {}
     free = {"consumed": free_consumed, "rival": rival_takes}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -49,7 +66,9 @@ def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_f
                 return httpx.Response(500, json={"message": "down"})
             if free["rival"]:
                 free["consumed"], free["rival"] = (free["consumed"] or 0) + free["rival"], 0
-            return httpx.Response(200, json=_reservation_rpc(json.loads(request.content), held, free))
+            return httpx.Response(200, json=_reservation_rpc(json.loads(request.content), held, free, persons))
+        if "free_perks_by_person" in path:
+            return _people_read(request, persons)
         if "plantao_free_reservations" in path:
             if reservation_fails:
                 return httpx.Response(500, json={"message": "down"})

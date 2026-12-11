@@ -23,7 +23,7 @@ heartbeat_guard = rate_limited("plantao_heartbeat", max_requests=12, window_seco
 async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
     """What the central tab button opens (the form or Planos) and what the form shows."""
     try:
-        ctx = await plantao.get_context(user.id)
+        ctx = await plantao.get_context(user.id, user.email)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(503, plantao.UNAVAILABLE) from err
     return PlantaoContext(

@@ -1,22 +1,29 @@
 """Who may start a guided voice lesson ("Aula com a Flua" in the app).
 
 Subscribers and admins: always. A non-subscriber gets TRIAL_LIMIT trial lessons
-per account (owner decision, 2026-11-04): each new lesson they start takes one,
-they may resume any lesson already taken, and once the limit is reached any
-other lesson is refused. The claim is atomic in SQL (claim_guided_lesson_trial_slot,
+(owner decision, 2026-11-04): each new lesson they start takes one, they may
+resume any lesson already taken, and once the limit is reached any other lesson
+is refused. The claim is atomic in SQL (claim_guided_lesson_trial_slot,
 flueai/supabase/migrations/20261105_guided_lesson_trials_three.sql), so two
 simultaneous starts can never pass the limit.
+
+Since flueai-app spec 2026-12-11-seguranca-voz-e-contas (A3) the trials are the
+person's: the account's trials and those kept under the person's key (free_perks,
+the normalized e-mail) count together, so another account of the same mailbox or
+a recreated account gets none again (claim with p_identity, flueai migration
+20261211_free_registry_by_person). No person key: no trial (fail closed).
 
 Failure policy:
 - An unreadable subscription fails OPEN (treated as a subscriber), like
   lesson_timer and conversation_credits: an infra hiccup never locks a paying
   student out.
 - An unreadable, unwritable or malformed trial answer fails CLOSED for a known
-  non-subscriber: no free lesson on an error.
+  non-subscriber: no free lesson on an error. So does a missing person key.
 """
 from dataclasses import dataclass
 from typing import Literal
 
+from app.services import free_perks
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
 from app.services.user_data import get_subscription
@@ -70,29 +77,35 @@ def _trial_answer(lesson_ids: tuple[str, ...], lesson_id: str) -> GuidedAccess:
     return GuidedAccess(False, "trial_used", latest, lesson_ids)
 
 
-async def get_access(user_id: str, lesson_id: str) -> GuidedAccess:
-    """Read-only, for the app's lesson screen. Never claims a trial."""
+async def get_access(user_id: str, lesson_id: str, email: str | None) -> GuidedAccess:
+    """Read-only, for the app's lesson screen. Never claims a trial. The account's trials first (oldest
+    first), then the person's others, as the claim lists them."""
     entitled = await _entitled(user_id)
     if entitled:
         return entitled
     try:
+        key = free_perks.person_key(email)
         rows = await db.select_many(
             _TABLE, {"user_id": user_id}, select="lesson_id", order="started_at.asc,lesson_id.asc",
         )
+        person = await free_perks.read(key)
     except Exception:
         return GuidedAccess(False, "unavailable")
-    return _trial_answer(tuple(str(row.get("lesson_id") or "") for row in rows), lesson_id)
+    account = tuple(str(row.get("lesson_id") or "") for row in rows)
+    others = tuple(lesson for lesson in free_perks.trial_lessons(person) if lesson not in account)
+    return _trial_answer(account + others, lesson_id)
 
 
-async def authorize(user_id: str, lesson_id: str) -> GuidedAccess:
+async def authorize(user_id: str, lesson_id: str, email: str | None) -> GuidedAccess:
     """At session mint: lets subscribers in, or takes (or resumes) one of a non-subscriber's trials."""
     entitled = await _entitled(user_id)
     if entitled:
         return entitled
     try:
-        claimed = await db.rpc(
-            _CLAIM_FN, {"p_user_id": user_id, "p_lesson_id": lesson_id, "p_limit": TRIAL_LIMIT},
-        )
+        claimed = await db.rpc(_CLAIM_FN, {
+            "p_user_id": user_id, "p_lesson_id": lesson_id, "p_limit": TRIAL_LIMIT,
+            "p_identity": free_perks.person_key(email),
+        })
     except Exception:
         return GuidedAccess(False, "unavailable")
     if not isinstance(claimed, dict):

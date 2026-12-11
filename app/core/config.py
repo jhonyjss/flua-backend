@@ -105,6 +105,10 @@ class Settings(BaseSettings):
     # The exact Authorization header value set on the RevenueCat webhook (e.g. "Bearer <random>").
     revenuecat_webhook_auth: str = ""
 
+    # The free perks' person key: HMAC of the normalized e-mail (services/free_perks.py). Empty: the free Plantão
+    # minutes and the trial lessons fail closed (logged).
+    perk_identity_secret: str = ""
+
     # Google Analytics 4: the account deletion also asks GA4 to delete that User-ID's events.
     # The property's numeric id and the JSON key of a service account with access to it.
     ga4_property_id: str = ""

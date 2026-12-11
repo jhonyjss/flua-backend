@@ -1,0 +1,84 @@
+"""The one-off backfill of the free perks by person (flueai-app spec 2026-12-11-seguranca-voz-e-contas, A3): the
+existing accounts' spending goes into free_perks_by_person, so a new account of the same mailbox finds it from the
+deploy on. Supabase (Auth admin, the tables and merge_free_perks) is faked at the HTTP boundary."""
+import asyncio
+import hashlib
+import hmac
+import json
+
+import httpx
+import pytest
+
+from app.services import free_perks
+
+ANA_1, ANA_2, BIA, NO_MAIL = (f"00000000-0000-0000-0000-00000000000{n}" for n in range(1, 5))
+
+
+def _key(mailbox: str) -> str:
+    return hmac.new(b"perk-test-secret", mailbox.encode(), hashlib.sha256).hexdigest()
+
+
+def _supabase(merges: list, *, users_per_page=1000):
+    users = [
+        {"id": ANA_1, "email": "ana@gmail.com"},
+        {"id": ANA_2, "email": "A.na+2@googlemail.com"},
+        {"id": BIA, "email": "bia@test.dev"},
+        {"id": NO_MAIL, "email": None},  # a phone account: no person key, skipped
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        assert request.headers["apikey"] == "service-key"
+        if path == "/auth/v1/admin/users":
+            page, per_page = int(request.url.params["page"]), int(request.url.params["per_page"])
+            assert per_page == users_per_page
+            return httpx.Response(200, json={"users": users[(page - 1) * per_page: page * per_page]})
+        if path.endswith("/plantao_free_minutes"):
+            return httpx.Response(200, json=[
+                {"user_id": ANA_1, "consumed_seconds": 70}, {"user_id": ANA_2, "consumed_seconds": 80},
+                {"user_id": NO_MAIL, "consumed_seconds": 120},
+            ])
+        if path.endswith("/guided_lesson_trials"):
+            assert request.url.params["order"] == "started_at.asc,lesson_id.asc"
+            return httpx.Response(200, json=[
+                {"user_id": ANA_2, "lesson_id": "l-a"}, {"user_id": BIA, "lesson_id": "l-b"},
+                {"user_id": ANA_1, "lesson_id": "l-c"}, {"user_id": ANA_2, "lesson_id": "l-c"},
+            ])
+        if path.endswith("/rpc/merge_free_perks"):
+            merges.append(json.loads(request.content))
+            return httpx.Response(200, json=json.loads(request.content)["p_plantao_seconds"])
+        raise AssertionError(f"unexpected call {path}")
+
+    return handler
+
+
+def test_the_backfill_merges_each_person_s_accounts(mock_transport):
+    merges = []
+    mock_transport(_supabase(merges))
+    counts = asyncio.run(free_perks.backfill())
+    # Ana's two accounts are one person: 70 + 80 s spent, and the lessons in the order they were taken, once.
+    assert sorted(merges, key=lambda m: m["p_identity"]) == sorted([
+        {"p_identity": _key("ana@gmail.com"), "p_plantao_seconds": 150, "p_trial_lesson_ids": ["l-a", "l-c"]},
+        {"p_identity": _key("bia@test.dev"), "p_plantao_seconds": 0, "p_trial_lesson_ids": ["l-b"]},
+    ], key=lambda m: m["p_identity"])
+    assert counts == {"accounts": 4, "people": 2, "skipped": 1}
+
+
+def test_the_backfill_reads_every_page_of_accounts(mock_transport, monkeypatch):
+    monkeypatch.setattr(free_perks, "USERS_PER_PAGE", 3)
+    merges = []
+    mock_transport(_supabase(merges, users_per_page=3))
+    assert asyncio.run(free_perks.backfill())["accounts"] == 4
+    assert len(merges) == 2
+
+
+def test_without_the_secret_the_backfill_writes_nothing(mock_transport, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("PERK_IDENTITY_SECRET", "")
+    get_settings.cache_clear()
+    merges = []
+    mock_transport(_supabase(merges))
+    with pytest.raises(free_perks.NoPersonKey):
+        asyncio.run(free_perks.backfill())
+    assert merges == []

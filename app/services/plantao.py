@@ -25,7 +25,7 @@ from app.core import clock
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.plantao import PlantaoSummaryRequest
-from app.services import learning, lesson_timer, voice_minutes
+from app.services import free_perks, learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
 from app.services.openai_client import extract_response_text
@@ -66,27 +66,33 @@ async def _is_subscriber(user_id: str) -> bool:
         raise PlantaoUnavailable from err
 
 
-async def free_seconds_remaining(user_id: str) -> int:
+async def free_seconds_remaining(user_id: str, email: str | None) -> int:
+    """The free seconds left to the person (spec 2026-12-11-seguranca-voz-e-contas, A3): what is spent is the
+    larger of this account's row and the person's (free_perks), so neither another account of the same mailbox
+    nor an account spent before the registry gets them again. Raises PlantaoUnavailable (no person key, or an
+    unreadable row)."""
     try:
+        key = free_perks.person_key(email)
         row = await db.select_one(_FREE_TABLE, {"user_id": user_id})
+        person = await free_perks.read(key)
     except Exception as err:
         raise PlantaoUnavailable from err
-    consumed = int((row or {}).get("consumed_seconds") or 0)
+    consumed = max(int((row or {}).get("consumed_seconds") or 0), free_perks.plantao_seconds(person))
     return max(0, FREE_SECONDS - consumed)
 
 
-async def _budget_context(user_id: str) -> tuple[str, int | None, int | None]:
+async def _budget_context(user_id: str, email: str | None) -> tuple[str, int | None, int | None]:
     if await is_admin(user_id):
         return "form", None, None
     if await _is_subscriber(user_id):
         month = await voice_minutes.get_status(user_id)
         return "form", None, month["remainingSeconds"] if month["applies"] else None
-    free = await free_seconds_remaining(user_id)
+    free = await free_seconds_remaining(user_id, email)
     return "form" if free > 0 else "plans", free, None
 
 
-async def get_context(user_id: str) -> Context:
-    destination, free, month = await _budget_context(user_id)
+async def get_context(user_id: str, email: str | None) -> Context:
+    destination, free, month = await _budget_context(user_id, email)
     last = next(iter(await recent_summaries(user_id, limit=1)), None)
     if not last:
         return Context(destination, free, month)
@@ -129,7 +135,7 @@ def _reservation_left(seconds: int, reserved_at: str) -> int:
     return max(0, int(seconds - elapsed))
 
 
-async def open_budget(user_id: str, session_id: str) -> Budget:
+async def open_budget(user_id: str, session_id: str, email: str | None) -> Budget:
     """The budget of a Plantão session about to open. Reads only: a free session's first opening reserves
     after the voice provider answers (reserve_free), so a provider failure costs no free seconds.
     Raises PlantaoUnavailable."""
@@ -149,20 +155,22 @@ async def open_budget(user_id: str, session_id: str) -> Budget:
     if held:
         left = _reservation_left(int(held["seconds"]), str(held["reserved_at"]))
         return Budget("free", left, resumed=True, refused=None if left > 0 else "free_spent")
-    free = await free_seconds_remaining(user_id)
+    free = await free_seconds_remaining(user_id, email)
     if free <= 0:
         return Budget("free", 0, refused="free_spent")
     return Budget("free", min(free, SESSION_SECONDS))
 
 
-async def reserve_free(user_id: str, session_id: str, seconds: int) -> Budget | None:
-    """Reserve `seconds` of the account's free minutes for this session and spend them at once, in one SQL call
-    (flueai migration 20261211_free_plantao_reservations). The session's reservation when another request of it
-    got there first; None when the free minutes are gone (another session took them). Raises PlantaoUnavailable,
-    with nothing reserved."""
+async def reserve_free(user_id: str, session_id: str, seconds: int, email: str | None) -> Budget | None:
+    """Reserve `seconds` of the person's free minutes for this session and spend them at once, on the account and
+    on the person, in one SQL call (flueai migrations 20261211_free_plantao_reservations and
+    20261211_free_registry_by_person). The session's reservation when another request of it got there first;
+    None when the free minutes are gone (another session took them). Raises PlantaoUnavailable, with nothing
+    reserved."""
     try:
         held = await db.rpc(_RESERVE_FN, {
             "p_user_id": user_id, "p_session_id": session_id, "p_seconds": seconds, "p_limit": FREE_SECONDS,
+            "p_identity": free_perks.person_key(email),
         })
         granted, resumed = int(held["seconds"]), held["resumed"]
         if granted > 0:

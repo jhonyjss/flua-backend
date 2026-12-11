@@ -34,10 +34,12 @@ async def budget(user):
 
 async def authorize(user, lesson, claim=False):
     await budget(user)  # fail before guided_access's legacy fail-open policy
+    # No e-mail here: a non-subscriber's trial fails closed in Classroom v2 (off in production) until the
+    # classroom passes the account's e-mail (free perks are the person's, spec 2026-12-11-seguranca-voz-e-contas).
     access = await (
-        guided_access.authorize(user, lesson)
+        guided_access.authorize(user, lesson, None)
         if claim
-        else guided_access.get_access(user, lesson)
+        else guided_access.get_access(user, lesson, None)
     )
     if not access.can_start:
         raise HTTPException(403, {"code": "guided_lesson_unavailable"})
