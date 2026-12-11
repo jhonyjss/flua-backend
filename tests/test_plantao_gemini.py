@@ -372,8 +372,24 @@ def test_the_plantao_token_adds_a_voice_note_as_its_own_instruction_part(
     assert parts[0]["text"] == res.json()["instructions"]
     note = parts[1]["text"]
     assert "native speaker from the United States" in note and "American accent" in note
-    assert "Brazilian Portuguese" in note
+    assert "Brazilian Portuguese" in note and "go back to English" in note
     assert note not in res.json()["instructions"]
+
+
+def test_a_portuguese_plantao_has_a_voice_note_that_leads_in_portuguese(client, auth_headers, mock_transport, listed):
+    # The Plantão in `pt` is led in Portuguese with English phrases: the note must not send Flua back to English.
+    calls = []
+    mock_transport(_backend(calls))
+    res = _start(client, auth_headers, plantao={"language": "pt"})
+    sent = json.loads(next(req for kind, req in calls if kind == "google").content)
+    parts = sent["bidiGenerateContentSetup"]["systemInstruction"]["parts"]
+    assert len(parts) == 2
+    assert parts[0]["text"] == res.json()["instructions"]
+    note = parts[1]["text"]
+    assert "natural Brazilian Portuguese" in note
+    assert "English words or phrases" in note and "American accent" in note
+    assert "go back to English" not in note
+    assert "native speaker from the United States" not in note
 
 
 def test_the_voice_note_is_for_gemini_only(client, auth_headers, mock_transport, listed, monkeypatch):

@@ -35,11 +35,18 @@ PLANTAO_TOKEN_TIMEOUT_S = 5.0
 # The Plantão's voice, as a part of its own after the prompt (the OpenAI prompt and its eval stay as they are).
 # Gemini's native-audio models pick the language themselves and take no language code; what steers them is the
 # instruction. The prompt is mostly Portuguese, which pulled an accent into Flua's English.
-PLANTAO_VOICE_NOTE = (
-    "Voice: speak English like a native speaker from the United States, with an American accent. "
-    "When you explain in Portuguese, speak natural Brazilian Portuguese, then go back to English "
-    "with the American accent."
-)
+# It follows the conversation's language: English with Portuguese explanations, or Portuguese with English phrases.
+PLANTAO_VOICE_NOTES = {
+    "en": (
+        "Voice: speak English like a native speaker from the United States, with an American accent. "
+        "When you explain in Portuguese, speak natural Brazilian Portuguese, then go back to English "
+        "with the American accent."
+    ),
+    "pt": (
+        "Voice: speak natural Brazilian Portuguese. When you say English words or phrases, "
+        "pronounce them with an American accent."
+    ),
+}
 TOKEN_LIFETIME = timedelta(minutes=30)
 # The app must open its session this soon after the mint; resumptions within TOKEN_LIFETIME reuse it.
 NEW_SESSION_WINDOW = timedelta(minutes=1)
@@ -71,12 +78,13 @@ def _guided_tool() -> dict:
     }
 
 
-def setup_config(instructions: str, mode: str) -> dict:
+def setup_config(instructions: str, req: RealtimeSessionRequest) -> dict:
     """The session's locked setup. Only the guided lesson has a tool: the Plantão's mask still names `tools`
     with none here, so a tampered app cannot add one. The Plantão also sets no language code (the guided lesson
     keeps GEMINI_LIVE_LANGUAGE_CODE): its conversation is English with Portuguese explanations, and the model
-    follows the voice note instead."""
+    follows the voice note of its language instead."""
     settings = get_settings()
+    mode = req.mode
     speech: dict = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": settings.gemini_live_voice}}}
     if settings.gemini_live_language_code and mode != "plantao":
         speech["languageCode"] = settings.gemini_live_language_code
@@ -93,7 +101,7 @@ def setup_config(instructions: str, mode: str) -> dict:
     if mode == "guided_lesson":
         config["tools"] = [{"functionDeclarations": [_guided_tool()]}]
     elif mode == "plantao":
-        config["systemInstruction"]["parts"].append({"text": PLANTAO_VOICE_NOTE})
+        config["systemInstruction"]["parts"].append({"text": PLANTAO_VOICE_NOTES[req.plantao.language]})
     return config
 
 
@@ -108,7 +116,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser) -> dict:
         "uses": 1,
         "expireTime": _rfc3339(now + TOKEN_LIFETIME),
         "newSessionExpireTime": _rfc3339(now + NEW_SESSION_WINDOW),
-        "bidiGenerateContentSetup": setup_config(instructions, req.mode),
+        "bidiGenerateContentSetup": setup_config(instructions, req),
         "fieldMask": LOCKED_SETUP_FIELDS,
     }
     model = settings.gemini_live_model
