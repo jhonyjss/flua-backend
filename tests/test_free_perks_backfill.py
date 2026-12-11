@@ -9,7 +9,7 @@ import json
 import httpx
 import pytest
 
-from app.services import free_perks
+from app.services import free_perks, site_lessons
 
 ANA_1, ANA_2, BIA, NO_MAIL = (f"00000000-0000-0000-0000-00000000000{n}" for n in range(1, 5))
 
@@ -25,7 +25,7 @@ def _page(request: httpx.Request, rows: list, cap: int) -> httpx.Response:
     return httpx.Response(200, json=rows[offset:offset + limit])
 
 
-def _supabase(merges: list, *, users_per_page=1000, rows_cap=1000):
+def _supabase(merges: list, *, users_per_page=1000, rows_cap=1000, site_merges=None, lesson_rows=()):
     users = [
         {"id": ANA_1, "email": "ana@gmail.com"},
         {"id": ANA_2, "email": "A.na+2@googlemail.com"},
@@ -51,6 +51,12 @@ def _supabase(merges: list, *, users_per_page=1000, rows_cap=1000):
                 {"user_id": ANA_2, "lesson_id": "l-a"}, {"user_id": BIA, "lesson_id": "l-b"},
                 {"user_id": ANA_1, "lesson_id": "l-c"}, {"user_id": ANA_2, "lesson_id": "l-c"},
             ], rows_cap)
+        if path.endswith("/lesson_time_usage"):
+            assert request.url.params["lesson_id"] == "in.(" + ",".join(sorted(site_lessons.FREE_LESSON_IDS)) + ")"
+            return _page(request, list(lesson_rows), rows_cap)
+        if path.endswith("/rpc/merge_free_site_lessons"):
+            (site_merges if site_merges is not None else []).append(json.loads(request.content))
+            return httpx.Response(200, json=1)
         if path.endswith("/rpc/merge_free_perks"):
             merges.append(json.loads(request.content))
             return httpx.Response(200, json=json.loads(request.content)["p_plantao_seconds"])
@@ -116,4 +122,24 @@ def test_the_backfill_keeps_an_exempt_account_as_its_own_person(mock_transport, 
         {"p_identity": _key("ana@gmail.com"), "p_plantao_seconds": 70, "p_trial_lesson_ids": ["l-c"]},
         {"p_identity": account_key, "p_plantao_seconds": 80, "p_trial_lesson_ids": ["l-a", "l-c"]},
         {"p_identity": _key("bia@test.dev"), "p_plantao_seconds": 0, "p_trial_lesson_ids": ["l-b"]},
+    ], key=lambda m: m["p_identity"])
+
+
+def test_the_backfill_keeps_the_site_s_free_lessons_by_person(mock_transport, monkeypatch):
+    # Owner's decision E4 (11/12/2026): the site's free lessons an account already used (its lesson time rows) count
+    # for its person, so a new account of the same e-mail does not get them again. Read page by page too.
+    monkeypatch.setattr(free_perks, "ROWS_PER_PAGE", 2, raising=False)
+    merges, site_merges = [], []
+    rows = [
+        {"user_id": ANA_1, "lesson_id": "beginner-01-verb-to-be"},
+        {"user_id": BIA, "lesson_id": "es-beginner-01-ser-estar"},
+        {"user_id": ANA_2, "lesson_id": "beginner-01-verb-to-be"},
+        {"user_id": ANA_2, "lesson_id": "beginner-02-personal-pronouns"},
+        {"user_id": NO_MAIL, "lesson_id": "beginner-03-simple-present"},
+    ]
+    mock_transport(_supabase(merges, rows_cap=2, site_merges=site_merges, lesson_rows=rows))
+    asyncio.run(free_perks.backfill())
+    assert sorted(site_merges, key=lambda m: m["p_identity"]) == sorted([
+        {"p_identity": _key("ana@gmail.com"), "p_lesson_ids": ["beginner-01-verb-to-be", "beginner-02-personal-pronouns"]},
+        {"p_identity": _key("bia@test.dev"), "p_lesson_ids": ["es-beginner-01-ser-estar"]},
     ], key=lambda m: m["p_identity"])

@@ -103,24 +103,32 @@ async def _accounts() -> list[dict]:
             page += 1
 
 
-async def _all_rows(table: str, select: str, order: str) -> list[dict]:
-    """Every row of `table`, page by page in a stable `order`."""
+async def _all_rows(table: str, select: str, order: str, in_filters: dict[str, list[str]] | None = None) -> list[dict]:
+    """Every row of `table` (or those `in_filters` keeps), page by page in a stable `order`."""
     rows: list[dict] = []
     while True:
-        page = await db.select_many(table, {}, select=select, order=order, limit=ROWS_PER_PAGE, offset=len(rows))
+        page = await db.select_many(table, {}, select=select, order=order, limit=ROWS_PER_PAGE, offset=len(rows),
+                                    in_filters=in_filters)
         rows += page
         if len(page) < ROWS_PER_PAGE:
             return rows
 
 
 async def backfill() -> dict:
-    """Fold every existing account's free Plantão seconds and trial lessons into its person's row (merge_free_perks
-    never lowers a row, so running it again changes nothing). Accounts without a usable e-mail are skipped.
-    Raises NoPersonKey without the secret, before writing anything. Logs counts only, never an e-mail."""
+    """Fold every existing account's free Plantão seconds, trial lessons and site free lessons (the free lessons it
+    has lesson time for) into its person's row (the merges never lower a row, so running it again changes nothing).
+    Accounts without a usable e-mail are skipped. Raises NoPersonKey without the secret, before writing anything.
+    Logs counts only, never an e-mail."""
+    from app.services.site_lessons import (
+        FREE_LESSON_IDS,  # site_lessons imports this module
+    )
+
     person_key("check@secret.invalid", None)  # fails fast without the secret
     accounts = await _accounts()
     trials = await _all_rows("guided_lesson_trials", "user_id,lesson_id", "started_at.asc,lesson_id.asc,user_id.asc")
     spent = await _all_rows("plantao_free_minutes", "user_id,consumed_seconds", "user_id.asc")
+    site = await _all_rows("lesson_time_usage", "user_id,lesson_id", "created_at.asc,user_id.asc,lesson_id.asc",
+                           in_filters={"lesson_id": sorted(FREE_LESSON_IDS)})
 
     owner: dict[str, str] = {}  # account id → person key
     skipped = 0
@@ -129,17 +137,22 @@ async def backfill() -> dict:
             owner[account["id"]] = person_key(account["email"], account["id"])
         else:
             skipped += 1
-    people: dict[str, dict] = {key: {"seconds": 0, "lessons": []} for key in owner.values()}
+    people: dict[str, dict] = {key: {"seconds": 0, "lessons": [], "site": []} for key in owner.values()}
     for row in spent:
         if row["user_id"] in owner:
             people[owner[row["user_id"]]]["seconds"] += int(row.get("consumed_seconds") or 0)
     for row in trials:  # in the order the lessons were taken, across the person's accounts
         if row["user_id"] in owner and row["lesson_id"] not in (taken := people[owner[row["user_id"]]]["lessons"]):
             taken.append(str(row["lesson_id"]))
+    for row in site:
+        if row["user_id"] in owner and row["lesson_id"] not in (taken := people[owner[row["user_id"]]]["site"]):
+            taken.append(str(row["lesson_id"]))
     for key, person in people.items():
         await db.rpc("merge_free_perks", {
             "p_identity": key, "p_plantao_seconds": person["seconds"], "p_trial_lesson_ids": person["lessons"],
         })
+        if person["site"]:
+            await db.rpc("merge_free_site_lessons", {"p_identity": key, "p_lesson_ids": person["site"]})
     counts = {"accounts": len(accounts), "people": len(people), "skipped": skipped}
     logger.info("free perks backfill: %s", counts)
     return counts

@@ -1,6 +1,8 @@
 """Voice time decided by the server (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md, ticket A1).
 Seam: POST /api/realtime/session, with Supabase, OpenAI and Google faked at the HTTP boundary and the clock moved,
 not waited for. The beats' side is in tests/test_plantao.py (heartbeat)."""
+import hashlib
+import hmac
 import json
 import time
 from datetime import UTC, datetime, timedelta
@@ -11,7 +13,7 @@ import pytest
 
 from app.core import clock
 from app.core.config import get_settings
-from tests.conftest import JWT_SECRET
+from tests.conftest import JWT_SECRET, make_token
 from tests.test_guided_lesson import _backend as _guided_backend
 from tests.test_guided_lesson import _body as _guided_body
 from tests.test_plantao import SESSION_ID, USER_ID, _plantao, _session_backend
@@ -261,13 +263,33 @@ def test_an_admin_guided_lesson_keeps_the_thirty_minute_token(client, auth_heade
 # ── A site lesson as the fakes see it ─────────────────────────────────────────
 
 
-def _lesson_backend(calls, *, plan_level=None, role="student", lesson_time=None):
+def _lesson_backend(calls, *, plan_level=None, role="student", lesson_time=None, people=None, claims=None,
+                    claim_fails=False):
     """A site lesson's backend: the plan, OpenAI, and `lesson_time` ({lesson id: consumed seconds}), the
-    per-lesson budget, read by lesson and account as lesson_timer does."""
-    spent = lesson_time or {}
+    per-lesson budget, read by lesson and account as lesson_timer does. claim_site_free_lesson answers as the SQL
+    does (flueai migration 20261211_site_free_lessons_by_person): the account's own lesson (it has the time row) is
+    granted; one the person (`people`: {key: {"site": [...]}}) took on another account is refused; otherwise the
+    account's time row starts at 0 and the person keeps the lesson. `claims` collects the calls."""
+    spent = lesson_time if lesson_time is not None else {}
+    persons = people if people is not None else {}
+    claimed = claims if claims is not None else []
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.endswith("/rpc/claim_site_free_lesson"):
+            body = json.loads(request.content)
+            claimed.append(body)
+            if claim_fails:
+                return httpx.Response(500, json={"message": "down"})
+            person = persons.setdefault(body["p_identity"], {"site": []})
+            lesson = body["p_lesson_id"]
+            if lesson not in spent:
+                if lesson in person["site"]:
+                    return httpx.Response(200, json={"granted": False})
+                spent[lesson] = 0
+            if lesson not in person["site"]:
+                person["site"].append(lesson)
+            return httpx.Response(200, json={"granted": True})
         if "client_secrets" in path:
             calls.append(("openai", json.loads(request.content)))
             return httpx.Response(200, json={"value": "ek_live_abc"})
@@ -328,6 +350,66 @@ def test_a_free_lesson_whose_time_is_spent_is_refused(client, auth_headers, mock
     assert res.json()["detail"]["code"] == "lesson_time_expired"
     assert calls == []
     assert _site_lesson(client, auth_headers, SITE_FREE[1]).status_code == 200
+
+
+# ── The site's free lessons are the person's (owner's decision E4, 11/12/2026) ─────────────────────────────
+
+
+def _person(email: str) -> str:
+    return hmac.new(b"perk-test-secret", email.encode(), hashlib.sha256).hexdigest()
+
+
+def _as(email: str) -> dict:
+    return {"Authorization": f"Bearer {make_token(email=email)}"}
+
+
+def test_another_account_of_the_person_does_not_get_a_free_site_lesson_again(client, mock_transport):
+    calls, claims = [], []
+    people = {_person("ana@gmail.com"): {"site": [SITE_FREE[0]]}}
+    mock_transport(_lesson_backend(calls, people=people, claims=claims))
+    res = _site_lesson(client, _as("a.na+2@gmail.com"), SITE_FREE[0])
+    assert res.status_code == 403
+    assert res.json()["detail"] == {"code": "lesson_free_used",
+                                    "message": "Esta aula grátis já foi feita com este e-mail."}
+    assert calls == []
+    assert claims == [{"p_user_id": USER_ID, "p_lesson_id": SITE_FREE[0], "p_identity": _person("ana@gmail.com")}]
+
+
+def test_an_account_resumes_its_own_free_site_lesson(client, mock_transport):
+    calls = []
+    people = {_person("ana@gmail.com"): {"site": [SITE_FREE[0]]}}
+    mock_transport(_lesson_backend(calls, lesson_time={SITE_FREE[0]: 100}, people=people))
+    assert _site_lesson(client, _as("ana@gmail.com"), SITE_FREE[0]).status_code == 200
+    assert _kinds(calls) == ["openai"]
+
+
+def test_a_free_site_lesson_is_kept_for_the_person(client, mock_transport):
+    calls, people, lesson_time = [], {}, {}
+    mock_transport(_lesson_backend(calls, lesson_time=lesson_time, people=people))
+    assert _site_lesson(client, _as("bia@test.dev"), SITE_FREE[1]).status_code == 200
+    assert people == {_person("bia@test.dev"): {"site": [SITE_FREE[1]]}}
+    assert lesson_time == {SITE_FREE[1]: 0}
+    assert _site_lesson(client, _as("bia@test.dev"), SITE_FREE[1]).status_code == 200  # the same account, again
+
+
+@pytest.mark.parametrize("backend", [{"claim_fails": True}, {}], ids=["claim-fails", "no-secret"])
+def test_a_free_site_lesson_that_cannot_be_claimed_opens_nothing(client, auth_headers, mock_transport, monkeypatch, backend):
+    if not backend:
+        monkeypatch.setenv("PERK_IDENTITY_SECRET", "")
+        get_settings.cache_clear()
+    calls = []
+    mock_transport(_lesson_backend(calls, **backend))
+    res = _site_lesson(client, auth_headers, SITE_FREE[0])
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "lesson_unavailable"
+    assert calls == []
+
+
+def test_subscribers_never_claim_a_free_site_lesson(client, auth_headers, mock_transport):
+    calls, claims = [], []
+    mock_transport(_lesson_backend(calls, plan_level="pro_monthly", claims=claims))
+    assert _site_lesson(client, auth_headers, SITE_FREE[0]).status_code == 200
+    assert claims == []
 
 
 def test_a_free_account_s_site_lesson_uses_the_mini_model_at_any_level(client, auth_headers, mock_transport):

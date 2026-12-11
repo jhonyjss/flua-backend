@@ -252,6 +252,8 @@ def _plan_and_openai(plan_level=None, consumed=0, calls=None):
             if calls is not None:
                 calls.append("openai")
             return httpx.Response(200, json={"value": "ek_live_abc"})
+        if path.endswith("/rpc/claim_site_free_lesson"):  # a person who has not had the lesson (E4)
+            return httpx.Response(200, json={"granted": True})
         if "stripe_subscriptions" in path:
             rows = [] if plan_level is None else [{"status": "active", "plan_level": plan_level}]
             return httpx.Response(200, json=rows)

@@ -90,12 +90,15 @@ LESSON_FOR_SUBSCRIBERS = {
     "message": "Esta aula com a Flua é para assinantes.",
 }
 LESSON_TIME_EXPIRED = {"code": "lesson_time_expired", "message": "O tempo desta aula acabou."}
+LESSON_FREE_USED = {"code": "lesson_free_used", "message": "Esta aula grátis já foi feita com este e-mail."}
+LESSON_UNAVAILABLE = {"code": "lesson_unavailable", "message": "Não conseguimos liberar a aula agora."}
 
 
 async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> bool:
     """The site's lesson (mode "lesson"): subscribers within the month's minutes, admins, and an account without a
     subscription only in one of the lessons the site gives for free (site_lessons), while that lesson's time is
-    left (owner's decision D1, 11/12/2026). An unreadable plan passes ("unknown"), as everywhere a lesson is
+    left (owner's decision D1, 11/12/2026), and only if the person did not take it on another account (E4; that
+    claim fails closed). An unreadable plan passes ("unknown"), as everywhere a lesson is
     concerned (voice_minutes and lesson_timer fail open and log it). The OpenAI session itself is not cut by the
     server when the time ends: the site's timer and heartbeats end it. Returns whether the account is a free one,
     whose lesson always uses the mini model (review, 11/12/2026)."""
@@ -108,6 +111,13 @@ async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> bo
         raise HTTPException(status_code=403, detail=LESSON_FOR_SUBSCRIBERS)
     if (await lesson_timer.get_status(user.id, body.lessonId))["expired"]:
         raise HTTPException(status_code=403, detail=LESSON_TIME_EXPIRED)
+    # The free lesson is the person's (E4): another account of the same e-mail does not get it again.
+    try:
+        granted = await site_lessons.claim(user.id, body.lessonId, user.email)
+    except site_lessons.SiteLessonUnavailable as err:
+        raise HTTPException(status_code=403, detail=LESSON_UNAVAILABLE) from err
+    if not granted:
+        raise HTTPException(status_code=403, detail=LESSON_FREE_USED)
     return True
 
 
