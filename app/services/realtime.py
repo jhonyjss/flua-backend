@@ -1,6 +1,7 @@
 """OpenAI Realtime — ephemeral client secret (parity with server/api/realtime/session.post.ts)."""
 import asyncio
 import logging
+import unicodedata
 
 from fastapi import HTTPException
 
@@ -89,14 +90,29 @@ UNAVAILABLE = "O serviço de voz está temporariamente indisponível. Tente nova
 UPSTREAM_ERROR = "O serviço de voz retornou um erro. Tente novamente em instantes."
 
 
+NAME_MAX_CHARS = 40
+
+
+def prompt_first_name(raw: str | None) -> str:
+    """The first name as it may go into Flua's instructions: line breaks and other spaces split it, control and
+    format characters go, and it is cut at NAME_MAX_CHARS (flueai-app spec 2026-12-11-seguranca-voz-e-contas).
+    The name comes from the account's metadata, which the learner writes."""
+    kept = "".join(
+        " " if ch.isspace() else ch
+        for ch in raw or ""
+        if ch.isspace() or not unicodedata.category(ch).startswith("C")
+    )
+    words = kept.split()
+    return words[0][:NAME_MAX_CHARS] if words else ""
+
+
 def _resolve_student_name(req: RealtimeSessionRequest, user: AuthUser | None) -> str:
     """The tutor's name source. Prefer the authenticated session identity (the
     JWT claim) over the client-supplied value so the name can't be spoofed or
     leaked from another context; fall back to the client value (also derived
-    from the authenticated profile) and finally to empty (tutor asks the name)."""
-    if user and user.name and user.name.strip():
-        return user.name.strip()
-    return (req.studentName or "").strip()
+    from the authenticated profile) and finally to empty (tutor asks the name).
+    Either way only a clean first name (prompt_first_name)."""
+    return prompt_first_name(user.name if user else None) or prompt_first_name(req.studentName)
 
 
 def build_tutor_instructions_from_request(
@@ -254,11 +270,20 @@ def model_for_level(level: str) -> str:
     return settings.openai_realtime_model or REALTIME_MODEL
 
 
+def model_for(req: RealtimeSessionRequest) -> str:
+    """The app's modes (guided lesson, Plantão) always use the mini model, whatever level the request names, so
+    a tampered app cannot ask for the dearer one (spec 2026-12-11-seguranca-voz-e-contas). The site follows the
+    level."""
+    if req.mode in ("guided_lesson", "plantao"):
+        return model_for_level("beginner")
+    return model_for_level(req.level)
+
+
 def session_config(req: RealtimeSessionRequest, user: AuthUser | None, instructions: str) -> dict:
     """The realtime session as minted for the client. The eval (evals/flua) builds its sessions from this
     same function, so what it measures is what learners get."""
     settings = get_settings()
-    model = model_for_level(req.level)
+    model = model_for(req)
     turn_detection = _turn_detection(turn_mode_for(req))
     config = {
         "type": "realtime",

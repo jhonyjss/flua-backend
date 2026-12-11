@@ -35,13 +35,14 @@ MONTH_SPENT = {
 }
 
 
-async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = True) -> None:
+async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = True) -> int | None:
     """Guided voice lessons: subscribers, or one of a non-subscriber's trial lessons, within the
     lesson's time budget and, for subscribers, the month's minutes. Time is checked first so a spent
     lesson never takes a trial. With claim=False (a lesson already running) nothing is written: a
-    non-subscriber passes only for a trial already taken for this lesson."""
+    non-subscriber passes only for a trial already taken for this lesson. Returns the lesson's seconds
+    left (None: admins, no limit)."""
     if await conversation_credits.is_admin(user.id):
-        return
+        return None
     time = await lesson_timer.get_status(user.id, lesson_id)
     if time["expiredReason"] == "month":
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
@@ -55,7 +56,7 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
     else:
         access = await guided_access.get_access(user.id, lesson_id)
     if access.can_start and (claim or access.reason != "trial_available"):
-        return
+        return None if time["isUnlimited"] else int(time["remainingSeconds"])
     if access.reason == "trial_used":
         raise HTTPException(
             status_code=403,
@@ -81,21 +82,36 @@ PLANTAO_FREE_SPENT = {
     "message": "Seus 2 minutos grátis do Plantão acabaram.",
 }
 
-async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> None:
+async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
-    minutes; then the topic's moderation. Access goes first, so a refused account costs no OpenAI call.
-    An unreadable account or a moderation out of reach opens nothing (503 plantao_unavailable)."""
+    minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
+    Access goes first, so a refused account costs no OpenAI call. An unreadable account or a moderation out
+    of reach opens nothing (503 plantao_unavailable)."""
     try:
-        refused = await plantao.refusal(user.id)
-        if refused == "month_spent":
+        budget = await plantao.open_budget(user.id, str(body.plantao.sessionId))
+        if budget.refused == "month_spent":
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
-        if refused == "free_spent":
+        if budget.refused == "free_spent":
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
         improper = await plantao.topic_is_improper(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
     if improper:
         raise HTTPException(status_code=422, detail=plantao.TOPIC_REFUSED)
+    return budget
+
+
+async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget: plantao.Budget) -> None:
+    """A free session's first opening spends its free minutes now, after the provider answered: a provider
+    failure costs none. Lost to another session meanwhile: 403, and the minted secret is never handed out."""
+    if budget.kind != "free" or budget.resumed:
+        return
+    try:
+        reserved = await plantao.reserve_free(user.id, str(body.plantao.sessionId), budget.seconds or 0)
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
+    if reserved is None:
+        raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
 
 
 @router.post("/session", response_model=RealtimeSessionResponse)
@@ -119,16 +135,19 @@ async def create_session(
                     "expired": status.get("expired"),
                 },
             )
+    # What the session may still last, when something limits it: Gemini's token ends with it.
+    balance: int | None = None
     if body.mode == "guided_lesson":
-        await _guard_guided_lesson(body.lessonId, user)
+        balance = await _guard_guided_lesson(body.lessonId, user)
     if body.mode == "lesson" and (await voice_minutes.get_status(user.id))["expired"]:
         raise HTTPException(status_code=403, detail=MONTH_SPENT)
-    if body.mode == "plantao":
-        await _guard_plantao(body, user)
+    budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
+    if budget:
+        balance = budget.seconds
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     if realtime.choose_provider(body, user) == "gemini":
         try:
-            result = await gemini_live.create_session(body, user)
+            result = await gemini_live.create_session(body, user, balance)
         except HTTPException as err:
             if body.mode != "plantao":  # the guided lesson has no reserve (ADR 0002)
                 raise
@@ -137,6 +156,8 @@ async def create_session(
             result = await realtime.create_session(body, user=user)
     else:
         result = await realtime.create_session(body, user=user)
+    if budget:
+        await _reserve_plantao(body, user, budget)
     return RealtimeSessionResponse(success=True, **result)
 
 

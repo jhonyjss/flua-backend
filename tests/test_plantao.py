@@ -4,18 +4,56 @@ import json
 
 import httpx
 
+from app.core import clock
+
 USER_ID = "00000000-0000-0000-0000-000000000001"  # conftest.make_token's default subject
 # Another account's free minutes, in the same table: a read that does not filter by account sees them.
 OTHER_ACCOUNT_FREE = {"user_id": "00000000-0000-0000-0000-000000000002", "consumed_seconds": 120}
 
 
+def _reservation_rpc(body: dict, held: dict, free: dict) -> dict:
+    """reserve_plantao_free_seconds as the SQL does it (flueai migration 20261211_free_plantao_reservations):
+    the session's reservation when it has one; otherwise the smaller of the seconds asked for and the
+    account's free seconds left, kept for the session and spent at once, or 0 seconds and nothing kept."""
+    session = body["p_session_id"]
+    if session in held:
+        return {"seconds": held[session]["seconds"], "reservedAt": held[session]["reserved_at"], "resumed": True}
+    granted = min(body["p_seconds"], max(body["p_limit"] - (free["consumed"] or 0), 0))
+    if granted <= 0:
+        return {"seconds": 0, "reservedAt": None, "resumed": False}
+    held[session] = {"seconds": granted, "reserved_at": clock.now().isoformat()}
+    free["consumed"] = (free["consumed"] or 0) + granted
+    return {"seconds": granted, "reservedAt": held[session]["reserved_at"], "resumed": False}
+
+
+def _reservations_read(request: httpx.Request, held: dict) -> httpx.Response:
+    params = request.url.params
+    session = params.get("session_id", "").removeprefix("eq.")
+    row = held.get(session) if params.get("user_id") == f"eq.{USER_ID}" else None
+    return httpx.Response(200, json=[{"user_id": USER_ID, "session_id": session, **row}] if row else [])
+
+
 def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_fails=False,
-             month_consumed=0, stripe_fails=False):
+             month_consumed=0, stripe_fails=False, reservations=None, reservation_fails=False, rival_takes=0):
     """Supabase as seen from the backend. `free_consumed` is the account's spent free Plantão seconds
-    (None = no row yet); `month_consumed` the month's pool of Flua minutes."""
+    (None = no row yet); `month_consumed` the month's pool of Flua minutes. `reservations` holds the free
+    Plantão reservations by session id ({"seconds", "reserved_at"}), shared with the test; `rival_takes`
+    free seconds another session of the account reserves just before this one writes (a race)."""
+    held = reservations if reservations is not None else {}
+    free = {"consumed": free_consumed, "rival": rival_takes}
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.endswith("/rpc/reserve_plantao_free_seconds"):
+            if reservation_fails:
+                return httpx.Response(500, json={"message": "down"})
+            if free["rival"]:
+                free["consumed"], free["rival"] = (free["consumed"] or 0) + free["rival"], 0
+            return httpx.Response(200, json=_reservation_rpc(json.loads(request.content), held, free))
+        if "plantao_free_reservations" in path:
+            if reservation_fails:
+                return httpx.Response(500, json={"message": "down"})
+            return _reservations_read(request, held)
         if "stripe_subscriptions" in path:
             if stripe_fails:
                 return httpx.Response(500, json={"message": "down"})
@@ -26,7 +64,8 @@ def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_f
         if "plantao_free_minutes" in path:
             if free_read_fails:
                 return httpx.Response(500, json={"message": "down"})
-            rows = [] if free_consumed is None else [{"user_id": USER_ID, "consumed_seconds": free_consumed}]
+            spent = free["consumed"]
+            rows = [] if spent is None else [{"user_id": USER_ID, "consumed_seconds": spent}]
             if request.url.params.get("user_id") != f"eq.{USER_ID}":
                 rows = [OTHER_ACCOUNT_FREE, *rows]
             return httpx.Response(200, json=rows)
@@ -322,21 +361,30 @@ PRACTICE = {"streak": 5, "isNewDay": True, "achievementsUnlocked": []}
 
 
 def _time_backend(state, *, plan_level=None, role="student", month_consumed=0, free_consumed=None,
-                  stripe_fails=False, free_read_fails=False, free_add_fails=0):
+                  stripe_fails=False, free_read_fails=False, free_add_fails=0, reserved=None, reservation_fails=0):
     """Supabase for the heartbeat: the Plantão's time row per lesson id (add_lesson_heartbeat counts a beat
     unless it is the row's last id, as the SQL does; a read of lesson_time_usage sees the row and its last
     id), the month's pool, the free minutes and the streak day. `state` records what each budget was charged
-    and every streak call. `free_add_fails`: how many add_plantao_free_seconds calls fail first."""
+    and every streak call. `free_add_fails`: how many add_plantao_free_seconds calls fail first. `reserved`:
+    the free seconds SESSION reserved when it opened (None: no reservation); `reservation_fails`: how many
+    reads of the reservations fail first."""
     state.setdefault("rows", {})
     state.setdefault("pool_added", [])
     state.setdefault("free_added", [])
     state.setdefault("practice", [])
     state.setdefault("free", free_consumed)
     state.setdefault("free_add_failures", free_add_fails)
+    state.setdefault("reservation_failures", reservation_fails)
+    held = {} if reserved is None else {SESSION: {"seconds": reserved, "reserved_at": "2026-12-11T15:00:00+00:00"}}
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = json.loads(request.content or b"{}") if request.method == "POST" else {}
+        if "plantao_free_reservations" in path:
+            if state["reservation_failures"] > 0:
+                state["reservation_failures"] -= 1
+                return httpx.Response(500, json={"message": "down"})
+            return _reservations_read(request, held)
         if "stripe_subscriptions" in path:
             if stripe_fails:
                 return httpx.Response(500, json={"message": "down"})
@@ -436,30 +484,44 @@ def test_the_month_running_out_ends_the_plantao(client, auth_headers, mock_trans
     assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "month")
 
 
-def test_an_account_without_subscription_spends_the_free_minutes(client, auth_headers, mock_transport):
+# Spec change (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md, A1): the free minutes are spent when
+# the session opens, as its reservation; a beat counts against that reservation and spends no free seconds.
+
+
+def test_a_free_beat_counts_against_the_reservation_not_the_free_minutes(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=100))
+    mock_transport(_time_backend(state, free_consumed=120, reserved=20))
     res = _beat(client, auth_headers, "b1").json()
-    # 120 free seconds, 100 + 15 spent → 5 left, fewer than the Plantão's 585.
+    # 20 s reserved when the session opened, 15 counted → 5 left, fewer than the Plantão's 585.
     assert (res["remainingSeconds"], res["limitedBy"], res["expired"], res["expiredReason"]) == (5, "free", False, None)
-    assert state["free_added"] == [15]
+    assert state["free_added"] == []
     assert sum(state["pool_added"]) == 0
 
 
-def test_the_free_minutes_running_out_ends_the_plantao(client, auth_headers, mock_transport):
+def test_the_reservation_running_out_ends_the_plantao(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=110))
+    mock_transport(_time_backend(state, free_consumed=120, reserved=10))
     res = _beat(client, auth_headers, "b1").json()
     assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "free")
+    assert state["free_added"] == []
 
 
-def test_a_resent_beat_spends_no_free_seconds_twice(client, auth_headers, mock_transport):
+def test_a_resent_free_beat_counts_once(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=0))
+    mock_transport(_time_backend(state, free_consumed=120, reserved=120))
     _beat(client, auth_headers, "b1")
     again = _beat(client, auth_headers, "b1").json()
-    assert state["free"] == 15
-    assert again["remainingSeconds"] == 105
+    assert (again["consumedSeconds"], again["remainingSeconds"]) == (15, 105)
+    assert state["free_added"] == []
+
+
+def test_a_free_beat_without_a_reservation_has_nothing_left(client, auth_headers, mock_transport):
+    # A session that opened without reserving (before this deploy, or never opened) gets no free time from beats.
+    state = {}
+    mock_transport(_time_backend(state, free_consumed=0))
+    res = _beat(client, auth_headers, "b1").json()
+    assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "free")
+    assert state["free_added"] == []
 
 
 def test_a_beat_counts_at_most_ninety_seconds(client, auth_headers, mock_transport):
@@ -498,9 +560,9 @@ def test_a_subscriber_without_month_minutes_marks_no_study_day(client, auth_head
 
 
 def test_the_free_beat_that_passes_two_minutes_with_balance_marks_the_day(client, auth_headers, mock_transport):
-    # 10 free seconds were left before the beat: the account had balance.
+    # 15 reserved seconds were left before the beat: the session had balance.
     state = {"rows": {f"plantao:{SESSION}": {"consumed": 105, "last": "b7"}}}
-    mock_transport(_time_backend(state, free_consumed=110))
+    mock_transport(_time_backend(state, free_consumed=120, reserved=120))
     res = _beat(client, auth_headers, "b8", delta=30).json()  # 105 → 135
     assert (res["streak"], res["expiredReason"]) == (5, "free")
     assert len(state["practice"]) == 1
@@ -514,23 +576,25 @@ def test_admin_has_no_limit_and_spends_nothing(client, auth_headers, mock_transp
     assert state["free_added"] == []
 
 
-def test_free_minutes_that_cannot_be_spent_do_not_count_the_beat(client, auth_headers, mock_transport):
+def test_an_unreadable_reservation_does_not_count_the_beat(client, auth_headers, mock_transport):
     # Fail closed (owner, 2026-12-09): the beat is refused, and the app sends it again with the same id.
+    # Spec change (A1): what cannot be read is the session's reservation, no longer the free minutes.
     state = {}
-    mock_transport(_time_backend(state, free_consumed=0, free_add_fails=1))
+    mock_transport(_time_backend(state, free_consumed=120, reserved=120, reservation_fails=1))
     failed = _beat(client, auth_headers, "b1")
     assert failed.status_code == 503
     assert failed.json()["detail"]["code"] == "plantao_unavailable"
+    assert state["rows"] == {}
     again = _beat(client, auth_headers, "b1")
     assert again.status_code == 200
-    # Counted once, on the resend: 15 s of the Plantão and of the 120 free seconds.
+    # Counted once, on the resend: 15 s of the Plantão and of the 120 reserved seconds.
     assert (again.json()["consumedSeconds"], again.json()["remainingSeconds"], again.json()["limitedBy"]) == (15, 105, "free")
-    assert state["free"] == 15
+    assert state["free_added"] == []
 
 
-def test_unreadable_free_minutes_answer_no_beat(client, auth_headers, mock_transport):
+def test_an_unreadable_reservation_answers_no_status(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=30, free_read_fails=True))
+    mock_transport(_time_backend(state, free_consumed=30, reserved=90, reservation_fails=1))
     res = _beat(client, auth_headers, "status", delta=0)
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"
