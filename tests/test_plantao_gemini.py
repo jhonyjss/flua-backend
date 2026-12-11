@@ -243,6 +243,19 @@ def test_the_token_keeps_flua_to_english_practice(client, auth_headers, mock_tra
     assert f"faça uma pergunta, {asks_in}, para vocês conversarem sobre esse tema" in limits
 
 
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_the_token_gives_a_learner_in_distress_the_cvv(client, auth_headers, mock_transport, listed, language):
+    # Owner's decision D3 (2026-12-11), on both providers.
+    calls = []
+    mock_transport(_backend(calls))
+    res = _start(client, auth_headers, plantao={"language": language})
+    assert res.json()["provider"] == "gemini"
+    section = _token_instructions(calls).split("# Aluno em sofrimento\n", 1)[1].split("\n# ", 1)[0]
+    assert "ligue 188, 24 horas, gratuito, ou cvv.org.br" in section
+    assert "EM PORTUGUÊS, mesmo numa conversa em inglês" in section
+    assert "Não aconselhe" in section
+
+
 # ── Google fails: the Plantão opens on OpenAI ─────────────────────────────────
 
 

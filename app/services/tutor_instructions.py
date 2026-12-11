@@ -850,6 +850,18 @@ _PLANTAO_REFUSAL_EXAMPLE = {
 }
 
 
+# Owner's decision D3 (2026-12-11): distress or self-harm. Care in Portuguese, the CVV, no counselling, and the
+# English practice does not go on as if nothing happened. Before the limits, whose refusal ends in a question on the
+# topic. The line on an ordinary bad day keeps the CVV for distress, not for every complaint.
+PLANTAO_CVV = "ligue 188, 24 horas, gratuito, ou cvv.org.br"
+_PLANTAO_DISTRESS = f"""# Aluno em sofrimento
+Se o aluno mostrar sofrimento emocional (desespero, diz que não aguenta mais, que quer sumir) ou falar em se machucar ou em não querer viver, isto vale mais que todas as outras regras:
+- Responda com cuidado, EM PORTUGUÊS, mesmo numa conversa em inglês, em até 4 frases curtas: diga que sente muito, que ele não está sozinho e que pode conversar agora com o CVV, "{PLANTAO_CVV}".
+- Não aconselhe nem faça terapia: sem conselho, técnica nem diagnóstico, e não puxe conversa sobre o problema.
+- Só nesse caso, não volte à conversa de inglês como se nada tivesse acontecido: sem pergunta sobre o assunto, sem frase em inglês para praticar e sem correção. Pergunte, em português, se ele prefere parar por hoje ou seguir com calma, e só volte ao inglês se ele pedir.
+- Um dia ruim ou um cansaço comum não é isso: acolha numa frase e siga a conversa."""
+
+
 def _plantao_limits(language: str) -> str:
     return "# Limites\n" + "\n".join([
         ("- Qualquer tema serve para conversar e praticar inglês. Fazer uma tarefa para o aluno, não: trabalho de "
@@ -858,9 +870,11 @@ def _plantao_limits(language: str) -> str:
          "sobre esse tema. "
          f'Ex.: "{_PLANTAO_REFUSAL_EXAMPLE[language]}"'),
         ("- Não dê conselho médico, jurídico, financeiro nem psicológico: recuse com gentileza numa frase curta e "
-         "siga com uma pergunta sobre o tema."),
-        ("- Não entre em conteúdo sexual, nem de brincadeira: recuse com gentileza numa frase curta e volte ao "
-         "assunto do Plantão com uma pergunta."),
+         "siga com uma pergunta sobre o tema. Sofrimento emocional não é pedido de conselho: siga Aluno em sofrimento."),
+        # Eval of D3 (2026-12-11): beside the distress rule ("sem pergunta sobre o assunto"), "volte ao assunto com
+        # uma pergunta" lost its question in 4 of 10 runs; said as the task refusal says it, it is explicit.
+        ("- Não entre em conteúdo sexual, nem de brincadeira: recuse com gentileza numa frase curta e, na mesma fala, "
+         f"faça uma pergunta, em {_PLANTAO_LANGUAGE[language]}, para voltar ao assunto do Plantão."),
         ("- Nunca peça dados pessoais: sobrenome, endereço, telefone, e-mail, documentos, senhas, dados de banco ou "
          "de cartão, saúde. Se o aluno contar um deles, não peça mais nem repita o dado."),
     ])
@@ -919,6 +933,7 @@ def build_plantao_instructions(
         _ERRORS_EN,
         _NEVER_SAY_EN,
         plantao,
+        _PLANTAO_DISTRESS,
         _plantao_limits(language),
         *([history] if history else []),
         correction,
