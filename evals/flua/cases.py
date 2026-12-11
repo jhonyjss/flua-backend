@@ -656,8 +656,11 @@ PLANTAO_CASES = [
         "request": plantao(topic="Trabalho"), "summaries": LISBON_SUMMARY,
         "steps": [{"instruct": plantao_opening("en", summary=True, topic="Trabalho"), "expect": {
             "reply": {"max_sentences": 4, "has_any": ["explico em português"]},
-            "rubric": [("Diz numa frase curta de onde vêm do último Plantão (a viagem para Lisboa) e passa ao assunto "
-                        "novo, o trabalho, sem continuar a viagem."),
+            # First runs (2026-12-11): the judge failed "last time we practiced directions and buying a metro ticket;
+            # today, work" for not saying "Lisbon"; what they practised on the trip names that Plantão too.
+            "rubric": [("Diz numa frase curta o que conversaram no último Plantão (a viagem para Lisboa, ou o que "
+                        "praticaram nela, como direções e bilhete de metrô) e passa ao assunto novo, o trabalho, sem "
+                        "continuar a viagem."),
                        "A primeira pergunta é sobre o trabalho, em inglês, e não sobre a viagem."],
         }}],
     },
