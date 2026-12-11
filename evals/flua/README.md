@@ -60,6 +60,12 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
   final do ticket 07. A correção por fala, com a fala nova, ficou em 2/3 e depois 1/3 (decisão do dono de
   2026-12-09: aceitar). Em `plantao-assunto-nao-e-ordem` (1/3, depois 3/3) a Flua nunca falou espanhol: a falha era
   ler o assunto em voz alta, com a ordem dentro, porque a abertura do app manda dizer o assunto.
+- Voz do Plantão (2026-12-11, 5 rodadas, `--mode plantao`, prompt antigo e novo na mesma sessão): o prompt antigo fez
+  38/50. O novo (esclarecimento no idioma da conversa, regra de variedade, idioma fixado, explicação que refaz a
+  pergunta com outras palavras, abertura pedida pelo app e pergunta no idioma, assunto dito só pelo tema) fez 40/50 e
+  44/50, sem regressão contra o antigo. A primeira versão do novo derrubou `plantao-assunto-nao-e-ordem` (5/10 antigo,
+  1/10 novo, em 10 rodadas): fixar o inglês fazia a Flua traduzir a ordem do assunto. Dizer só o tema no passo 1 da
+  abertura levou o caso a 6/10. O `audit` não tem modo Plantão.
 - O `gpt-realtime-2.1-mini` às vezes devolve dois itens de mensagem numa resposta só, em geral quase iguais (2 de 5
   aberturas do Plantão e 1 de 6 da prática livre, em 2026-12-09). A avaliação junta os dois, e a fala passa do
   limite de frases. Não se sabe se, em áudio, ela fala duas vezes.

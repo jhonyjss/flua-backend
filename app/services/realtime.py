@@ -279,8 +279,8 @@ def session_config(req: RealtimeSessionRequest, user: AuthUser | None, instructi
             "output": {"voice": req.voice},
         },
     }
-    if req.mode == "plantao":  # the guided lesson's voice (spec, "Sessão")
-        config["audio"]["output"]["speed"] = settings.openai_realtime_guided_voice_speed
+    if req.mode == "plantao":  # its own speed, apart from the guided lesson's
+        config["audio"]["output"]["speed"] = settings.openai_realtime_plantao_voice_speed
     elif req.mode == "guided_lesson":
         if req.language == "en":  # measured in English only (evals/flua/voice_timing.py)
             config["audio"]["output"]["speed"] = settings.openai_realtime_guided_voice_speed
