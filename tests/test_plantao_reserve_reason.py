@@ -41,6 +41,17 @@ GOOGLE_FAILURES = {
     "denied-403": (_answers(403, {"error": {"status": "PERMISSION_DENIED", "message": GOOGLE_WORDS}}), "denied"),
     "timeout-no-answer": (_raises(httpx.ReadTimeout), "timeout"),
     "timeout-network": (_raises(httpx.ConnectError), "timeout"),
+    # An invalid or expired key comes back as 400 INVALID_ARGUMENT, with the key's problem in the details.
+    "denied-400-api-key-invalid": (_answers(400, {"error": {
+        "code": 400, "status": "INVALID_ARGUMENT", "message": GOOGLE_WORDS,
+        "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"}]}}), "denied"),
+    "denied-400-api-key-expired": (_answers(400, {"error": {
+        "code": 400, "status": "INVALID_ARGUMENT", "message": GOOGLE_WORDS,
+        "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_EXPIRED"}]}}), "denied"),
+    "denied-by-error-status": (_answers(400, {"error": {"status": "PERMISSION_DENIED", "message": GOOGLE_WORDS}}),
+                               "denied"),
+    "quota-by-error-status-on-500": (
+        _answers(500, {"error": {"status": "RESOURCE_EXHAUSTED", "message": GOOGLE_WORDS}}), "quota"),
     "upstream-500": (_answers(500, {"error": {"status": "INTERNAL", "message": GOOGLE_WORDS}}), "upstream"),
     "upstream-400": (_answers(400, {"error": {"status": "INVALID_ARGUMENT", "message": GOOGLE_WORDS}}), "upstream"),
     "upstream-no-token": (_answers(200, {}), "upstream"),
@@ -171,3 +182,23 @@ def test_the_reserve_log_carries_googles_own_status(
     mock_transport(_with_table([], _gemini_backend([], google=google)))
     assert _start(client, auth_headers, providers=["openai", "gemini"]).json()["provider"] == "openai"
     assert f"plantao_reserve_used reason={reason} google_status={status}" in caplog.text
+
+
+@pytest.mark.parametrize("env", [
+    {"GEMINI_LIVE_USER_IDS": "00000000-0000-0000-0000-00000000beef"},  # another account on the list, not this one
+    {"GEMINI_API_KEY": ""},  # no key: Gemini is off for everyone
+], ids=["account-not-on-gemini", "no-gemini-key"])
+def test_open_ai_only_from_an_account_that_would_be_on_openai_anyway_is_no_reserve(
+    client, auth_headers, mock_transport, gemini_on, monkeypatch, caplog, env,
+):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    get_settings.cache_clear()
+    caplog.set_level("INFO")
+    rows, calls = [], []
+    mock_transport(_with_table(rows, _gemini_backend(calls)))
+    res = _start(client, auth_headers, providers=["openai"], openaiOnly=True)
+    assert res.json()["provider"] == "openai"
+    assert "google" not in _kinds(calls)
+    assert rows == [_row(fallback_reason=None)]
+    assert "plantao_reserve_used" not in caplog.text

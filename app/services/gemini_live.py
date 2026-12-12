@@ -80,11 +80,34 @@ class TokenFailed(HTTPException):
         self.google_status = google_status
 
 
+# google.rpc.ErrorInfo reasons of a key Google will not take: it answers them as 400 INVALID_ARGUMENT.
+KEY_REFUSED = ("API_KEY_INVALID", "API_KEY_EXPIRED")
+
+
+def _google_error(res: httpx.Response) -> tuple[str, list[str]]:
+    """Google's error status (google.rpc.Code name) and its ErrorInfo reasons, when the body is Google's JSON."""
+    try:
+        error = res.json().get("error")
+    except (ValueError, AttributeError):
+        return "", []
+    if not isinstance(error, dict):
+        return "", []
+    details = error.get("details") if isinstance(error.get("details"), list) else []
+    reasons = [str(d.get("reason", "")) for d in details if isinstance(d, dict)]
+    return str(error.get("status", "")), reasons
+
+
 def _refusal_reason(res: httpx.Response) -> str:
-    """Why Google refused the token, from its status and its error's status (google.rpc.Code)."""
-    if res.status_code == 429 or "RESOURCE_EXHAUSTED" in res.text:
+    """Why Google refused the token, from its HTTP status and its error's status and reasons."""
+    status, reasons = _google_error(res)
+    if res.status_code == 429 or status == "RESOURCE_EXHAUSTED" or "RESOURCE_EXHAUSTED" in res.text:
         return "quota"
-    if res.status_code in (401, 403):
+    if (
+        res.status_code in (401, 403)
+        or status in ("UNAUTHENTICATED", "PERMISSION_DENIED")
+        or any(reason in KEY_REFUSED for reason in reasons)
+        or any(reason in res.text for reason in KEY_REFUSED)
+    ):
         return "denied"
     return "upstream"
 

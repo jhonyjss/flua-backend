@@ -190,9 +190,12 @@ async def create_session(
     # Why a Plantão opens on OpenAI instead of Gemini (ADR 0005); None when it was no reserve.
     fallback_reason: str | None = None
     if body.mode == "plantao" and body.plantao.openaiOnly:
-        # The app's own reserve: its Gemini session did not connect. Google is not asked again.
-        fallback_reason = "client"
-        _log_reserve(fallback_reason, None)
+        # The app's own reserve: its Gemini session did not connect. Google is not asked again. It is a reserve only
+        # when this account would be on Gemini; the app lists only "openai" here, so the choice is asked as if the
+        # phone had listed Gemini too, as it did for the session that failed.
+        if realtime.choose_provider(_with_gemini(body), user) == "gemini":
+            fallback_reason = "client"
+            _log_reserve(fallback_reason, None)
         result = await realtime.create_session(body, user=user)
     elif realtime.choose_provider(body, user) == "gemini":
         try:
@@ -214,6 +217,12 @@ async def create_session(
             user.id, body.plantao, result.get("provider", "openai"), result["model"], fallback_reason,
         )
     return RealtimeSessionResponse(success=True, **result)
+
+
+def _with_gemini(body: RealtimeSessionRequest) -> RealtimeSessionRequest:
+    """The same request with Gemini among the phone's providers."""
+    providers = list(body.voiceProviders)
+    return body.model_copy(update={"voiceProviders": [*providers, "gemini"] if "gemini" not in providers else providers})
 
 
 def _log_reserve(reason: str, google_status: int | None) -> None:

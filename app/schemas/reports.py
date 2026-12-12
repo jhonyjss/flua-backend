@@ -6,9 +6,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-FluaLine = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
-Detail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
-Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+# Postgres text takes no NUL character: a body with one gets 422 here, not 503 from the table.
+NO_NUL = r"^[^\x00]*$"
+FluaLine = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400, pattern=NO_NUL)]
+Detail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=NO_NUL)]
+Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000, pattern=NO_NUL)]
 
 
 class FluaReportRequest(BaseModel):

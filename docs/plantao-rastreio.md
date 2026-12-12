@@ -24,8 +24,9 @@ Como a linha muda:
 - Uma Retomada ou a reserva na OpenAI abre outra sessão com o mesmo `sessionId`: muda `provider` e `model`, e o início e
   os segundos ficam. Um Plantão que começou no Gemini e caiu na reserva aparece como `openai`.
 - O motivo da reserva (ADR 0005 do `flueai-app`): `quota` (o Google respondeu 429 ou `RESOURCE_EXHAUSTED`: crédito ou
-  cota acabou), `denied` (401 ou 403: chave suspensa, cobrança desligada), `timeout` (o Google não respondeu em 5 s, ou a
-  rede falhou), `upstream` (outro erro do Google) e `client` (o app pediu a reserva: a sessão do Gemini não conectou;
+  cota acabou), `denied` (401 ou 403, ou 400 com `API_KEY_INVALID`/`API_KEY_EXPIRED`: chave suspensa, inválida ou vencida,
+  cobrança desligada), `timeout` (o Google não respondeu em 5 s, ou a
+  rede falhou), `upstream` (outro erro do Google) e `client` (o app pediu a reserva: a sessão do Gemini não conectou, e a conta estaria no Gemini;
   só os apps com o ticket 04 mandam `openaiOnly`, e os anteriores deixam o campo vazio). Uma Retomada que volta ao
   Gemini limpa o campo. O log de cada reserva diz `plantao_reserve_used reason=<motivo> google_status=<status>`, com o status que o
   Google respondeu (`-` quando ele não respondeu).

@@ -150,6 +150,10 @@ OUTSIDE_THE_CONTRACT = {
     "long-line": {"fluaLines": ["ok", "x" * 401]},
     "blank-line": {"fluaLines": ["ok", "   "]},
     "session-not-a-uuid": {"sessionId": "plantao-1"},
+    # Postgres text has no NUL: the table would refuse it, and the learner would get 503 for a bad body.
+    "nul-in-line": {"fluaLines": ["ok", "Great!\x00"]},
+    "nul-in-detail": {"detail": "Viagem\x00"},
+    "nul-in-note": {"note": "Ela disse\x00 isso"},
     "no-reason": {"reason": ...},
     "no-screen": {"screen": ...},
     "no-lines": {"fluaLines": ...},
