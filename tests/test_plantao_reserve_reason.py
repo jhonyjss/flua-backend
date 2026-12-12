@@ -150,3 +150,24 @@ def test_the_reserve_still_opens_when_its_trace_fails(client, auth_headers, mock
 def test_open_ai_only_outside_the_contract_is_refused(client, auth_headers, mock_transport, gemini_on):
     mock_transport(_with_table([], _gemini_backend([])))
     assert _start(client, auth_headers, providers=["openai"], openaiOnly="sim").status_code == 422
+
+
+# Google's own status in the log line, not the one the route would have answered (502/504): the owner reads it on Fly
+# to tell a 429 from a 403. A failure with no answer from Google has no status.
+GOOGLE_STATUS_IN_LOG = {
+    "quota-429": (GOOGLE_FAILURES["quota-429"][0], "quota", "429"),
+    "denied-403": (GOOGLE_FAILURES["denied-403"][0], "denied", "403"),
+    "upstream-500": (GOOGLE_FAILURES["upstream-500"][0], "upstream", "500"),
+    "upstream-no-token": (GOOGLE_FAILURES["upstream-no-token"][0], "upstream", "200"),
+    "timeout-network": (GOOGLE_FAILURES["timeout-network"][0], "timeout", "-"),
+}
+
+
+@pytest.mark.parametrize(("google", "reason", "status"), GOOGLE_STATUS_IN_LOG.values(), ids=GOOGLE_STATUS_IN_LOG.keys())
+def test_the_reserve_log_carries_googles_own_status(
+    client, auth_headers, mock_transport, gemini_on, caplog, google, reason, status,
+):
+    caplog.set_level("INFO")
+    mock_transport(_with_table([], _gemini_backend([], google=google)))
+    assert _start(client, auth_headers, providers=["openai", "gemini"]).json()["provider"] == "openai"
+    assert f"plantao_reserve_used reason={reason} google_status={status}" in caplog.text

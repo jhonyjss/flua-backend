@@ -202,7 +202,7 @@ async def create_session(
                 raise
             # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
             fallback_reason = getattr(err, "reason", "upstream")
-            _log_reserve(fallback_reason, err.status_code)
+            _log_reserve(fallback_reason, getattr(err, "google_status", None))
             result = await realtime.create_session(body, user=user)
     else:
         result = await realtime.create_session(body, user=user, mini=free_lesson)

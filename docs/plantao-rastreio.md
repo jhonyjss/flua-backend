@@ -27,7 +27,8 @@ Como a linha muda:
   cota acabou), `denied` (401 ou 403: chave suspensa, cobrança desligada), `timeout` (o Google não respondeu em 5 s, ou a
   rede falhou), `upstream` (outro erro do Google) e `client` (o app pediu a reserva: a sessão do Gemini não conectou;
   só os apps com o ticket 04 mandam `openaiOnly`, e os anteriores deixam o campo vazio). Uma Retomada que volta ao
-  Gemini limpa o campo. O log de cada reserva diz `plantao_reserve_used reason=<motivo> google_status=<status>`.
+  Gemini limpa o campo. O log de cada reserva diz `plantao_reserve_used reason=<motivo> google_status=<status>`, com o status que o
+  Google respondeu (`-` quando ele não respondeu).
 - Cada batida com segundos (`POST /api/plantao/heartbeat`) grava `seconds_used` e `last_heartbeat_at`. A leitura de 0 s
   que o app faz antes de abrir a voz não conta como batida.
 - A linha some com a conta.

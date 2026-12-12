@@ -71,11 +71,13 @@ LOCKED_SETUP_FIELDS = (
 class TokenFailed(HTTPException):
     """Google gave no token. The same HTTP error the route always answered, plus why (ADR 0005), for the Plantão's
     reserve: "quota" (429 or RESOURCE_EXHAUSTED: credit or quota over), "denied" (401/403: key suspended, billing
-    off), "timeout" (no answer in time, or the network failed) or "upstream" (anything else from Google)."""
+    off), "timeout" (no answer in time, or the network failed) or "upstream" (anything else from Google).
+    `google_status`: the status Google answered, for the log; None when it did not answer."""
 
-    def __init__(self, status_code: int, detail: str, reason: str) -> None:
+    def __init__(self, status_code: int, detail: str, reason: str, google_status: int | None = None) -> None:
         super().__init__(status_code, detail)
         self.reason = reason
+        self.google_status = google_status
 
 
 def _refusal_reason(res: httpx.Response) -> str:
@@ -167,7 +169,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
         raise TokenFailed(504, UNAVAILABLE, "timeout") from err
     if res.status_code != 200:
         logger.warning("gemini token upstream error %s", res.status_code)
-        raise TokenFailed(502, UPSTREAM_ERROR, _refusal_reason(res))
+        raise TokenFailed(502, UPSTREAM_ERROR, _refusal_reason(res), res.status_code)
     try:
         data = res.json()
     except ValueError:
@@ -175,7 +177,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     token = data.get("name") if isinstance(data, dict) else None
     if not isinstance(token, str) or not token:
         logger.warning("gemini token response without a token name")
-        raise TokenFailed(502, UPSTREAM_ERROR, "upstream")
+        raise TokenFailed(502, UPSTREAM_ERROR, "upstream", res.status_code)
     # Provider and model only: never the key, the token, the instructions or Google's error body.
     logger.info("[Realtime] session provider=gemini model=%s language=%s mode=%s", model, req.language, req.mode)
     return {

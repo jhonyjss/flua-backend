@@ -4,6 +4,7 @@ it; the owner reads it by SQL. Rows cascade from auth.users on account deletion.
 import logging
 from datetime import timedelta
 
+import httpx
 from fastapi import HTTPException
 
 from app.core import clock
@@ -27,6 +28,11 @@ class ReportUnavailable(Exception):
     """The table could not be read or written; nothing was kept."""
 
 
+def _why(err: Exception) -> str:
+    """Supabase's status, or the network error's name: never its body, which may echo the report."""
+    return str(err.status_code) if isinstance(err, HTTPException) else type(err).__name__
+
+
 async def save(user_id: str, body: FluaReportRequest) -> str:
     """Keeps the report and returns its id. Two reports sent at the same moment may both pass a count of nine:
     the limit is there to stop a loop, not to be exact."""
@@ -35,8 +41,8 @@ async def save(user_id: str, body: FluaReportRequest) -> str:
         recent = await db.select_many(
             TABLE, {"user_id": user_id}, select="id", op_filters={"created_at": f"gte.{since}"}, limit=HOURLY_LIMIT,
         )
-    except HTTPException as err:
-        logger.warning("flua_report not saved: count unreadable (%s)", err.status_code)
+    except (HTTPException, httpx.HTTPError) as err:  # Supabase refused, or was out of reach
+        logger.warning("flua_report not saved: count unreadable (%s)", _why(err))
         raise ReportUnavailable from err
     if len(recent) >= HOURLY_LIMIT:
         logger.info("flua_report_limit user=%s", user_id)
@@ -52,8 +58,8 @@ async def save(user_id: str, body: FluaReportRequest) -> str:
     }
     try:
         saved = await db.insert(TABLE, row)
-    except HTTPException as err:
-        logger.warning("flua_report not saved: insert failed (%s)", err.status_code)
+    except (HTTPException, httpx.HTTPError) as err:
+        logger.warning("flua_report not saved: insert failed (%s)", _why(err))
         raise ReportUnavailable from err
     if not saved or not saved.get("id"):
         logger.warning("flua_report not saved: insert returned no row")

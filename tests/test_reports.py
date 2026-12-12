@@ -25,7 +25,7 @@ def frozen(monkeypatch):
     monkeypatch.setattr(clock, "now", lambda: NOW)
 
 
-def _table(rows: list[dict], calls: list, *, read_fails=False, write_fails=False):
+def _table(rows: list[dict], calls: list, *, read_fails=False, write_fails=False, missing=False, unreachable=None):
     """flua_reports as PostgREST serves it to the service role: a GET filtered by user_id=eq. and created_at=gte.
     (with select and limit), and a POST that inserts one row (id and created_at from the table's defaults, the
     optional columns empty) and returns it. Anything else: 404."""
@@ -35,6 +35,10 @@ def _table(rows: list[dict], calls: list, *, read_fails=False, write_fails=False
             return httpx.Response(404, json={"message": "unexpected"})
         calls.append((request.method, request))
         assert request.headers["authorization"] == "Bearer service-key"
+        if unreachable == request.method:
+            raise httpx.ConnectError("supabase out of reach", request=request)
+        if missing:  # the migration is not applied yet: PostgREST does not know the table
+            return httpx.Response(404, json={"code": "PGRST205", "message": "Could not find the table"})
         if request.method == "GET":
             if read_fails:
                 return httpx.Response(500, json={"message": "down"})
@@ -209,8 +213,12 @@ def test_another_accounts_reports_do_not_count(client, mock_transport):
 # ── Supabase out of reach ─────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("table", "method"), [({"read_fails": True}, "GET"), ({"write_fails": True}, "POST")],
-                         ids=["count-fails", "insert-fails"])
+@pytest.mark.parametrize(
+    ("table", "method"),
+    [({"read_fails": True}, "GET"), ({"write_fails": True}, "POST"), ({"missing": True}, "GET"),
+     ({"unreachable": "GET"}, "GET"), ({"unreachable": "POST"}, "POST")],
+    ids=["count-fails", "insert-fails", "table-missing", "count-unreachable", "insert-unreachable"],
+)
 def test_a_report_that_cannot_be_kept_says_so_without_its_content_in_the_log(
     client, mock_transport, caplog, table, method,
 ):
