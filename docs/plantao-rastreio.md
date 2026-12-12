@@ -15,6 +15,7 @@ por Plantão:
 | `language`, `level`, `topic` | o formulário: idioma da conversa (`en`, `pt`), nível e assunto |
 | `seconds_used` | os segundos do Plantão, das batidas (o mesmo total de `lesson_time_usage`) |
 | `last_heartbeat_at` | a última batida com segundos; vazio = o Plantão abriu e nenhuma batida com segundos chegou |
+| `fallback_reason` | por que a **última** sessão abriu na OpenAI e não no Gemini (migração `20261212_plantao_fallback_and_reports.sql`); vazio = não foi reserva |
 
 Como a linha muda:
 
@@ -22,6 +23,11 @@ Como a linha muda:
   sessão de voz que falha não deixa linha.
 - Uma Retomada ou a reserva na OpenAI abre outra sessão com o mesmo `sessionId`: muda `provider` e `model`, e o início e
   os segundos ficam. Um Plantão que começou no Gemini e caiu na reserva aparece como `openai`.
+- O motivo da reserva (ADR 0005 do `flueai-app`): `quota` (o Google respondeu 429 ou `RESOURCE_EXHAUSTED`: crédito ou
+  cota acabou), `denied` (401 ou 403: chave suspensa, cobrança desligada), `timeout` (o Google não respondeu em 5 s, ou a
+  rede falhou), `upstream` (outro erro do Google) e `client` (o app pediu a reserva: a sessão do Gemini não conectou;
+  só os apps com o ticket 04 mandam `openaiOnly`, e os anteriores deixam o campo vazio). Uma Retomada que volta ao
+  Gemini limpa o campo. O log de cada reserva diz `plantao_reserve_used reason=<motivo> google_status=<status>`.
 - Cada batida com segundos (`POST /api/plantao/heartbeat`) grava `seconds_used` e `last_heartbeat_at`. A leitura de 0 s
   que o app faz antes de abrir a voz não conta como batida.
 - A linha some com a conta.
@@ -174,7 +180,29 @@ group by s.provider, s.model
 order by plantoes desc;
 ```
 
-## 7. Plantões de antes do rastreio
+## 7. Reservas na OpenAI, por motivo
+
+Muitos `quota` ou `denied` num dia: o crédito do Google acabou ou a chave foi suspensa.
+
+```sql
+with periodo as (
+  select timestamp '2026-12-01' at time zone 'America/Sao_Paulo' as de,
+         timestamp '2027-01-01' at time zone 'America/Sao_Paulo' as ate
+)
+select
+  (s.updated_at at time zone 'America/Sao_Paulo')::date as dia,
+  s.fallback_reason as motivo,
+  count(*) as plantoes,
+  count(distinct s.user_id) as alunos
+from periodo, public.plantao_sessions s
+where s.fallback_reason is not null and s.updated_at >= periodo.de and s.updated_at < periodo.ate
+group by 1, 2
+order by 1 desc, plantoes desc;
+```
+
+`updated_at` muda a cada batida também: o dia é o da última atividade do Plantão, perto do dia da reserva.
+
+## 8. Plantões de antes do rastreio
 
 Antes do B1, o tempo de cada Plantão já ficava em `lesson_time_usage` (linha `plantao:<sessionId>`), e o assunto só
 nos resumos (`plantao_summaries`, quando houve resumo). Sem provedor nem modelo.

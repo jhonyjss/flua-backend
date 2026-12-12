@@ -94,11 +94,12 @@ def _start(client, auth_headers, *, providers=None, **plantao_patch):
 
 
 def _row(**patch):
-    """The row of SESSION_ID as the session writes it (before any beat)."""
+    """The row of SESSION_ID as the session writes it (before any beat). fallback_reason: None unless the Plantão went
+    to the reserve on OpenAI (ADR 0005)."""
     return {
         "user_id": USER_ID, "session_id": SESSION_ID, "started_at": STARTED, "provider": "openai",
         "model": "gpt-realtime-2.1-mini", "language": "en", "level": "basic", "topic": "Viagem para Lisboa",
-        "seconds_used": 0, "last_heartbeat_at": None, **patch,
+        "seconds_used": 0, "last_heartbeat_at": None, "fallback_reason": None, **patch,
     }
 
 
@@ -138,7 +139,7 @@ def test_the_reserve_on_openai_is_recorded_as_openai(client, auth_headers, mock_
     mock_transport(_with_table(rows, _gemini_backend([], google=google_down)))
     res = _start(client, auth_headers, providers=["openai", "gemini"])
     assert res.json()["provider"] == "openai"
-    assert rows == [_row()]
+    assert rows == [_row(fallback_reason="upstream")]  # Google's 500 (ADR 0005)
 
 
 def test_a_resumption_on_another_provider_keeps_the_start_and_the_seconds(

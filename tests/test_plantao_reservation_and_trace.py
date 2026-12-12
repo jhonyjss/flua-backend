@@ -108,7 +108,7 @@ def test_a_free_plantao_whose_gemini_fails_reserves_once_and_is_traced_as_openai
     assert res.json()["provider"] == "openai"
     assert len(reserves) == 1
     assert held == RESERVED
-    assert rows == [_row()]
+    assert rows == [_row(fallback_reason="upstream")]  # Google's 500 (ADR 0005)
 
 
 # ── A free Plantão that does not open: no reservation and no row ──────────────
