@@ -282,13 +282,17 @@ SESSIONS_TABLE = "plantao_sessions"
 TRACE_TIMEOUT_S = 2.0
 
 
-async def trace_session(user_id: str, form: PlantaoSession, provider: str, model: str) -> None:
+async def trace_session(
+    user_id: str, form: PlantaoSession, provider: str, model: str, fallback_reason: str | None = None,
+) -> None:
     """The Plantão's row, from the session that opened it. A Retomada or the reserve on OpenAI opens another session
-    with the same sessionId: the upsert updates the provider and the model and keeps the start (the table's default)
-    and the seconds, which it never sends."""
+    with the same sessionId: the upsert updates the provider, the model and the reserve's reason, and keeps the start
+    (the table's default) and the seconds, which it never sends. The reason is always sent, so a Retomada that opens
+    on Gemini again clears it (flueai migration 20261212_plantao_fallback_and_reports.sql)."""
     row = {
         "user_id": user_id, "session_id": str(form.sessionId), "provider": provider, "model": model,
         "language": form.language, "level": form.level, "topic": _flat(form.topic, 120),
+        "fallback_reason": fallback_reason,
     }
     try:
         await asyncio.wait_for(db.upsert(SESSIONS_TABLE, row, "user_id,session_id"), TRACE_TIMEOUT_S)

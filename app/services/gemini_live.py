@@ -68,6 +68,50 @@ LOCKED_SETUP_FIELDS = (
 )
 
 
+class TokenFailed(HTTPException):
+    """Google gave no token. The same HTTP error the route always answered, plus why (ADR 0005), for the Plantão's
+    reserve: "quota" (429 or RESOURCE_EXHAUSTED: credit or quota over), "denied" (401/403: key suspended, billing
+    off), "timeout" (no answer in time, or the network failed) or "upstream" (anything else from Google).
+    `google_status`: the status Google answered, for the log; None when it did not answer."""
+
+    def __init__(self, status_code: int, detail: str, reason: str, google_status: int | None = None) -> None:
+        super().__init__(status_code, detail)
+        self.reason = reason
+        self.google_status = google_status
+
+
+# google.rpc.ErrorInfo reasons of a key Google will not take: it answers them as 400 INVALID_ARGUMENT.
+KEY_REFUSED = ("API_KEY_INVALID", "API_KEY_EXPIRED")
+
+
+def _google_error(res: httpx.Response) -> tuple[str, list[str]]:
+    """Google's error status (google.rpc.Code name) and its ErrorInfo reasons, when the body is Google's JSON."""
+    try:
+        error = res.json().get("error")
+    except (ValueError, AttributeError):
+        return "", []
+    if not isinstance(error, dict):
+        return "", []
+    details = error.get("details") if isinstance(error.get("details"), list) else []
+    reasons = [str(d.get("reason", "")) for d in details if isinstance(d, dict)]
+    return str(error.get("status", "")), reasons
+
+
+def _refusal_reason(res: httpx.Response) -> str:
+    """Why Google refused the token, from its HTTP status and its error's status and reasons."""
+    status, reasons = _google_error(res)
+    if res.status_code == 429 or status == "RESOURCE_EXHAUSTED" or "RESOURCE_EXHAUSTED" in res.text:
+        return "quota"
+    if (
+        res.status_code in (401, 403)
+        or status in ("UNAUTHENTICATED", "PERMISSION_DENIED")
+        or any(reason in KEY_REFUSED for reason in reasons)
+        or any(reason in res.text for reason in KEY_REFUSED)
+    ):
+        return "denied"
+    return "upstream"
+
+
 def _rfc3339(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -145,10 +189,10 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
             res = await asyncio.wait_for(call, total)
     except (httpx.HTTPError, TimeoutError) as err:  # timeout / network, as on OpenAI
         logger.warning("gemini token timeout or network error: %s", type(err).__name__)
-        raise HTTPException(504, UNAVAILABLE) from err
+        raise TokenFailed(504, UNAVAILABLE, "timeout") from err
     if res.status_code != 200:
         logger.warning("gemini token upstream error %s", res.status_code)
-        raise HTTPException(502, UPSTREAM_ERROR)
+        raise TokenFailed(502, UPSTREAM_ERROR, _refusal_reason(res), res.status_code)
     try:
         data = res.json()
     except ValueError:
@@ -156,7 +200,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     token = data.get("name") if isinstance(data, dict) else None
     if not isinstance(token, str) or not token:
         logger.warning("gemini token response without a token name")
-        raise HTTPException(502, UPSTREAM_ERROR)
+        raise TokenFailed(502, UPSTREAM_ERROR, "upstream", res.status_code)
     # Provider and model only: never the key, the token, the instructions or Google's error body.
     logger.info("[Realtime] session provider=gemini model=%s language=%s mode=%s", model, req.language, req.mode)
     return {

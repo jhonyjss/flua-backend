@@ -71,6 +71,9 @@ class PlantaoSession(BaseModel):
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     language: Literal["en", "pt"]
     level: Literal["starting", "basic", "intermediate", "advanced"]
+    # The app's own reserve (ADR 0004): its Gemini session did not connect, so it asks again for the same Plantão on
+    # OpenAI only. The backend then never asks Google, and records the reserve as "client" (ADR 0005).
+    openaiOnly: bool = False
 
 
 class RealtimeSessionRequest(BaseModel):

@@ -187,14 +187,25 @@ async def create_session(
     if budget:
         balance = budget.seconds
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
-    if realtime.choose_provider(body, user) == "gemini":
+    # Why a Plantão opens on OpenAI instead of Gemini (ADR 0005); None when it was no reserve.
+    fallback_reason: str | None = None
+    if body.mode == "plantao" and body.plantao.openaiOnly:
+        # The app's own reserve: its Gemini session did not connect. Google is not asked again. It is a reserve only
+        # when this account would be on Gemini; the app lists only "openai" here, so the choice is asked as if the
+        # phone had listed Gemini too, as it did for the session that failed.
+        if realtime.choose_provider(_with_gemini(body), user) == "gemini":
+            fallback_reason = "client"
+            _log_reserve(fallback_reason, None)
+        result = await realtime.create_session(body, user=user)
+    elif realtime.choose_provider(body, user) == "gemini":
         try:
             result = await gemini_live.create_session(body, user, balance)
         except HTTPException as err:
             if body.mode != "plantao":  # the guided lesson has no reserve (ADR 0002)
                 raise
             # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
-            logger.warning("[Realtime] reserve provider=openai mode=plantao: no gemini token (%s)", err.status_code)
+            fallback_reason = getattr(err, "reason", "upstream")
+            _log_reserve(fallback_reason, getattr(err, "google_status", None))
             result = await realtime.create_session(body, user=user)
     else:
         result = await realtime.create_session(body, user=user, mini=free_lesson)
@@ -202,8 +213,25 @@ async def create_session(
         await _reserve_plantao(body, user, budget)
     # The trace row comes after the reservation: a session that lost its free minutes never opened.
     if body.mode == "plantao" and result.get("clientSecret"):
-        await plantao.trace_session(user.id, body.plantao, result.get("provider", "openai"), result["model"])
+        await plantao.trace_session(
+            user.id, body.plantao, result.get("provider", "openai"), result["model"], fallback_reason,
+        )
     return RealtimeSessionResponse(success=True, **result)
+
+
+def _with_gemini(body: RealtimeSessionRequest) -> RealtimeSessionRequest:
+    """The same request with Gemini among the phone's providers."""
+    providers = list(body.voiceProviders)
+    return body.model_copy(update={"voiceProviders": [*providers, "gemini"] if "gemini" not in providers else providers})
+
+
+def _log_reserve(reason: str, google_status: int | None) -> None:
+    """One line per Plantão that opens on the reserve: the owner greps `plantao_reserve_used` on Fly. The reason and
+    Google's status only: never Google's error body, the topic or a secret."""
+    logger.warning(
+        "[Realtime] reserve provider=openai mode=plantao: plantao_reserve_used reason=%s google_status=%s",
+        reason, google_status if google_status is not None else "-",
+    )
 
 
 @router.post("/session-metrics", response_model=OkResponse, status_code=201)
