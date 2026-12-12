@@ -2,11 +2,12 @@
 docs/specs/2026-12-08-gemini-live.md, seam 1; ADR 0002). POST /api/realtime/session picks the provider;
 Google's HTTP is mocked at the boundary."""
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 
+from app.core import clock
 from app.core.config import get_settings
 from tests.test_guided_lesson import USER_ID, _backend, _body
 
@@ -199,21 +200,20 @@ def test_token_is_one_use_and_locks_model_voice_instructions_tool_and_turns(
     assert "sessionResumption" not in sent["fieldMask"]
 
 
-def test_token_expires_in_30_minutes_and_must_open_a_session_within_1(
-    client, auth_headers, mock_transport, gemini_env,
+def test_token_ends_with_the_lesson_and_must_open_a_session_within_1_minute(
+    client, auth_headers, mock_transport, gemini_env, monkeypatch,
 ):
+    # Spec change (flueai-app docs/specs/2026-12-11-seguranca-voz-e-contas.md, A1): the token lasted 30 minutes;
+    # it now ends 30 s after the lesson's time left (10 minutes for this Pro subscriber's new lesson).
+    now = datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC)
+    monkeypatch.setattr(clock, "now", lambda: now)
     calls = []
     mock_transport(_with_google(calls))
-    before = datetime.now(UTC)
     client.post("/api/realtime/session", json=_gemini_body(), headers=auth_headers)
-    after = datetime.now(UTC)
 
     sent = json.loads(next(req for kind, req in calls if kind == "google").content)
-    expire = datetime.fromisoformat(sent["expireTime"])
-    new_session = datetime.fromisoformat(sent["newSessionExpireTime"])
-    assert sent["expireTime"].endswith("Z") and sent["newSessionExpireTime"].endswith("Z")  # RFC 3339, UTC
-    assert before + timedelta(minutes=30) - timedelta(seconds=1) <= expire <= after + timedelta(minutes=30)
-    assert before + timedelta(minutes=1) - timedelta(seconds=1) <= new_session <= after + timedelta(minutes=1)
+    assert sent["expireTime"] == "2026-12-11T15:10:30Z"  # RFC 3339, UTC
+    assert sent["newSessionExpireTime"] == "2026-12-11T15:01:00Z"
 
 
 def test_empty_language_code_is_left_out_of_the_token(

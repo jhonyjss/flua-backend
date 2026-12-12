@@ -57,11 +57,28 @@ from app.services.ai.recommendations import learning_recommendations
 from app.services.ai.suggestions import generate_suggestions
 from app.services.ai.validate_objective import validate_objective
 from app.services import repeat_scoring, stt
+from app.services.conversation_credits import is_admin
 from app.services.speech_correction import correct_speech
 
 logger = logging.getLogger("flueai.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ai_guard = rate_limited("ai", max_requests=60, window_seconds=60)
+# /api/ai/assist stays open to every signed-in account (the rooms' guide uses it), with its own lower limit
+# (owner's decision D2, 11/12/2026: 10 a minute per account) and a bounded body. The limiter counts in each
+# machine's memory and Fly runs up to ASSIST_MACHINES machines (fly.toml), so each one allows its share.
+ASSIST_PER_MINUTE = 10
+ASSIST_MACHINES = 2
+assist_guard = rate_limited("ai_assist", max_requests=ASSIST_PER_MINUTE // ASSIST_MACHINES, window_seconds=60)
+ADMIN_ONLY = {"code": "admin_only", "message": "Só administradores usam esta rota."}
+
+
+async def admin_guard(user: AuthUser = Depends(ai_guard)) -> AuthUser:
+    """The site's AI authoring routes (generate-class, generate-room, generate-image): admins only
+    (flueai-app spec 2026-12-11-seguranca-voz-e-contas), so another account spends no LLM or Replicate.
+    An unreadable profile is not an admin (is_admin fails closed)."""
+    if not await is_admin(user.id):
+        raise HTTPException(403, ADMIN_ONLY)
+    return user
 
 
 @router.post("/grammar-analysis", response_model=GrammarAnalysisResult)
@@ -139,23 +156,33 @@ async def dynamic_examples_route(
     return await dynamic_examples(body)
 
 
+# A learner's input (owner's decision D2): a guide prompt is about 1,000 to 2,500 characters. Admins write longer
+# texts in the authoring screens, so the cap is not theirs (review, 11/12/2026); AssistRequest still bounds them.
+ASSIST_TEXT_MAX = 4000
+ASSIST_CONTEXT_MAX = 2000
+ASSIST_TOO_LONG = {"code": "assist_input_too_long", "message": "Texto grande demais para o assistente."}
+
+
 @router.post("/assist", response_model=AssistResult)
-async def assist_route(body: AssistRequest, user: AuthUser = Depends(ai_guard)) -> AssistResult:
+async def assist_route(body: AssistRequest, user: AuthUser = Depends(assist_guard)) -> AssistResult:
+    too_long = len(body.text) > ASSIST_TEXT_MAX or len(body.context or "") > ASSIST_CONTEXT_MAX
+    if too_long and not await is_admin(user.id):
+        raise HTTPException(422, ASSIST_TOO_LONG)
     return await assist(body)
 
 
 @router.post("/generate-class", response_model=GenerateClassResult)
-async def generate_class_route(body: GenerateClassRequest, user: AuthUser = Depends(ai_guard)) -> GenerateClassResult:
+async def generate_class_route(body: GenerateClassRequest, user: AuthUser = Depends(admin_guard)) -> GenerateClassResult:
     return await generate_class(body)
 
 
 @router.post("/generate-room", response_model=GenerateRoomResult)
-async def generate_room_route(body: GenerateRoomRequest, user: AuthUser = Depends(ai_guard)) -> GenerateRoomResult:
+async def generate_room_route(body: GenerateRoomRequest, user: AuthUser = Depends(admin_guard)) -> GenerateRoomResult:
     return await generate_room(body)
 
 
 @router.post("/generate-image", response_model=GenerateImageResult)
-async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depends(ai_guard)) -> GenerateImageResult:
+async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depends(admin_guard)) -> GenerateImageResult:
     return await generate_image(body)
 
 

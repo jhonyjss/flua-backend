@@ -33,6 +33,8 @@ def settings_env(monkeypatch):
         "OPENAI_REALTIME_VAD_EAGERNESS": "low",
         "OPENAI_REALTIME_LESSON_VAD_EAGERNESS": "medium",
         "OPENAI_REALTIME_GUIDED_VOICE_SPEED": "1.1",
+        # The free perks' person key (flueai-app spec 2026-12-11-seguranca-voz-e-contas, A3).
+        "PERK_IDENTITY_SECRET": "perk-test-secret",
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)
