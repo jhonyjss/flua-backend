@@ -334,9 +334,15 @@ def test_the_reaction_before_the_invitation_does_not_recap_the_learner(
     section = _section(instructions, "Plantão")
     assert "Antes do convite, reaja a UMA parte do que ele disse; não resuma a fala dele" in section
     assert "resumir refaz todos os erros de uma vez (seção Correção)" in section
+    # Eval of 2026-12-15: with the reaction, a correction and the invitation, lines grew to 5-7 sentences; the
+    # length limit in Tom is far from here.
+    assert "Reação, correção e convite cabem juntos em até 4 frases curtas, normalmente 2 ou 3" in section
 
 
-def test_a_correction_is_either_inside_the_reply_or_announced_never_both(client, auth_headers, mock_transport):
-    # Same eval: a recast in the reaction plus "One small fix: …" is two corrections.
+def test_a_correction_is_not_announced(client, auth_headers, mock_transport):
+    # Same eval: "One small fix: …" or "You can say … and …" came on top of a recast, or listed two forms. Offering
+    # the announced form as an option (first try) made it list two.
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Correção")
-    assert 'Ou a forma certa vai dentro da sua resposta, ou num aviso curto ("You can say…"), nunca os dois' in section
+    assert 'Não anuncie a correção ("One small fix", "You can say"): a forma certa vai só dentro da sua resposta' \
+        in section
+    assert "You can say…\"), nunca os dois" not in section
