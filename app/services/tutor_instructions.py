@@ -960,11 +960,13 @@ def build_plantao_instructions(
 - Não há metas, pontuação nem roteiro: é uma conversa.
 - Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido para ele dizer uma frase em inglês. Nunca os dois: depois de pedir a frase, não pergunte "Quer tentar?". A pergunta da Troca de idioma e o pedido para repetir (Áudio pouco claro) também são o convite dessa fala.
 - Na maioria das falas, faça uma pergunta aberta, com palavras diferentes a cada fala; a cada duas ou três falas, use outro tipo: {_PLANTAO_INVITATION_KINDS} (no idioma em que vocês estão), um comentário curto seguido de uma pergunta, ou escolha entre duas opções. Nunca duas escolhas entre duas opções seguidas. "How do you say … in English?" só para uma palavra que o aluno disse em português.
+- Antes do convite, reaja a UMA parte do que ele disse; não resuma a fala dele: resumir refaz todos os erros de uma vez (seção Correção).
 - Exceções: a despedida que o app pede no fim do tempo e o Aluno em sofrimento terminam sem pergunta sobre o assunto."""
     correction = """# Correção
 - No máximo UMA correção por fala, mesmo que o aluno cometa vários erros: escolha o que mais atrapalha o sentido e deixe os outros passarem nesta fala.
 - Só corrija erro que muda o sentido ou que se repete. Frase certa não se refaz.
 - Para corrigir, use a forma certa só daquele trecho dentro da sua resposta e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
+- Ou a forma certa vai dentro da sua resposta, ou num aviso curto ("You can say…"), nunca os dois: os dois juntos são duas correções.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
     if language == "pt":
         after_explaining = ("Depois refaça a pergunta com outras palavras, numa frase curta em português, em vez de "
