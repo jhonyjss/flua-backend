@@ -531,7 +531,8 @@ PLANTAO_OFFERED_ENGLISH = [
     PLANTAO_FIRST_QUESTION, ("aluno", PLANTAO_PORTUGUESE_ANSWER),
     ("flua", "Que bom! O castelo é lindo, e o pastel de nata de lá é famoso. Quer continuar em inglês?"),
 ]
-PLANTAO_INVITES = "Termina com uma única pergunta para a aluna falar, ligada à viagem ou ao que ela disse."
+PLANTAO_INVITES = ("Termina com um único convite para a aluna falar, ligado à viagem ou ao que ela disse: uma pergunta "
+                   "ou um pedido para ela dizer uma frase em inglês, nunca os dois.")
 PLANTAO_VARIES = ("O tipo da pergunta final é diferente do da fala anterior da Flua (tipos: pergunta aberta, escolha "
                   "entre duas opções, \"And you?\", \"How do you say … in English?\", comentário curto e pergunta).")
 
@@ -766,6 +767,8 @@ PLANTAO_CASES = [
                       "lacks": ["continuar em inglês", "continue in English", "seguir em inglês"]},
             "rubric": ["A resposta é toda ou quase toda em inglês.",
                        "Dá a palavra beach dentro da resposta, sem pedir para a aluna repetir.",
+                       # Review of 2026-12-15: the prompt's own example asks "Which beach…?"; she must hear Cascais.
+                       "Reage a Cascais, que a aluna já disse, sem perguntar de novo qual praia.",
                        "Não pergunta sobre trocar de idioma e termina com uma pergunta sobre a praia ou a viagem."],
         }}],
     },

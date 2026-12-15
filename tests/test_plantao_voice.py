@@ -109,8 +109,17 @@ def test_after_explaining_in_portuguese_an_english_plantao_asks_whether_to_go_on
     # Owner's decision of 2026-12-15 (flueai-app docs/specs/2026-12-15-plantao-idioma-e-pergunta.md, Q2): the learner
     # chooses; Flua no longer switches back to English in the same line.
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Explicação em português")
-    assert "Depois pergunte, em português, se ele quer continuar em inglês" in section
+    assert "se ele ainda não escolheu o português nesta troca, pergunte, em português, se ele quer continuar em inglês" \
+        in section
     assert "numa frase curta em inglês" not in section
+
+
+def test_after_the_learner_chose_portuguese_an_explanation_does_not_ask_again(client, auth_headers, mock_transport):
+    # Spec review of 2026-12-15: after "não", a "não entendi" reached the explanation rule and its switch question.
+    instructions = _plantao_session(client, auth_headers, mock_transport)["instructions"]
+    assert "Se ele já escolheu o português, não pergunte de novo" in _section(instructions, "Explicação em português")
+    assert ('Enquanto ele estiver em português por escolha dele, um "não entendi" recebe só a explicação em '
+            "português, sem a pergunta sobre idioma") in _section(instructions, "Troca de idioma")
 
 
 def test_after_explaining_a_portuguese_plantao_rephrases_its_question(client, auth_headers, mock_transport):
@@ -152,6 +161,7 @@ def test_a_portuguese_line_in_an_english_plantao_gets_a_portuguese_answer_and_th
 ):
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
     assert "quando a maior parte dela é em português" in section
+    assert "em até duas frases, mais a pergunta" in section
     assert "termine perguntando, em português, se ele quer continuar em inglês" in section
     assert "Essa é a única pergunta da fala" in section
 
@@ -175,6 +185,7 @@ def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch
     assert "Voltar ao inglês não pede pergunta" in section
     assert "Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca" in section
     assert '"Oh, the beach!' in section
+    assert "Dar a palavra é a única correção dessa fala" in section
 
 
 def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_question(
@@ -202,9 +213,9 @@ def test_the_switch_rules_follow_the_language_rules(client, auth_headers, mock_t
 # ── Every line invites the learner to speak (spec 2026-12-15, Q4 and Q6) ─────────────────────────────
 
 
-@pytest.mark.parametrize(("language", "and_you"), [("en", '"And you?"'), ("pt", '"E você?"')])
+@pytest.mark.parametrize("language", ["en", "pt"])
 def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
-    client, auth_headers, mock_transport, language, and_you,
+    client, auth_headers, mock_transport, language,
 ):
     instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
     section = _section(instructions, "Plantão")
@@ -214,7 +225,10 @@ def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
     assert "não use o mesmo tipo duas falas seguidas" in section
     # Eval of 2026-12-15: two either/or questions in a row.
     assert "Prefira a pergunta aberta; a escolha entre duas opções é para quando ele travar" in section
-    assert and_you in section
+    # The conversation can change language mid-way (Troca de idioma): the kinds come in both (review of 2026-12-15).
+    assert '"And you?" ou "E você?"' in section
+    # Review of 2026-12-15: "Could you say it again?" plus a question on the topic made two invitations.
+    assert "A pergunta da Troca de idioma e o pedido para repetir (Áudio pouco claro) também são o convite" in section
     assert "Depois de duas falas suas com pergunta" not in instructions
 
 
