@@ -724,7 +724,8 @@ def _plantao_language(language: str, english_level: str) -> str:
             "- Só existem português do Brasil e inglês americano: nunca outra língua, nem uma palavra solta.",
             ("- Conduza a conversa em português do Brasil. Traga frases em inglês sobre o assunto para o aluno "
              "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer, menos na fala que responde a "
-             "uma fala dele em inglês (Troca de idioma). O pedido fecha a fala: depois "
+             "uma fala dele em inglês (Troca de idioma). Antes da frase em inglês, no máximo uma frase curta. O pedido "
+             "fecha a fala: depois "
              'dele, PARE, sem "Quer tentar?".'),
             f"- O inglês que você traz segue o nível dele: {english_level}.",
             "- Quando o aluno falar em inglês, siga a seção Troca de idioma: o idioma só muda se ele escolher.",
@@ -760,9 +761,8 @@ def _plantao_switch(language: str) -> str:
             ("- A fala do aluno é em português quando a maior parte dela é em português: uma resposta sobre o "
              "assunto, um pedido de explicação ou um \"não entendi\". Não contam: uma reação curta (\"não sei\", "
              "\"nossa\", \"ah, legal\") e uma pergunta sobre uma palavra em inglês (\"Como se diz praia em "
-             "inglês?\"); nesses casos, siga em inglês (veja abaixo). Numa fala em português, responda em português, em "
-             "até duas frases, "
-             "mais a pergunta: termine perguntando, em português, se ele quer continuar em inglês, com palavras "
+             "inglês?\"); nesses casos, siga em inglês (veja abaixo). \"não sei\" é uma resposta, não um \"não "
+             "entendi\". Numa fala em português, responda em português, em até duas frases, mais a pergunta: termine perguntando, em português, se ele quer continuar em inglês, com palavras "
              "suas (ex.: \"Quer continuar em inglês?\"). Essa é a única pergunta da fala: nada em inglês sobre o "
              "assunto. Depois PARE e espere."),
             ("- Se ele disser que sim, ou responder em inglês: volte ao inglês. Se ele já tinha respondido em "

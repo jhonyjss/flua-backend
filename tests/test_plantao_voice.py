@@ -199,6 +199,8 @@ def test_a_question_about_an_english_word_and_a_short_reaction_are_not_a_switch(
     # "sim" left the examples: it is also the answer to the switch question.
     assert 'Não contam: uma reação curta ("não sei", "nossa", "ah, legal")' in first_rule
     assert 'e uma pergunta sobre uma palavra em inglês ("Como se diz praia em inglês?")' in first_rule
+    # Eval of 2026-12-15: "Nossa, não sei" was read as "não entendi".
+    assert '"não sei" é uma resposta, não um "não entendi"' in first_rule
 
 
 def test_a_short_english_reaction_in_a_portuguese_plantao_is_not_a_switch(client, auth_headers, mock_transport):
@@ -212,6 +214,12 @@ def test_the_portuguese_plantao_brings_no_phrase_in_the_line_that_answers_englis
     # Final eval of 2026-12-15: the "bring a phrase" rule of Idioma won over Troca de idioma.
     instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
     assert "menos na fala que responde a uma fala dele em inglês (Troca de idioma)" in _section(instructions, "Idioma")
+
+
+def test_the_portuguese_plantao_keeps_the_phrase_line_short(client, auth_headers, mock_transport):
+    # Eval of 2026-12-15 (plantao-nao-corrige-acento): two sentences before the phrase made the line too long.
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
+    assert "Antes da frase em inglês, no máximo uma frase curta" in _section(instructions, "Idioma")
 
 
 def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_question(
