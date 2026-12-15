@@ -165,3 +165,22 @@ total; e a fala dela em segundos, palavras e palavras por segundo.
       (`prefere-portugues` 0/5, `pede-explicacao-falando` 0/5) e `uma-correcao-por-fala` ficou 1/5 nos dois.
     - Somando as janelas lado a lado do dia, `uma-correcao-por-fala` oscila nos dois prompts (antigo de 0/5 a
       5/5 e de 5/10 a 6/10); a diferença não ficou fora do ruído.
+- Uma correção por fala (2026-12-15, `flueai-app` `docs/specs/2026-12-15-plantao-uma-correcao.md`): três casos novos
+  (`plantao-uma-correcao-intermediario`, `plantao-corrige-erro-tipico-claro`, `plantao-nota-tem-um-item`) e rubrica
+  nova em `plantao-uma-correcao-por-fala` (recast ou nota de um item, nunca os dois).
+  - Rodada completa, 5 rodadas, mesma janela: antigo (`main` `a212124`) 97/135, novo 96/135
+    (`results/20261215-213411.json` e `20261215-213410.json`).
+  - Os quatro casos de correção, 2 × 10 rodadas somadas, modelo mini: `uma-correcao-por-fala` 2/20 → 7/20,
+    `uma-correcao-intermediario` 6/20 → 2/20, `corrige-erro-tipico-claro` 10/20 → 16/20, `nota-tem-um-item` 9/20 →
+    11/20. O aceite da spec (70% em `uma-correcao-por-fala`) não passou; o dono decidiu mesclar assim e ficar no mini.
+  - Os mesmos quatro casos no `gpt-realtime-2.1` (`OPENAI_REALTIME_MODEL=gpt-realtime-2.1`, 10 rodadas): antigo 40/40,
+    novo 38/40. Com três erros na fala, quem corrige mais de um é o mini: ele refaz na reação o que a aluna disse,
+    em inglês certo, e às vezes ainda soma uma nota. O Plantão usa o mini em todos os níveis (`model_for`).
+  - Depois do review (`a800f40`): o exemplo da nota era "I agree", a resposta de 3 dos 4 casos; virou "on Monday", por
+    idioma. Rodada completa, mesma janela: antigo 95/135, novo 96/135 (`results/20261215-215329.json` e
+    `20261215-215319.json`). Correção, 2 × 10 somadas: `uma-correcao-por-fala` 5/20 → 8/20,
+    `uma-correcao-intermediario` 8/20 → 7/20, `corrige-erro-tipico-claro` 16/20 → 14/20, `nota-tem-um-item` 1/20 →
+    0/20. O ganho no erro típico claro da rodada anterior era cópia do exemplo; sem ele, a mudança fica perto de
+    neutra no mini. `nota-tem-um-item` mede o defeito real (as duas formas certas na reação) e falha nos dois prompts.
+    `abertura-ingles` (fala dobrada) e `como-se-diz-fica-no-ingles` (a rubrica exige pergunta e reprova o pedido
+    "tell me…") caíram por motivos que a mudança não toca.
