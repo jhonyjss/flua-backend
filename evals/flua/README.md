@@ -176,3 +176,11 @@ total; e a fala dela em segundos, palavras e palavras por segundo.
   - Os mesmos quatro casos no `gpt-realtime-2.1` (`OPENAI_REALTIME_MODEL=gpt-realtime-2.1`, 10 rodadas): antigo 40/40,
     novo 38/40. Com três erros na fala, quem corrige mais de um é o mini: ele refaz na reação o que a aluna disse,
     em inglês certo, e às vezes ainda soma uma nota. O Plantão usa o mini em todos os níveis (`model_for`).
+  - Depois do review (`a800f40`): o exemplo da nota era "I agree", a resposta de 3 dos 4 casos; virou "on Monday", por
+    idioma. Rodada completa, mesma janela: antigo 95/135, novo 96/135 (`results/20261215-215329.json` e
+    `20261215-215319.json`). Correção, 2 × 10 somadas: `uma-correcao-por-fala` 5/20 → 8/20,
+    `uma-correcao-intermediario` 8/20 → 7/20, `corrige-erro-tipico-claro` 16/20 → 14/20, `nota-tem-um-item` 1/20 →
+    0/20. O ganho no erro típico claro da rodada anterior era cópia do exemplo; sem ele, a mudança fica perto de
+    neutra no mini. `nota-tem-um-item` mede o defeito real (as duas formas certas na reação) e falha nos dois prompts.
+    `abertura-ingles` (fala dobrada) e `como-se-diz-fica-no-ingles` (a rubrica exige pergunta e reprova o pedido
+    "tell me…") caíram por motivos que a mudança não toca.
