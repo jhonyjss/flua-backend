@@ -159,7 +159,7 @@ def test_yes_goes_back_to_english_with_a_simpler_question_and_no_stays_in_portug
 ):
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
     assert "volte ao inglês e faça a pergunta do assunto de novo, mais simples e com outras palavras" in section
-    assert "Se ele disser que não: siga a conversa em português" in section
+    assert "Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase" in section
     assert "Não pergunte de novo se ele quer voltar ao inglês" in section
 
 
@@ -179,6 +179,8 @@ def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_
     instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
     section = _section(instructions, "Troca de idioma")
     assert "termine perguntando, em português, se ele quer seguir em inglês agora" in section
+    # Eval of 2026-12-15: she added a phrase to practise and its question next to the language question.
+    assert "Essa é a única pergunta da fala, sem frase para praticar" in section
     assert "Voltar ao português não pede pergunta" in section
     # The English phrase she asked him to say is practice, not a switch.
     assert "Dizer a frase em inglês que você pediu não é troca" in section
@@ -202,6 +204,10 @@ def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
     section = _section(instructions, "Plantão")
     assert "Toda fala sua termina com um convite para o aluno falar, ligado ao assunto: uma pergunta só" in section
     assert "não use o mesmo tipo duas falas seguidas" in section
+    # Eval of 2026-12-15: two either/or questions in a row.
+    assert "nunca duas escolhas entre duas opções seguidas" in section
+    # Eval of 2026-12-15: "say it out loud" plus "Quer tentar?" made the line long.
+    assert "Pedir para ele dizer uma frase em inglês já é o convite: não junte outra pergunta a ele" in section
     assert and_you in section
     assert "Depois de duas falas suas com pergunta" not in instructions
 
