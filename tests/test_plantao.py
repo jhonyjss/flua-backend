@@ -1272,16 +1272,16 @@ def test_a_learner_in_distress_gets_care_in_portuguese_and_the_cvv(client, auth_
     assert "até 4 frases" not in section
 
 
-def test_a_refusal_always_carries_its_question_even_after_two_questions(client, auth_headers, mock_transport):
-    # Review of 2026-12-11: "after two lines with a question, the next has none" against "recuse e, na mesma fala, faça
-    # uma pergunta".
+def test_a_refusal_always_carries_its_question(client, auth_headers, mock_transport):
+    # Review of 2026-12-11 kept the refusal's question against "after two lines with a question, the next has none".
+    # That rule left on 2026-12-15 (every line ends with an invitation); the refusal still asks in the same line.
     calls = []
     mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
     _start(client, auth_headers)
-    plantao_section = _session(calls)["instructions"].split("# Plantão\n", 1)[1].split("\n# ", 1)[0]
-    rule = "Depois de duas falas suas com pergunta, a próxima não tem pergunta"
-    exception = "Exceção: uma recusa da seção Limites sempre leva a pergunta, mesmo depois de duas falas com pergunta."
-    assert plantao_section.index(rule) < plantao_section.index(exception)
+    instructions = _session(calls)["instructions"]
+    limits = instructions.split("# Limites\n", 1)[1].split("\n# ", 1)[0]
+    assert "Depois de duas falas suas com pergunta" not in instructions
+    assert limits.count("na mesma fala, faça uma pergunta") == 2
 
 
 def test_summary_text_cannot_open_a_new_section_of_the_prompt(client, auth_headers, mock_transport):

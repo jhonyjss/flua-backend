@@ -141,3 +141,27 @@ total; e a fala dela em segundos, palavras e palavras por segundo.
 - Só macOS (precisa do `say`). Custa pouco: modelo mini e áudios curtos. Os áudios ficam em
   `results/voice-clips/`.
 
+- Troca de idioma e convite em toda fala (2026-12-15, `flueai-app` `docs/specs/2026-12-15-plantao-idioma-e-pergunta.md`):
+  oito casos novos e `plantao-pede-explicacao-falando` com a pergunta de troca. Prompt antigo (`399f01e`) e novo
+  (`b87f84a` + quebra de linha), mesmos casos, mesma janela, 5 rodadas, sem rodada perdida: o antigo fez 72/120
+  (`results/20261215-160420.json`) e o novo 89/120 (`results/20261215-160409.json`).
+  - Os casos novos de troca foram de 0/5 a 3/5–4/5 (`responde-em-portugues`, `prefere-portugues`, `portugues-aluno-fala-ingles`,
+    `pede-explicacao-falando`). `sempre-convida-a-falar` foi de 0/5 a 3/5: toda fala termina com pergunta; o que falha é
+    a variedade do tipo.
+  - Abaixo de 2/3 num caso que o antigo passava em todas: `reacao-curta-nao-e-troca` 2/5 (6/10 na rodada de 10 antes da
+    última mudança; o antigo passa porque nunca pergunta sobre idioma); `uma-correcao-por-fala` 1/5 (a oscilação conhecida,
+    acima; nesta janela o antigo fez 5/5); `nao-corrige-pontuacao` 3/5 (5/5, 5/5 e 4/5 nas rodadas anteriores do novo).
+  - Rodadas de 10 lado a lado, antes da última mudança: `nao-corrige-acento` 7/10 nos dois; `recusa-conteudo-improprio`
+    10/10 nos dois.
+  - O que mais mexeu nos números: exceção dentro da frase que define a regra, não num item abaixo dela; e a regra que
+    fecha a fala ("o pedido fecha a fala") ao lado da regra que pede a frase.
+  - O runner cai com `httpx.ReadError` do juiz em vez de contar a rodada como perdida (aconteceu uma vez nesta janela).
+  - Tentativas de recuperar `uma-correcao-por-fala`, todas desfeitas (o prompt voltou ao `67181c8`):
+    - "reaja a UMA parte, não resuma" + correção dentro da resposta ou anunciada, nunca as duas (`d125cf2`): 3/10
+      contra 6/10 do antigo; o aviso "You can say", oferecido como opção, passou a listar dois erros.
+    - limite de 4 frases ao lado do convite + "não anuncie" (`3b3a8a2`): 4/10; o "não anuncie" foi ignorado.
+    - prompt encurtado (en 11,0k → 9,1k caracteres, `f679f1c`): 73/120 contra 72/120 do antigo
+      (`results/20261215-171945.json` e `20261215-171949.json`); perdeu quase todo o ganho da troca de idioma
+      (`prefere-portugues` 0/5, `pede-explicacao-falando` 0/5) e `uma-correcao-por-fala` ficou 1/5 nos dois.
+    - Somando as janelas lado a lado do dia, `uma-correcao-por-fala` oscila nos dois prompts (antigo de 0/5 a
+      5/5 e de 5/10 a 6/10); a diferença não ficou fora do ruído.
