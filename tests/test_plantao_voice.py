@@ -103,11 +103,18 @@ def test_flua_never_repeats_a_question_or_clarification_word_for_word(
     assert "refaça a pergunta com outras palavras" in section
 
 
-@pytest.mark.parametrize("language", ["en", "pt"])
-def test_after_explaining_in_portuguese_the_question_is_rephrased_not_repeated(
-    client, auth_headers, mock_transport, language,
+def test_after_explaining_in_portuguese_an_english_plantao_asks_whether_to_go_on_in_english(
+    client, auth_headers, mock_transport,
 ):
-    instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    # Owner's decision of 2026-12-15 (flueai-app docs/specs/2026-12-15-plantao-idioma-e-pergunta.md, Q2): the learner
+    # chooses; Flua no longer switches back to English in the same line.
+    section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Explicação em português")
+    assert "Depois pergunte, em português, se ele quer continuar em inglês" in section
+    assert "numa frase curta em inglês" not in section
+
+
+def test_after_explaining_a_portuguese_plantao_rephrases_its_question(client, auth_headers, mock_transport):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
     section = _section(instructions, "Explicação em português")
     assert "refaça a pergunta com outras palavras" in section
     assert "repita a pergunta" not in section.lower()
@@ -116,20 +123,97 @@ def test_after_explaining_in_portuguese_the_question_is_rephrased_not_repeated(
 # ── Output language pinned ────────────────────────────────────────────────────
 
 
-def test_an_english_plantao_speaks_english_until_the_learner_asks_for_portuguese(client, auth_headers, mock_transport):
+def test_an_english_plantao_speaks_english_and_switches_only_if_the_learner_chooses(
+    client, auth_headers, mock_transport,
+):
     instructions = _plantao_session(client, auth_headers, mock_transport)["instructions"]
     section = _section(instructions, "Idioma")
     assert "Fale sempre em inglês americano" in section
-    assert ("Troque para o português só quando o aluno pedir explicação em português ou claramente não entender; "
-            "depois volte ao inglês.") in section
+    assert "siga a seção Troca de idioma: o idioma só muda se ele escolher" in section
+    assert "depois volte ao inglês" not in instructions
 
 
 def test_a_portuguese_plantao_keeps_its_own_language_rules(client, auth_headers, mock_transport):
-    section = _section(
-        _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"], "Idioma",
-    )
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
+    section = _section(instructions, "Idioma")
     assert "Conduza a conversa em português do Brasil" in section
     assert "Fale sempre em inglês americano" not in section
+    assert "siga a seção Troca de idioma: o idioma só muda se ele escolher" in section
+    assert "volte ao português na fala seguinte" not in instructions
+
+
+# ── Language switch: Flua asks once, the learner chooses (spec 2026-12-15, Q2 to Q5) ─────────────────
+
+
+def test_a_portuguese_line_in_an_english_plantao_gets_a_portuguese_answer_and_the_question(
+    client, auth_headers, mock_transport,
+):
+    section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
+    assert "quando a maior parte dela é em português" in section
+    assert "termine perguntando, em português, se ele quer continuar em inglês" in section
+    assert "Essa é a única pergunta da fala" in section
+
+
+def test_yes_goes_back_to_english_with_a_simpler_question_and_no_stays_in_portuguese(
+    client, auth_headers, mock_transport,
+):
+    section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
+    assert "volte ao inglês e faça a pergunta do assunto de novo, mais simples e com outras palavras" in section
+    assert "Se ele disser que não: siga a conversa em português" in section
+    assert "Não pergunte de novo se ele quer voltar ao inglês" in section
+
+
+def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch(
+    client, auth_headers, mock_transport,
+):
+    section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
+    assert "Pergunte isso uma vez por troca, nunca em toda fala" in section
+    assert "Voltar ao inglês não pede pergunta" in section
+    assert "Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca" in section
+    assert '"Oh, the beach!' in section
+
+
+def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_question(
+    client, auth_headers, mock_transport,
+):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
+    section = _section(instructions, "Troca de idioma")
+    assert "termine perguntando, em português, se ele quer seguir em inglês agora" in section
+    assert "Voltar ao português não pede pergunta" in section
+    # The English phrase she asked him to say is practice, not a switch.
+    assert "Dizer a frase em inglês que você pediu não é troca" in section
+
+
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_the_switch_rules_follow_the_language_rules(client, auth_headers, mock_transport, language):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    headings = [line for line in instructions.splitlines() if line.startswith("# ")]
+    assert headings.index("# Troca de idioma") == headings.index("# Idioma") + 1
+
+
+# ── Every line invites the learner to speak (spec 2026-12-15, Q4 and Q6) ─────────────────────────────
+
+
+@pytest.mark.parametrize(("language", "and_you"), [("en", '"And you?"'), ("pt", '"E você?"')])
+def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
+    client, auth_headers, mock_transport, language, and_you,
+):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    section = _section(instructions, "Plantão")
+    assert "Toda fala sua termina com um convite para o aluno falar, ligado ao assunto: uma pergunta só" in section
+    assert "não use o mesmo tipo duas falas seguidas" in section
+    assert and_you in section
+    assert "Depois de duas falas suas com pergunta" not in instructions
+
+
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_the_goodbye_and_distress_end_without_a_question_on_the_topic(
+    client, auth_headers, mock_transport, language,
+):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    section = _section(instructions, "Plantão")
+    assert ("Exceções: a despedida que o app pede no fim do tempo e o Aluno em sofrimento terminam sem pergunta "
+            "sobre o assunto.") in section
 
 
 # ── The opening: asked for by the app, once, with the question in the conversation's language ─────────
