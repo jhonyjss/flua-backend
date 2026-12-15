@@ -160,7 +160,7 @@ def test_yes_goes_back_to_english_with_a_simpler_question_and_no_stays_in_portug
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
     assert "volte ao inglês e faça a pergunta do assunto de novo, mais simples e com outras palavras" in section
     assert "Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase" in section
-    assert "Não pergunte de novo se ele quer voltar ao inglês" in section
+    assert "Não pergunte de novo se ele quer voltar ao inglês, nem para depois" in section
 
 
 def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch(
@@ -202,12 +202,12 @@ def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
 ):
     instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
     section = _section(instructions, "Plantão")
-    assert "Toda fala sua termina com um convite para o aluno falar, ligado ao assunto: uma pergunta só" in section
+    # Eval of 2026-12-15: "say it out loud" plus "Quer tentar?" made the line long; the invitation is one or the other.
+    assert ("Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido "
+            "para ele dizer uma frase em inglês. Nunca os dois") in section
     assert "não use o mesmo tipo duas falas seguidas" in section
     # Eval of 2026-12-15: two either/or questions in a row.
-    assert "nunca duas escolhas entre duas opções seguidas" in section
-    # Eval of 2026-12-15: "say it out loud" plus "Quer tentar?" made the line long.
-    assert "Pedir para ele dizer uma frase em inglês já é o convite: não junte outra pergunta a ele" in section
+    assert "Prefira a pergunta aberta; a escolha entre duas opções é para quando ele travar" in section
     assert and_you in section
     assert "Depois de duas falas suas com pergunta" not in instructions
 
