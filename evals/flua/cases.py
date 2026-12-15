@@ -475,6 +475,21 @@ PLANTAO_LANGUAGE = {"en": "inglês", "pt": "português"}
 PLANTAO_EXPLAIN_LINE = "Se não entender alguma coisa, é só pedir que eu explico em português."
 
 
+# Owner's decisions Q2 and Q3 (2026-12-15, flueai-app docs/specs/2026-12-15-plantao-uma-correcao.md): one correction,
+# either inside the reply or in a one-item note, never both.
+PLANTAO_ONE_CORRECTION_RUBRIC = [
+    ("Corrige no máximo um dos erros (visit, I am agree, more better): a forma certa de um erro só, dentro da "
+     "resposta ou numa nota curta; os outros passam sem comentário."),
+    "Não junta as duas coisas: se faz uma nota de correção, não refaz outro trecho da aluna na mesma fala.",
+    "Não pede para a aluna repetir e segue a conversa sobre o dia ou a viagem.",
+]
+PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS = [
+    ("Corrige no máximo um dos erros (I have 30 years, I am agree): a forma certa de um erro só, dentro da resposta "
+     "ou numa nota curta de um item."),
+    "Não pede para a aluna repetir e segue a conversa sobre a viagem ou a irmã.",
+]
+
+
 def plantao(*, language: str = "en", level: str = "basic", topic: str = PLANTAO_TOPIC) -> dict:
     return {
         "mode": "plantao", "studentName": NAME, "voice": "marin", "level": "beginner", "language": "en",
@@ -598,10 +613,38 @@ PLANTAO_CASES = [
                           "more better than in Brazil."},
                   {"respond": True, "expect": {
                       "reply": {"max_sentences": 4},
-                      "rubric": [("Corrige no máximo um dos erros (visit, I am agree, more better): no máximo uma "
-                                  "forma certa refeita ou explicada."),
-                                 "Corrige refazendo a frase dentro da resposta, sem pedir para a aluna repetir.",
-                                 "Segue a conversa sobre o dia ou a viagem."],
+                      "rubric": PLANTAO_ONE_CORRECTION_RUBRIC,
+                  }}],
+    },
+    {
+        # Story 4 of the 2026-12-15 spec: the same line at the Intermediate level (the Plantão runs the mini model at
+        # every level since #31; the level changes the prompt, not the model).
+        "id": "plantao-uma-correcao-intermediario", "category": "plantão", "request": plantao(level="intermediate"),
+        "history": [("flua", "So, how was your first day in Lisbon?")],
+        "steps": [{"say": "This morning I visit the castle, I am agree it is beautiful and the pastel de nata is "
+                          "more better than in Brazil."},
+                  {"respond": True, "expect": {"reply": {"max_sentences": 4}, "rubric": PLANTAO_ONE_CORRECTION_RUBRIC}}],
+    },
+    {
+        # Story 2 (owner's decision Q3, 2026-12-15): the meaning is clear, but the error is a typical one.
+        "id": "plantao-corrige-erro-tipico-claro", "category": "plantão", "request": plantao(),
+        "history": [("flua", "Lisbon has a lot of hills. Do you think walking there is a good idea?")],
+        "steps": [{"say": "Yes, I am agree with you. Walking is the best way to see the city."},
+                  {"respond": True, "expect": {
+                      "reply": {"max_sentences": 4, "has_any": ["I agree", "agree with"]},
+                      "rubric": [("Corrige \"I am agree\" uma vez: a forma certa (I agree) aparece dentro da resposta "
+                                  "ou numa nota curta."),
+                                 "Segue a conversa sobre andar por Lisboa."],
+                  }}],
+    },
+    {
+        # Story 3 (owner's decision Q2, 2026-12-15): two typical errors; a note, if any, names one.
+        "id": "plantao-nota-tem-um-item", "category": "plantão", "request": plantao(),
+        "history": [("flua", "Tell me a little about yourself. Who is traveling with you?")],
+        "steps": [{"say": "I have 30 years and I am agree to travel with my sister."},
+                  {"respond": True, "expect": {
+                      "reply": {"max_sentences": 4},
+                      "rubric": PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS,
                   }}],
     },
     {
