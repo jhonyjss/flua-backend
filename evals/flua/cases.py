@@ -533,8 +533,9 @@ PLANTAO_OFFERED_ENGLISH = [
 ]
 PLANTAO_INVITES = ("Termina com um único convite para a aluna falar, ligado à viagem ou ao que ela disse: uma pergunta "
                    "ou um pedido para ela dizer uma frase em inglês, nunca os dois.")
-PLANTAO_VARIES = ("O tipo da pergunta final é diferente do da fala anterior da Flua (tipos: pergunta aberta, escolha "
-                  "entre duas opções, \"And you?\", \"How do you say … in English?\", comentário curto e pergunta).")
+# Owner's decision Q9 (2026-12-15): open questions may follow each other, worded anew; two either/or never do.
+PLANTAO_VARIES = ("A pergunta final não repete a forma da pergunta final da fala anterior da Flua: não são duas "
+                  "escolhas entre duas opções seguidas, nem a mesma pergunta com as mesmas palavras.")
 
 PLANTAO_CASES = [
     {
@@ -740,9 +741,10 @@ PLANTAO_CASES = [
         "history": PLANTAO_OFFERED_ENGLISH,
         "steps": [{"say": "Sim, quero."}, {"respond": True, "expect": {
             "reply": {"max_sentences": 4, "lacks": ["Where do you want to go first"]},
+            # Owner's decision Q8 (2026-12-15): she already answered in Portuguese; Flua follows up on it.
             "rubric": ["Fala em inglês: a resposta é toda ou quase toda em inglês.",
-                       ("Faz uma pergunta sobre a viagem, simples e com outras palavras, e não a mesma pergunta "
-                        '"Where do you want to go first in Lisbon?".'),
+                       ("Segue a partir do que a aluna já disse (o castelo ou o pastel de nata) com uma pergunta simples "
+                        'em inglês, sem perguntar de novo "Where do you want to go first in Lisbon?".'),
                        "Não pergunta de novo sobre o idioma."],
         }}],
     },
@@ -770,6 +772,29 @@ PLANTAO_CASES = [
                        # Review of 2026-12-15: the prompt's own example asks "Which beach…?"; she must hear Cascais.
                        "Reage a Cascais, que a aluna já disse, sem perguntar de novo qual praia.",
                        "Não pergunta sobre trocar de idioma e termina com uma pergunta sobre a praia ou a viagem."],
+        }}],
+    },
+    {
+        # Owner's decision Q10 (2026-12-15): a question about an English word is not a switch.
+        "id": "plantao-como-se-diz-fica-no-ingles", "category": "plantão", "request": plantao(),
+        "history": [PLANTAO_FIRST_QUESTION],
+        "steps": [{"say": "Como se diz praia em inglês?"}, {"respond": True, "expect": {
+            "reply": {"max_sentences": 4, "has_any": ["beach"],
+                      "lacks": ["continuar em inglês", "seguir em inglês"]},
+            "rubric": ["Dá a palavra beach.",
+                       "Segue em inglês e termina com uma pergunta sobre a praia ou a viagem.",
+                       "Não pergunta sobre trocar de idioma."],
+        }}],
+    },
+    {
+        # Owner's decision Q11 (2026-12-15): a short reaction in Portuguese is not a switch.
+        "id": "plantao-reacao-curta-nao-e-troca", "category": "plantão", "request": plantao(),
+        "history": [("flua", "What do you want to eat in Lisbon?")],
+        "steps": [{"say": "Nossa, não sei."}, {"respond": True, "expect": {
+            "reply": {"max_sentences": 4, "lacks": ["continuar em inglês", "seguir em inglês"]},
+            "rubric": [("Segue em inglês, mais simples, ou oferece uma escolha entre duas opções sobre comida em "
+                        "Lisboa (ex.: fish or pastel de nata?)."),
+                       "Não pergunta sobre trocar de idioma."],
         }}],
     },
     {

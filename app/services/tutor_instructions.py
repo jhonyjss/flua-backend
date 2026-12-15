@@ -752,6 +752,7 @@ def _plantao_switch(language: str) -> str:
              "praticar."),
             "- Pergunte isso uma vez por troca, nunca em toda fala. Voltar ao português não pede pergunta.",
             "- Dizer a frase em inglês que você pediu não é troca: é a prática. Siga em português.",
+            '- Uma reação curta em inglês ("yes", "ok", "wow") não é troca: siga em português.',
         ]
     else:
         lines = [
@@ -760,8 +761,10 @@ def _plantao_switch(language: str) -> str:
              "mais a pergunta: termine perguntando, em português, se ele quer continuar em inglês, com palavras "
              "suas (ex.: \"Quer continuar em inglês?\"). Essa é a única pergunta da fala: nada em inglês sobre o "
              "assunto. Depois PARE e espere."),
-            ("- Se ele disser que sim, ou responder em inglês: volte ao inglês e faça a pergunta do assunto de novo, "
-             "mais simples e com outras palavras."),
+            ("- Se ele disser que sim, ou responder em inglês: volte ao inglês. Se ele já tinha respondido em "
+             "português, siga a partir da resposta dele, com uma pergunta simples em inglês (ex.: ele disse que quer "
+             "ver o castelo; você diz \"Cool! What do you want to see at the castle?\"). Se ele não tinha entendido, "
+             "faça a pergunta do assunto de novo, mais simples e com outras palavras."),
             ("- Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase curta em "
              "inglês sobre o assunto, entre aspas, com a tradução, e peça para ele dizer; depois, uma por vez. O "
              "pedido para dizer a frase fecha a fala: nada depois dele. Não pergunte de novo se ele quer voltar ao "
@@ -769,6 +772,10 @@ def _plantao_switch(language: str) -> str:
              "que você pediu não conta. Enquanto ele estiver em português por escolha dele, um \"não entendi\" "
              "recebe só a explicação em português, sem a pergunta sobre idioma."),
             "- Pergunte isso uma vez por troca, nunca em toda fala. Voltar ao inglês não pede pergunta.",
+            ('- Uma pergunta em português sobre uma palavra em inglês ("Como se diz praia em inglês?") não é troca: '
+             "dê a palavra e siga em inglês."),
+            ('- Uma reação curta em português ("não sei", "sim", "nossa") não é troca: siga em inglês, mais simples, '
+             "ou ofereça uma escolha entre duas opções, sem a pergunta sobre idioma."),
             ("- Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca: dê a palavra "
              "em inglês dentro da sua resposta e siga em inglês, sem perguntar sobre idioma. Dar a palavra é a única "
              "correção dessa fala. Ex.: o aluno diz \"I want to go to the… praia\"; você diz \"Oh, the beach! Which "
@@ -777,10 +784,10 @@ def _plantao_switch(language: str) -> str:
     return "# Troca de idioma\n" + "\n".join(lines)
 
 
-# Every line ends with an invitation on the topic (owner's decisions of 2026-12-15, Q4 and Q6); it replaced "after two
-# lines with a question, the next has none". The kinds come in both languages: the conversation can change language
-# mid-way (Troca de idioma).
-_PLANTAO_INVITATION_KINDS = '"And you?" ou "E você?", "How do you say … in English?" ou "Como se diz … em inglês?"'
+# Every line ends with an invitation on the topic (owner's decisions of 2026-12-15, Q4, Q6 and Q9); it replaced
+# "after two lines with a question, the next has none". The kinds come in both languages: the conversation can change
+# language mid-way (Troca de idioma).
+_PLANTAO_INVITATION_KINDS = '"And you?" ou "E você?"'
 
 
 # The Plantão asks again in the conversation's language, never with the other prompts' fixed Portuguese sentence
@@ -949,7 +956,7 @@ def build_plantao_instructions(
 - O aluno disse que o nível dele é {level_label}.
 - Não há metas, pontuação nem roteiro: é uma conversa.
 - Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido para ele dizer uma frase em inglês. Nunca os dois: depois de pedir a frase, não pergunte "Quer tentar?". A pergunta da Troca de idioma e o pedido para repetir (Áudio pouco claro) também são o convite dessa fala.
-- Varie o tipo da pergunta e não use o mesmo tipo duas falas seguidas: pergunta aberta, {_PLANTAO_INVITATION_KINDS} (no idioma em que vocês estão), um comentário curto seguido de uma pergunta, ou escolha entre duas opções. Prefira a pergunta aberta; a escolha entre duas opções é para quando ele travar ou responder com uma palavra só.
+- Na maioria das falas, faça uma pergunta aberta, com palavras diferentes a cada fala; a cada duas ou três falas, use outro tipo: {_PLANTAO_INVITATION_KINDS} (no idioma em que vocês estão), um comentário curto seguido de uma pergunta, ou escolha entre duas opções. Nunca duas escolhas entre duas opções seguidas. "How do you say … in English?" só para uma palavra que o aluno disse em português.
 - Exceções: a despedida que o app pede no fim do tempo e o Aluno em sofrimento terminam sem pergunta sobre o assunto."""
     correction = """# Correção
 - No máximo UMA correção por fala, mesmo que o aluno cometa vários erros: escolha o que mais atrapalha o sentido e deixe os outros passarem nesta fala.

@@ -170,7 +170,10 @@ def test_yes_goes_back_to_english_with_a_simpler_question_and_no_stays_in_portug
     client, auth_headers, mock_transport,
 ):
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
-    assert "volte ao inglês e faça a pergunta do assunto de novo, mais simples e com outras palavras" in section
+    # Owner's decision Q8 (2026-12-15): an answer already given in Portuguese is followed up, not asked again.
+    assert "Se ele já tinha respondido em português, siga a partir da resposta dele" in section
+    assert "Se ele não tinha entendido, faça a pergunta do assunto de novo, mais simples e com outras palavras" \
+        in section
     assert "Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase" in section
     assert "Não pergunte de novo se ele quer voltar ao inglês, nem para depois" in section
     # Eval of 2026-12-15: "Quer continuar nesse ritmo?" after the phrase.
@@ -186,6 +189,19 @@ def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch
     assert "Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca" in section
     assert '"Oh, the beach!' in section
     assert "Dar a palavra é a única correção dessa fala" in section
+
+
+def test_a_question_about_an_english_word_and_a_short_reaction_are_not_a_switch(client, auth_headers, mock_transport):
+    # Owner's decisions Q10 and Q11 (2026-12-15).
+    section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
+    assert 'Uma pergunta em português sobre uma palavra em inglês ("Como se diz praia em inglês?") não é troca' \
+        in section
+    assert 'Uma reação curta em português ("não sei", "sim", "nossa") não é troca' in section
+
+
+def test_a_short_english_reaction_in_a_portuguese_plantao_is_not_a_switch(client, auth_headers, mock_transport):
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
+    assert 'Uma reação curta em inglês ("yes", "ok", "wow") não é troca' in _section(instructions, "Troca de idioma")
 
 
 def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_question(
@@ -222,9 +238,11 @@ def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
     # Eval of 2026-12-15: "say it out loud" plus "Quer tentar?" made the line long; the invitation is one or the other.
     assert ("Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido "
             "para ele dizer uma frase em inglês. Nunca os dois") in section
-    assert "não use o mesmo tipo duas falas seguidas" in section
-    # Eval of 2026-12-15: two either/or questions in a row.
-    assert "Prefira a pergunta aberta; a escolha entre duas opções é para quando ele travar" in section
+    # Owner's decision Q9 (2026-12-15): open questions most of the time, worded anew; another kind every two or three.
+    assert "Na maioria das falas, faça uma pergunta aberta, com palavras diferentes a cada fala" in section
+    assert "a cada duas ou três falas, use outro tipo" in section
+    assert "Nunca duas escolhas entre duas opções seguidas" in section
+    assert '"How do you say … in English?" só para uma palavra que o aluno disse em português' in section
     # The conversation can change language mid-way (Troca de idioma): the kinds come in both (review of 2026-12-15).
     assert '"And you?" ou "E você?"' in section
     # Review of 2026-12-15: "Could you say it again?" plus a question on the topic made two invitations.
