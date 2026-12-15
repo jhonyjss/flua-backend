@@ -165,3 +165,14 @@ total; e a fala dela em segundos, palavras e palavras por segundo.
       (`prefere-portugues` 0/5, `pede-explicacao-falando` 0/5) e `uma-correcao-por-fala` ficou 1/5 nos dois.
     - Somando as janelas lado a lado do dia, `uma-correcao-por-fala` oscila nos dois prompts (antigo de 0/5 a
       5/5 e de 5/10 a 6/10); a diferença não ficou fora do ruído.
+- Uma correção por fala (2026-12-15, `flueai-app` `docs/specs/2026-12-15-plantao-uma-correcao.md`): três casos novos
+  (`plantao-uma-correcao-intermediario`, `plantao-corrige-erro-tipico-claro`, `plantao-nota-tem-um-item`) e rubrica
+  nova em `plantao-uma-correcao-por-fala` (recast ou nota de um item, nunca os dois).
+  - Rodada completa, 5 rodadas, mesma janela: antigo (`main` `a212124`) 97/135, novo 96/135
+    (`results/20261215-213411.json` e `20261215-213410.json`).
+  - Os quatro casos de correção, 2 × 10 rodadas somadas, modelo mini: `uma-correcao-por-fala` 2/20 → 7/20,
+    `uma-correcao-intermediario` 6/20 → 2/20, `corrige-erro-tipico-claro` 10/20 → 16/20, `nota-tem-um-item` 9/20 →
+    11/20. O aceite da spec (70% em `uma-correcao-por-fala`) não passou; o dono decidiu mesclar assim e ficar no mini.
+  - Os mesmos quatro casos no `gpt-realtime-2.1` (`OPENAI_REALTIME_MODEL=gpt-realtime-2.1`, 10 rodadas): antigo 40/40,
+    novo 38/40. Com três erros na fala, quem corrige mais de um é o mini: ele refaz na reação o que a aluna disse,
+    em inglês certo, e às vezes ainda soma uma nota. O Plantão usa o mini em todos os níveis (`model_for`).
