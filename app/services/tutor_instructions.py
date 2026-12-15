@@ -744,7 +744,8 @@ def _plantao_switch(language: str) -> str:
         lines = [
             ("- Se o aluno responder em inglês: responda em inglês, curto, no nível dele, e termine perguntando, em "
              'português, se ele quer seguir em inglês agora, com palavras suas (ex.: "Quer seguir em inglês agora?"). '
-             "Essa é a única pergunta da fala, sem frase para praticar. Depois PARE e espere."),
+             "Essa é a única pergunta da fala, sem frase para praticar. A pergunta é em português, mesmo depois da "
+             "resposta em inglês. Depois PARE e espere."),
             "- Se ele disser que sim: siga a conversa em inglês, no nível dele, uma pergunta por vez.",
             ("- Se ele disser que não: volte ao português e traga uma frase em inglês sobre o assunto para ele "
              "praticar."),
@@ -761,6 +762,7 @@ def _plantao_switch(language: str) -> str:
              "simples e com outras palavras."),
             ("- Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase curta em "
              "inglês sobre o assunto, entre aspas, com a tradução, e peça para ele dizer; depois, uma por vez. "
+                 "O pedido para dizer a frase fecha a fala: nada depois dele. "
              "Não pergunte de novo se ele quer voltar ao inglês, nem para depois: volte "
              "quando ele falar em inglês por conta própria ou pedir. Dizer a frase que você pediu não conta."),
             "- Pergunte isso uma vez por troca, nunca em toda fala. Voltar ao inglês não pede pergunta.",

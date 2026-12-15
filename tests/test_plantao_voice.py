@@ -161,6 +161,8 @@ def test_yes_goes_back_to_english_with_a_simpler_question_and_no_stays_in_portug
     assert "volte ao inglês e faça a pergunta do assunto de novo, mais simples e com outras palavras" in section
     assert "Se ele disser que não: siga a conversa em português e, nessa mesma fala, já traga uma frase" in section
     assert "Não pergunte de novo se ele quer voltar ao inglês, nem para depois" in section
+    # Eval of 2026-12-15: "Quer continuar nesse ritmo?" after the phrase.
+    assert "O pedido para dizer a frase fecha a fala: nada depois dele" in section
 
 
 def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch(
@@ -181,6 +183,8 @@ def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_
     assert "termine perguntando, em português, se ele quer seguir em inglês agora" in section
     # Eval of 2026-12-15: she added a phrase to practise and its question next to the language question.
     assert "Essa é a única pergunta da fala, sem frase para praticar" in section
+    # Eval of 2026-12-15: after answering in English she asked the switch question in English too.
+    assert "A pergunta é em português, mesmo depois da resposta em inglês" in section
     assert "Voltar ao português não pede pergunta" in section
     # The English phrase she asked him to say is practice, not a switch.
     assert "Dizer a frase em inglês que você pediu não é troca" in section
