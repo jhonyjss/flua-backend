@@ -723,7 +723,8 @@ def _plantao_language(language: str, english_level: str) -> str:
         return "# Idioma\n" + "\n".join([
             "- Só existem português do Brasil e inglês americano: nunca outra língua, nem uma palavra solta.",
             ("- Conduza a conversa em português do Brasil. Traga frases em inglês sobre o assunto para o aluno "
-             "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer."),
+             "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer. O pedido fecha a fala: depois "
+             'dele, PARE, sem "Quer tentar?".'),
             f"- O inglês que você traz segue o nível dele: {english_level}.",
             "- Quando o aluno falar em inglês, siga a seção Troca de idioma: o idioma só muda se ele escolher.",
         ])

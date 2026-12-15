@@ -137,6 +137,8 @@ def test_a_portuguese_plantao_keeps_its_own_language_rules(client, auth_headers,
     instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
     section = _section(instructions, "Idioma")
     assert "Conduza a conversa em português do Brasil" in section
+    # Eval of 2026-12-15: "Quer tentar?" after the phrase to practise.
+    assert 'O pedido fecha a fala: depois dele, PARE, sem "Quer tentar?"' in section
     assert "Fale sempre em inglês americano" not in section
     assert "siga a seção Troca de idioma: o idioma só muda se ele escolher" in section
     assert "volte ao português na fala seguinte" not in instructions
