@@ -5,9 +5,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
-from tests.test_plantao import _session, _session_backend, _start
 from app.schemas.realtime import RealtimeSessionRequest
 from app.services.realtime import build_tutor_instructions_from_request
+from tests.test_plantao import _session, _session_backend, _start
 from tests.test_realtime import GUIDED_BODY, _minted_session
 
 FIXED_PORTUGUESE_CLARIFICATION = "Não consegui entender claramente. Pode repetir, por favor?"
