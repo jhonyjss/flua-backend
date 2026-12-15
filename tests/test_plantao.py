@@ -390,9 +390,7 @@ def test_prompt_never_corrects_writing(client, auth_headers, mock_transport):
     _start(client, auth_headers)
     instructions = _session(calls)["instructions"]
     assert "NUNCA corrija acento, vírgula, pontuação ou maiúscula" in instructions
-    # Wording since the eval of ticket 07 (2026-12-09): the mini model corrected every error of a turn. Changed by
-    # the spec of 2026-12-15 (flueai-app docs/specs/2026-12-15-plantao-uma-correcao.md, Q3).
-    assert "No máximo UMA correção por fala: o erro mais importante" in instructions
+    # The one-correction rule is guarded in test_plantao_voice.py (spec 2026-12-15-plantao-uma-correcao).
 
 
 def test_topic_text_cannot_open_a_new_section_of_the_prompt(client, auth_headers, mock_transport):

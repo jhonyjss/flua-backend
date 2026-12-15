@@ -335,9 +335,12 @@ def test_a_line_gets_one_correction_either_recast_or_a_one_item_note(client, aut
     # sentence as the rule (lesson of 2026-12-15: a limit far from its rule loses).
     instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
     section = _section(instructions, "Correção")
+    note = {"en": "By the way, we say 'on Monday.'", "pt": "Só um detalhe: em inglês a gente diz 'on Monday'."}
     assert ("Corrija de um destes dois jeitos, nunca dos dois na mesma fala: a forma certa dentro da sua resposta, "
-            "sem nota; ou uma nota curta, de uma frase e um item só") in section
-    assert "\"By the way, we say 'I agree.'\"" in section
+            f"sem nota; ou uma nota curta, antes do convite, de uma frase e um item só (ex.: \"{note[language]}\")"
+            ) in section
+    # The example is an error no eval case uses (review of 2026-12-15: "I am agree" made the eval measure a copy).
+    assert "'I agree.'" not in section
 
 
 @pytest.mark.parametrize("language", ["en", "pt"])
@@ -352,9 +355,11 @@ def test_the_one_correction_is_the_most_important_error_typical_ones_first(
     assert "Só corrija erro que muda o sentido" not in instructions
 
 
-def test_the_lesson_and_free_practice_keep_their_correction_rules():
-    # Q1: only the Plantão changes.
-    for mode in ("free_practice", "lesson"):
-        text = build_tutor_instructions_from_request(RealtimeSessionRequest(studentName="Ana", mode=mode))
-        assert "By the way, we say" not in text
+def test_the_app_lesson_keeps_its_correction_rules(client, auth_headers, mock_transport):
+    # Q1: only the Plantão changes. A leakage guard: it passes before the change too, and fails if the rule spreads.
+    guided = _minted_session(client, auth_headers, mock_transport, GUIDED_BODY)["instructions"]
+    site = [build_tutor_instructions_from_request(RealtimeSessionRequest(studentName="Ana", mode=mode))
+            for mode in ("free_practice", "lesson")]
+    for text in (guided, *site):
+        assert "on Monday.'" not in text
         assert "nunca dos dois na mesma fala" not in text

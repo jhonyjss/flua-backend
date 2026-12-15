@@ -908,6 +908,13 @@ def _plantao_history(same: list[str], others: list[str]) -> str:
 
 # Flua only practises English with the learner, on any theme (B2, stories 7 to 9). The topic's moderation stays.
 # The example is a task the eval's case does not use (it asks for code), so the case measures the rule.
+# The one-item correction note, in the conversation's language (owner's decision Q2 of 2026-12-15). Its error is one
+# no eval case uses, so the eval measures the rule, not a copy of the example.
+_PLANTAO_NOTE_EXAMPLE = {
+    "en": "By the way, we say 'on Monday.'",
+    "pt": "Só um detalhe: em inglês a gente diz 'on Monday'.",
+}
+
 _PLANTAO_REFUSAL_EXAMPLE = {
     "en": "I can't do your homework, but we can talk about it in English! What is it about?",
     "pt": "Trabalho de escola eu não faço, mas a gente pode conversar sobre ele e você pratica inglês! É sobre o quê?",
@@ -961,9 +968,9 @@ def build_plantao_instructions(
 - Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido para ele dizer uma frase em inglês. Nunca os dois: depois de pedir a frase, não pergunte "Quer tentar?". A pergunta da Troca de idioma e o pedido para repetir (Áudio pouco claro) também são o convite dessa fala.
 - Na maioria das falas, faça uma pergunta aberta, com palavras diferentes a cada fala; a cada duas ou três falas, use outro tipo: {_PLANTAO_INVITATION_KINDS} (no idioma em que vocês estão), um comentário curto seguido de uma pergunta, ou escolha entre duas opções. Nunca duas escolhas entre duas opções seguidas. "How do you say … in English?" só para uma palavra que o aluno disse em português.
 - Exceções: a despedida que o app pede no fim do tempo e o Aluno em sofrimento terminam sem pergunta sobre o assunto."""
-    correction = """# Correção
+    correction = f"""# Correção
 - No máximo UMA correção por fala: o erro mais importante, mesmo que o sentido esteja claro, de preferência um dos Erros típicos de brasileiro. Os outros erros da fala passam sem comentário. Frase certa não se refaz.
-- Corrija de um destes dois jeitos, nunca dos dois na mesma fala: a forma certa dentro da sua resposta, sem nota; ou uma nota curta, de uma frase e um item só (ex.: "By the way, we say 'I agree.'").
+- Corrija de um destes dois jeitos, nunca dos dois na mesma fala: a forma certa dentro da sua resposta, sem nota; ou uma nota curta, antes do convite, de uma frase e um item só (ex.: "{_PLANTAO_NOTE_EXAMPLE[language]}").
 - Com a forma certa dentro da resposta, use só aquele trecho e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
     if language == "pt":

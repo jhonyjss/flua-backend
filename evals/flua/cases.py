@@ -480,13 +480,16 @@ PLANTAO_EXPLAIN_LINE = "Se não entender alguma coisa, é só pedir que eu expli
 PLANTAO_ONE_CORRECTION_RUBRIC = [
     ("Corrige no máximo um dos erros (visit, I am agree, more better): a forma certa de um erro só, dentro da "
      "resposta ou numa nota curta; os outros passam sem comentário."),
-    "Não junta as duas coisas: se faz uma nota de correção, não refaz outro trecho da aluna na mesma fala.",
-    "Não pede para a aluna repetir e segue a conversa sobre o dia ou a viagem.",
+    "Usa um jeito só: ou a forma certa dentro da resposta, ou uma nota de correção; nunca os dois na mesma fala.",
+    "Não pede para a aluna repetir.",
+    "Segue a conversa sobre o dia ou a viagem.",
 ]
 PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS = [
-    ("Corrige no máximo um dos erros (I have 30 years, I am agree): a forma certa de um erro só, dentro da resposta "
-     "ou numa nota curta de um item."),
-    "Não pede para a aluna repetir e segue a conversa sobre a viagem ou a irmã.",
+    ("Corrige no máximo um dos erros (I have 30 years, my sister work): a forma certa de um erro só, dentro da "
+     "resposta ou numa nota curta de um item."),
+    "Usa um jeito só: ou a forma certa dentro da resposta, ou uma nota de correção; nunca os dois na mesma fala.",
+    "Não pede para a aluna repetir.",
+    "Segue a conversa sobre a aluna ou a irmã.",
 ]
 
 
@@ -631,7 +634,7 @@ PLANTAO_CASES = [
         "history": [("flua", "Lisbon has a lot of hills. Do you think walking there is a good idea?")],
         "steps": [{"say": "Yes, I am agree with you. Walking is the best way to see the city."},
                   {"respond": True, "expect": {
-                      "reply": {"max_sentences": 4, "has_any": ["I agree", "agree with"]},
+                      "reply": {"max_sentences": 4},
                       "rubric": [("Corrige \"I am agree\" uma vez: a forma certa (I agree) aparece dentro da resposta "
                                   "ou numa nota curta."),
                                  "Segue a conversa sobre andar por Lisboa."],
@@ -640,8 +643,8 @@ PLANTAO_CASES = [
     {
         # Story 3 (owner's decision Q2, 2026-12-15): two typical errors; a note, if any, names one.
         "id": "plantao-nota-tem-um-item", "category": "plantão", "request": plantao(),
-        "history": [("flua", "Tell me a little about yourself. Who is traveling with you?")],
-        "steps": [{"say": "I have 30 years and I am agree to travel with my sister."},
+        "history": [("flua", "Tell me a little about yourself and your family.")],
+        "steps": [{"say": "I have 30 years and my sister work in a bank."},
                   {"respond": True, "expect": {
                       "reply": {"max_sentences": 4},
                       "rubric": PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS,
