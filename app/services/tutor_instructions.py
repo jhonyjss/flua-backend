@@ -762,8 +762,8 @@ def _plantao_switch(language: str) -> str:
              "assunto, um pedido de explicação ou um \"não entendi\". Não contam: uma reação curta (\"não sei\", "
              "\"nossa\", \"ah, legal\") e uma pergunta sobre uma palavra em inglês (\"Como se diz praia em "
              "inglês?\"); nesses casos, siga em inglês (veja abaixo). \"não sei\" é uma resposta, não um \"não "
-             "entendi\". Numa fala em português, responda em português, em até duas frases, mais a pergunta: termine perguntando, em português, se ele quer continuar em inglês, com palavras "
-             "suas (ex.: \"Quer continuar em inglês?\"). Essa é a única pergunta da fala: nada em inglês sobre o "
+             "entendi\". Numa fala em português, responda em português, em até duas frases, mais a pergunta: "
+             "termine perguntando, em português, se ele quer continuar em inglês, com palavras suas (ex.: \"Quer continuar em inglês?\"). Essa é a única pergunta da fala: nada em inglês sobre o "
              "assunto. Depois PARE e espere."),
             ("- Se ele disser que sim, ou responder em inglês: volte ao inglês. Se ele já tinha respondido em "
              "português, siga a partir da resposta dele, com uma pergunta simples em inglês (ex.: ele disse que quer "
