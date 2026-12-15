@@ -194,14 +194,24 @@ def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch
 def test_a_question_about_an_english_word_and_a_short_reaction_are_not_a_switch(client, auth_headers, mock_transport):
     # Owner's decisions Q10 and Q11 (2026-12-15).
     section = _section(_plantao_session(client, auth_headers, mock_transport)["instructions"], "Troca de idioma")
-    assert 'Uma pergunta em português sobre uma palavra em inglês ("Como se diz praia em inglês?") não é troca' \
-        in section
-    assert 'Uma reação curta em português ("não sei", "sim", "nossa") não é troca' in section
+    first_rule = section.splitlines()[0]
+    # Final eval of 2026-12-15: as later bullets, both lost to the first one ("Nossa, não sei" got the switch question).
+    # "sim" left the examples: it is also the answer to the switch question.
+    assert 'Não contam: uma reação curta ("não sei", "nossa", "ah, legal")' in first_rule
+    assert 'e uma pergunta sobre uma palavra em inglês ("Como se diz praia em inglês?")' in first_rule
 
 
 def test_a_short_english_reaction_in_a_portuguese_plantao_is_not_a_switch(client, auth_headers, mock_transport):
     instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
     assert 'Uma reação curta em inglês ("yes", "ok", "wow") não é troca' in _section(instructions, "Troca de idioma")
+
+
+def test_the_portuguese_plantao_brings_no_phrase_in_the_line_that_answers_english(
+    client, auth_headers, mock_transport,
+):
+    # Final eval of 2026-12-15: the "bring a phrase" rule of Idioma won over Troca de idioma.
+    instructions = _plantao_session(client, auth_headers, mock_transport, language="pt")["instructions"]
+    assert "menos na fala que responde a uma fala dele em inglês (Troca de idioma)" in _section(instructions, "Idioma")
 
 
 def test_an_english_line_in_a_portuguese_plantao_gets_an_english_answer_and_the_question(

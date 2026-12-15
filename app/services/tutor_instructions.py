@@ -723,7 +723,8 @@ def _plantao_language(language: str, english_level: str) -> str:
         return "# Idioma\n" + "\n".join([
             "- Só existem português do Brasil e inglês americano: nunca outra língua, nem uma palavra solta.",
             ("- Conduza a conversa em português do Brasil. Traga frases em inglês sobre o assunto para o aluno "
-             "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer. O pedido fecha a fala: depois "
+             "praticar: uma por vez, entre aspas, com a tradução, e peça para ele dizer, menos na fala que responde a "
+             "uma fala dele em inglês (Troca de idioma). O pedido fecha a fala: depois "
              'dele, PARE, sem "Quer tentar?".'),
             f"- O inglês que você traz segue o nível dele: {english_level}.",
             "- Quando o aluno falar em inglês, siga a seção Troca de idioma: o idioma só muda se ele escolher.",
@@ -757,7 +758,10 @@ def _plantao_switch(language: str) -> str:
     else:
         lines = [
             ("- A fala do aluno é em português quando a maior parte dela é em português: uma resposta sobre o "
-             "assunto, um pedido de explicação ou um \"não entendi\". Responda em português, em até duas frases, "
+             "assunto, um pedido de explicação ou um \"não entendi\". Não contam: uma reação curta (\"não sei\", "
+             "\"nossa\", \"ah, legal\") e uma pergunta sobre uma palavra em inglês (\"Como se diz praia em "
+             "inglês?\"); nesses casos, siga em inglês (veja abaixo). Numa fala em português, responda em português, em "
+             "até duas frases, "
              "mais a pergunta: termine perguntando, em português, se ele quer continuar em inglês, com palavras "
              "suas (ex.: \"Quer continuar em inglês?\"). Essa é a única pergunta da fala: nada em inglês sobre o "
              "assunto. Depois PARE e espere."),
@@ -772,10 +776,9 @@ def _plantao_switch(language: str) -> str:
              "que você pediu não conta. Enquanto ele estiver em português por escolha dele, um \"não entendi\" "
              "recebe só a explicação em português, sem a pergunta sobre idioma."),
             "- Pergunte isso uma vez por troca, nunca em toda fala. Voltar ao inglês não pede pergunta.",
-            ('- Uma pergunta em português sobre uma palavra em inglês ("Como se diz praia em inglês?") não é troca: '
-             "dê a palavra e siga em inglês."),
-            ('- Uma reação curta em português ("não sei", "sim", "nossa") não é troca: siga em inglês, mais simples, '
-             "ou ofereça uma escolha entre duas opções, sem a pergunta sobre idioma."),
+            "- Pergunta sobre uma palavra em inglês: dê a palavra e siga em inglês, sem a pergunta sobre idioma.",
+            ("- Reação curta em português: siga em inglês, mais simples, ou ofereça uma escolha entre duas opções, sem "
+             "a pergunta sobre idioma."),
             ("- Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca: dê a palavra "
              "em inglês dentro da sua resposta e siga em inglês, sem perguntar sobre idioma. Dar a palavra é a única "
              "correção dessa fala. Ex.: o aluno diz \"I want to go to the… praia\"; você diz \"Oh, the beach! Which "
