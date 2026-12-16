@@ -421,6 +421,8 @@ def test_the_plantao_token_adds_a_voice_note_as_its_own_instruction_part(
     note = parts[1]["text"]
     assert "native speaker from the United States" in note and "American accent" in note
     assert "Brazilian Portuguese" in note and "language choice" in note
+    assert "follows the Troca de idioma section: ask before you switch" in note
+    assert "Respect the learner's" not in note
     assert "go back to English" not in note
     assert note not in res.json()["instructions"]
 
