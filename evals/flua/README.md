@@ -43,7 +43,7 @@ Resultados em `/Users/jhony/Documents/projetos/flua-evals/2026-12-16-plantao-con
 ### Falas mais curtas (2026-12-16, `fix/plantao-falas-curtas`, lado a lado com a `main` `d74891c`)
 
 Causa das falas longas do #35: depois de traduzir, a Flua pedia a frase e ainda perguntava algo (dois convites), e
-punha nota em frase certa. As duas exceções foram para dentro da frase da regra. Mesma janela, 10 rodadas,
+punha nota em frase certa. As duas exceções foram para dentro da frase da regra. Com `a89f914`, mesma janela, 10 rodadas,
 `main` → branch: `nao-corrige-acento` 5 → 9, `nao-corrige-pontuacao` 6 → 8, `contexto-ahead-valido` 5 → 7,
 `responde-em-portugues-e-pergunta` 5 → 8, `contexto-retomada-pendente` 8 → 10, `contexto-resposta-curta` 7 → 7,
 `contexto-possessivo` 5 → 5. Em 20 rodadas: `uma-correcao-intermediario` 6 → 2 e `sempre-convida-a-falar` 7 → 3
