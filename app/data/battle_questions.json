@@ -1,0 +1,734 @@
+{
+  "A1": [
+    {
+      "category": "grammar",
+      "prompt": "Como você pede uma maçã?",
+      "sentence": "___ apple, please.",
+      "options": [
+        "A",
+        "An",
+        "Two"
+      ],
+      "correct": 1,
+      "explanation": "Apple começa com som de vogal. Por isso, usamos an."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Pergunte o preço do café.",
+      "sentence": "How ___ is the coffee?",
+      "options": [
+        "much",
+        "many",
+        "more"
+      ],
+      "correct": 0,
+      "explanation": "Use how much para perguntar o preço. How many pergunta a quantidade de itens."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Peça um suco com educação.",
+      "sentence": "I’d ___ a juice, please.",
+      "options": [
+        "likes",
+        "liking",
+        "like"
+      ],
+      "correct": 2,
+      "explanation": "I’d é a forma curta de I would. Depois de would, use o verbo na forma básica."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Apresente sua irmã.",
+      "sentence": "This ___ my sister.",
+      "options": [
+        "am",
+        "are",
+        "is"
+      ],
+      "correct": 2,
+      "explanation": "Com this, usamos is para apresentar uma pessoa."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Conte sua rotina.",
+      "sentence": "I get up ___ seven o’clock.",
+      "options": [
+        "at",
+        "in",
+        "on"
+      ],
+      "correct": 0,
+      "explanation": "Para indicar uma hora exata, usamos at."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Peça uma xícara de chá.",
+      "sentence": "A cup of ___, please.",
+      "options": [
+        "tea",
+        "juice",
+        "coffee"
+      ],
+      "correct": 0,
+      "explanation": "Tea é chá. A cup of tea é uma xícara de chá."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Peça um sanduíche com queijo.",
+      "sentence": "A sandwich with ___, please.",
+      "options": [
+        "chicken",
+        "ham",
+        "cheese"
+      ],
+      "correct": 2,
+      "explanation": "Cheese significa queijo. Ham é presunto e chicken é frango."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Agradeça ao receber seu pedido.",
+      "sentence": "Here’s your order!",
+      "options": [
+        "Good morning!",
+        "Thank you!",
+        "Excuse me!"
+      ],
+      "correct": 1,
+      "explanation": "Thank you agradece. Excuse me serve para pedir licença."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Apresente seu irmão.",
+      "sentence": "This is my ___.",
+      "options": [
+        "sister",
+        "brother",
+        "mother"
+      ],
+      "correct": 1,
+      "explanation": "Brother é irmão. Sister é irmã e mother é mãe."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que estuda à noite.",
+      "sentence": "I study at ___.",
+      "options": [
+        "night",
+        "morning",
+        "afternoon"
+      ],
+      "correct": 0,
+      "explanation": "At night significa à noite. Para a manhã usamos in the morning."
+    }
+  ],
+  "A2": [
+    {
+      "category": "grammar",
+      "prompt": "Pergunte sobre a viagem de ontem.",
+      "sentence": "Did you ___ the bus?",
+      "options": [
+        "took",
+        "taken",
+        "take"
+      ],
+      "correct": 2,
+      "explanation": "Did já marca o passado. O verbo principal fica na forma básica."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Compare os dois trajetos.",
+      "sentence": "This route is shorter ___ that one.",
+      "options": [
+        "that",
+        "than",
+        "then"
+      ],
+      "correct": 1,
+      "explanation": "O comparativo shorter pede than para introduzir o segundo termo."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Conte o que estava fazendo.",
+      "sentence": "I ___ cooking when you called.",
+      "options": [
+        "was",
+        "were",
+        "am"
+      ],
+      "correct": 0,
+      "explanation": "O passado contínuo com I usa was seguido do verbo com -ing."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Pergunte pela quantidade de malas.",
+      "sentence": "How ___ bags do you have?",
+      "options": [
+        "much",
+        "many",
+        "any"
+      ],
+      "correct": 1,
+      "explanation": "Bags é um plural contável. Para perguntar quantas, use how many."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Fale do seu plano para amanhã.",
+      "sentence": "We’re going ___ visit the museum.",
+      "options": [
+        "at",
+        "for",
+        "to"
+      ],
+      "correct": 2,
+      "explanation": "A estrutura be going to indica um plano antes do verbo principal."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "No hotel, peça uma toalha.",
+      "sentence": "Could I have a clean ___?",
+      "options": [
+        "towel",
+        "ticket",
+        "key"
+      ],
+      "correct": 0,
+      "explanation": "Towel é toalha. Clean towel é uma toalha limpa."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que o trem está atrasado.",
+      "sentence": "The train is ___.",
+      "options": [
+        "early",
+        "empty",
+        "late"
+      ],
+      "correct": 2,
+      "explanation": "Late significa atrasado. Early quer dizer adiantado."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Peça a conta no restaurante.",
+      "sentence": "Could we have the ___, please?",
+      "options": [
+        "menu",
+        "bill",
+        "table"
+      ],
+      "correct": 1,
+      "explanation": "The bill é a conta a pagar."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que perdeu o voo por chegar tarde.",
+      "sentence": "I ___ my flight.",
+      "options": [
+        "missed",
+        "won",
+        "found"
+      ],
+      "correct": 0,
+      "explanation": "Miss a flight significa perder um voo."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Indique a direção à esquerda.",
+      "sentence": "Turn ___ at the bank.",
+      "options": [
+        "right",
+        "back",
+        "left"
+      ],
+      "correct": 2,
+      "explanation": "Turn left significa virar à esquerda."
+    }
+  ],
+  "B1": [
+    {
+      "category": "grammar",
+      "prompt": "Você ainda mora aqui. Indique desde quando.",
+      "sentence": "I’ve lived here ___ 2020.",
+      "options": [
+        "for",
+        "since",
+        "during"
+      ],
+      "correct": 1,
+      "explanation": "Since introduz o ponto inicial. For indica a duração."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Fale de uma condição real no futuro.",
+      "sentence": "If it rains tomorrow, we ___ indoors.",
+      "options": [
+        "stayed",
+        "would staying",
+        "will stay"
+      ],
+      "correct": 2,
+      "explanation": "Na primeira condicional, if vem com presente e a consequência pode usar will."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Conte um hábito que deixou de ter.",
+      "sentence": "I used to ___ to work.",
+      "options": [
+        "cycle",
+        "cycled",
+        "cycling"
+      ],
+      "correct": 0,
+      "explanation": "Used to seguido do infinitivo sem to descreve um hábito passado."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Pergunte sobre uma experiência.",
+      "sentence": "Have you ever ___ abroad?",
+      "options": [
+        "went",
+        "been",
+        "go"
+      ],
+      "correct": 1,
+      "explanation": "O present perfect pede o particípio. Been abroad indica uma experiência no exterior."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Descreva um serviço já realizado.",
+      "sentence": "The tickets were ___ online.",
+      "options": [
+        "buy",
+        "buying",
+        "bought"
+      ],
+      "correct": 2,
+      "explanation": "Na voz passiva, o verbo be vem seguido do particípio bought."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Adie a reunião para sexta.",
+      "sentence": "Let’s ___ the meeting until Friday.",
+      "options": [
+        "put off",
+        "take off",
+        "pick up"
+      ],
+      "correct": 0,
+      "explanation": "Put off é adiar um compromisso."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que o projeto está dentro do prazo.",
+      "sentence": "The project is on ___.",
+      "options": [
+        "sale",
+        "schedule",
+        "foot"
+      ],
+      "correct": 1,
+      "explanation": "On schedule quer dizer conforme o cronograma."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Você quer pegar um livro emprestado.",
+      "sentence": "Could I ___ your book?",
+      "options": [
+        "lend",
+        "owe",
+        "borrow"
+      ],
+      "correct": 2,
+      "explanation": "Borrow é pegar emprestado. Lend é emprestar a outra pessoa."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Confirme que já tomou uma decisão.",
+      "sentence": "I’ve ___ a decision.",
+      "options": [
+        "made",
+        "done",
+        "kept"
+      ],
+      "correct": 0,
+      "explanation": "Make a decision é a combinação usada para tomar uma decisão."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Você está sem leite em casa.",
+      "sentence": "We’ve run ___ milk.",
+      "options": [
+        "away from",
+        "out of",
+        "up to"
+      ],
+      "correct": 1,
+      "explanation": "Run out of significa ficar sem um item."
+    }
+  ],
+  "B2": [
+    {
+      "category": "grammar",
+      "prompt": "Lamente ter perdido uma oportunidade passada.",
+      "sentence": "I wish I ___ applied earlier.",
+      "options": [
+        "have",
+        "would",
+        "had"
+      ],
+      "correct": 2,
+      "explanation": "Para um arrependimento passado, wish é seguido do past perfect."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Apresente o resultado de uma hipótese passada.",
+      "sentence": "If we’d known, we ___ have called.",
+      "options": [
+        "would",
+        "will",
+        "did"
+      ],
+      "correct": 0,
+      "explanation": "A terceira condicional usa would have seguido do particípio."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Use uma pergunta indireta.",
+      "sentence": "Do you know where ___?",
+      "options": [
+        "does she work",
+        "she works",
+        "works she"
+      ],
+      "correct": 1,
+      "explanation": "Após a introdução, a pergunta indireta usa a ordem afirmativa."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Explique a oposição entre os fatos.",
+      "sentence": "___ being tired, she stayed.",
+      "options": [
+        "Although",
+        "Even though",
+        "Despite"
+      ],
+      "correct": 2,
+      "explanation": "Despite aceita um verbo em -ing. Although exigiria uma oração com sujeito."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Diga que já está acostumado à rotina.",
+      "sentence": "I’m used to ___ early.",
+      "options": [
+        "getting up",
+        "get up",
+        "got up"
+      ],
+      "correct": 0,
+      "explanation": "Em be used to, to é preposição e pode ser seguido de um gerúndio."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que conseguiram cumprir o prazo.",
+      "sentence": "We managed to ___ the deadline.",
+      "options": [
+        "lose",
+        "meet",
+        "pass"
+      ],
+      "correct": 1,
+      "explanation": "Meet a deadline significa cumprir um prazo."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Sugira reduzir as despesas.",
+      "sentence": "We need to ___ on spending.",
+      "options": [
+        "look up",
+        "bring in",
+        "cut back"
+      ],
+      "correct": 2,
+      "explanation": "Cut back on significa reduzir o consumo ou gasto."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Aponte uma desvantagem do plano.",
+      "sentence": "The main ___ is the cost.",
+      "options": [
+        "drawback",
+        "breakthrough",
+        "outcome"
+      ],
+      "correct": 0,
+      "explanation": "Drawback é um ponto negativo de uma proposta."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Pergunte quem vai assumir o projeto.",
+      "sentence": "Who will ___ the project when I leave?",
+      "options": [
+        "turn down",
+        "take over",
+        "give in"
+      ],
+      "correct": 1,
+      "explanation": "Take over é assumir uma responsabilidade de outra pessoa."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Expresse dúvida sobre uma ideia.",
+      "sentence": "I have some ___ about this approach.",
+      "options": [
+        "compliments",
+        "deadlines",
+        "reservations"
+      ],
+      "correct": 2,
+      "explanation": "Have reservations about é ter ressalvas em relação a algo."
+    }
+  ],
+  "C1": [
+    {
+      "category": "grammar",
+      "prompt": "Dê ênfase usando inversão negativa.",
+      "sentence": "Rarely ___ such a clear explanation.",
+      "options": [
+        "I have heard",
+        "have I heard",
+        "I heard"
+      ],
+      "correct": 1,
+      "explanation": "Rarely no início da frase exige inversão do auxiliar e do sujeito."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Reformule uma condição sem if.",
+      "sentence": "___ I known, I would have objected.",
+      "options": [
+        "Should",
+        "Were",
+        "Had"
+      ],
+      "correct": 2,
+      "explanation": "Had I known equivale a If I had known."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Faça uma recomendação formal.",
+      "sentence": "They recommended that she ___ present.",
+      "options": [
+        "be",
+        "is being",
+        "was been"
+      ],
+      "correct": 0,
+      "explanation": "O subjuntivo mandativo admite a forma básica be depois de recommend that."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Destaque o momento em que percebeu o erro.",
+      "sentence": "Only then ___ my mistake.",
+      "options": [
+        "I realized",
+        "did I realize",
+        "I did realize"
+      ],
+      "correct": 1,
+      "explanation": "Only then em posição inicial exige inversão com o auxiliar did."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Indique que o relatório já estava concluído.",
+      "sentence": "___ finished the report, I went home.",
+      "options": [
+        "Have",
+        "Had",
+        "Having"
+      ],
+      "correct": 2,
+      "explanation": "Having finished marca uma ação concluída antes da ação principal."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Sugira um meio-termo entre as partes.",
+      "sentence": "Let’s try to find common ___.",
+      "options": [
+        "ground",
+        "floor",
+        "land"
+      ],
+      "correct": 0,
+      "explanation": "Find common ground é identificar uma base de acordo."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Mostre que os dados põem a conclusão em dúvida.",
+      "sentence": "These figures ___ doubt on the claim.",
+      "options": [
+        "put",
+        "cast",
+        "throw away"
+      ],
+      "correct": 1,
+      "explanation": "Cast doubt on é questionar a validade de uma afirmação."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que uma medida pode piorar o problema.",
+      "sentence": "It could ___ the problem.",
+      "options": [
+        "alleviate",
+        "resolve",
+        "exacerbate"
+      ],
+      "correct": 2,
+      "explanation": "Exacerbate significa agravar. Alleviate significa aliviar."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Explique que o argumento depende de uma premissa.",
+      "sentence": "The case ___ on one assumption.",
+      "options": [
+        "hinges",
+        "brushes",
+        "embarks"
+      ],
+      "correct": 0,
+      "explanation": "Hinge on é depender decisivamente de algo."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Admita que o assunto ficou fora da discussão.",
+      "sentence": "We ___ the issue under the rug.",
+      "options": [
+        "took",
+        "swept",
+        "pulled"
+      ],
+      "correct": 1,
+      "explanation": "Sweep something under the rug é esconder um problema para evitar enfrentá-lo."
+    }
+  ],
+  "C2": [
+    {
+      "category": "grammar",
+      "prompt": "Complete a construção enfática.",
+      "sentence": "No sooner had we sat down ___ the alarm rang.",
+      "options": [
+        "when",
+        "that",
+        "than"
+      ],
+      "correct": 2,
+      "explanation": "No sooner forma um par com than. Hardly se combina com when."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Use uma concessiva formal.",
+      "sentence": "Try as he ___, he could not persuade her.",
+      "options": [
+        "might",
+        "should have",
+        "would have"
+      ],
+      "correct": 0,
+      "explanation": "Try as he might expressa que, por mais que tentasse, não conseguia."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Reformule a ressalva em registro formal.",
+      "sentence": "Be that as it ___, the risk remains.",
+      "options": [
+        "is",
+        "may",
+        "was"
+      ],
+      "correct": 1,
+      "explanation": "Be that as it may equivale a seja como for."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Use inversão para uma hipótese improvável.",
+      "sentence": "___ it not for your support, we would fail.",
+      "options": [
+        "Should",
+        "Had",
+        "Were"
+      ],
+      "correct": 2,
+      "explanation": "Were it not for é a forma invertida de If it were not for."
+    },
+    {
+      "category": "grammar",
+      "prompt": "Enfatize o grau de confusão.",
+      "sentence": "Such ___ the confusion that nobody moved.",
+      "options": [
+        "was",
+        "did",
+        "had"
+      ],
+      "correct": 0,
+      "explanation": "Such was the confusion inverte o sujeito e o verbo para realçar a intensidade."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Descreva uma vitória obtida a um custo excessivo.",
+      "sentence": "It was a ___ victory.",
+      "options": [
+        "resounding",
+        "Pyrrhic",
+        "landslide"
+      ],
+      "correct": 1,
+      "explanation": "Uma Pyrrhic victory custa tanto que põe em questão o benefício da vitória."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Caracterize um argumento convincente só na aparência.",
+      "sentence": "The reasoning was plausible but ___.",
+      "options": [
+        "cogent",
+        "airtight",
+        "specious"
+      ],
+      "correct": 2,
+      "explanation": "Specious descreve algo que parece correto, mas engana."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Diga que uma decisão criou um precedente.",
+      "sentence": "The ruling ___ a precedent.",
+      "options": [
+        "set",
+        "laid out",
+        "drew"
+      ],
+      "correct": 0,
+      "explanation": "Set a precedent é estabelecer um precedente."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Indique que a proposta contradiz a política vigente.",
+      "sentence": "It runs ___ to current policy.",
+      "options": [
+        "abreast",
+        "counter",
+        "along"
+      ],
+      "correct": 1,
+      "explanation": "Run counter to significa contrariar um princípio ou uma tendência."
+    },
+    {
+      "category": "vocabulary",
+      "prompt": "Destaque a diferença sutil entre os termos.",
+      "sentence": "The distinction is a matter of ___.",
+      "options": [
+        "haste",
+        "consensus",
+        "nuance"
+      ],
+      "correct": 2,
+      "explanation": "Nuance descreve uma diferença sutil de sentido ou tom."
+    }
+  ]
+}
