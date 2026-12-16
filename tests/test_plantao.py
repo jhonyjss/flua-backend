@@ -828,6 +828,14 @@ def test_summary_keeps_one_bounded_open_question_without_the_transcript(client, 
     assert "só faltou responder ao convite final, use null" in body["input"][0]["content"]
 
 
+def test_an_open_question_with_a_year_range_is_kept(client, auth_headers, mock_transport):
+    store = []
+    raw = {**SUMMARY, "pendingQuestion": "Contava o emprego de 2015-2023 e parou no motivo da saída"}
+    mock_transport(_summary_backend(store, model_says=raw, plan_level="pro_monthly"))
+    answer = _summarize(client, auth_headers).json()
+    assert answer["pendingQuestion"] == "Contava o emprego de 2015-2023 e parou no motivo da saída"
+
+
 @pytest.mark.parametrize("pending", [
     None, " \n ", {"bad": "note"}, 7, "Contato ana@example.org", "Telefone (11) 90000-0000",
 ])
@@ -1246,6 +1254,20 @@ def test_only_the_latest_matching_open_question_survives_the_history_cap(client,
     assert "sobre o ponto em aberto, em inglês" in prompt
     assert SAME_TOPIC_RULE not in prompt
     assert sum(map(len, _history_lines(prompt))) <= 1500
+
+
+def test_with_an_open_question_flua_still_does_not_repeat_old_subjects(client, auth_headers, mock_transport):
+    store = [_row(1, topic="Trabalho", summary={**SUMMARY, "pendingQuestion": "Motivo de sair da padaria"})]
+    prompt = _instructions_on("Trabalho", store, client, auth_headers, mock_transport)
+    assert "Motivo de sair da padaria" in prompt
+    assert "Depois dela, não repita assunto já conversado, a não ser que o aluno peça." in prompt
+
+
+def test_the_one_correction_rules_keep_the_no_recap_guard_and_the_language_switch(client, auth_headers, mock_transport):
+    prompt = _instructions_on("Trabalho", [], client, auth_headers, mock_transport)
+    assert "Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez." in prompt
+    assert "Se mudou de idioma, siga a seção Troca de idioma." in prompt
+    assert "siga a escolha do aluno" not in prompt
 
 
 @pytest.mark.parametrize("latest", [{}, {"pendingQuestion": None}, {"pendingQuestion": " "}])

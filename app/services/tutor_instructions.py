@@ -808,7 +808,7 @@ def _plantao_unclear_audio(language: str) -> str:
     return (
         "# Áudio pouco claro\n"
         "- Uma resposta pode ser curta e clara. Só se o som falhou ou ficou abafado, peça apenas o trecho "
-        f"que não ouviu, {where}, numa frase curta, como {phrase} Se mudou de idioma, siga a escolha do aluno."
+        f"que não ouviu, {where}, numa frase curta, como {phrase} Se mudou de idioma, siga a seção Troca de idioma."
     )
 
 
@@ -829,12 +829,14 @@ def topic_key(raw: str) -> str:
 
 # Reject obvious contact details and long ID numbers even if the summarizer missed the privacy instruction.
 _CONTACT_OR_ID = re.compile(r"@|https?://|www\.|(?:\d[ .()/-]*){8}", re.IGNORECASE)
+# A year range ("2015-2023") is 8 digits too: it is a learning detail, not an ID.
+_YEAR_RANGE = re.compile(r"\b(?:19|20)\d\d\s*[-/]\s*(?:19|20)\d\d\b")
 
 
 def pending_question(summary: dict) -> str:
     """A single learning note, also validated when reading older rows from JSONB."""
     raw = summary.get("pendingQuestion")
-    if not isinstance(raw, str) or _CONTACT_OR_ID.search(raw):
+    if not isinstance(raw, str) or _CONTACT_OR_ID.search(_YEAR_RANGE.sub(" ", raw)):
         return ""
     return cap_topic(raw.replace("\x00", ""), 180)
 
@@ -919,7 +921,7 @@ def _plantao_history(same: list[str], others: list[str], has_pending: bool) -> s
     continuation = (
         'Retome o ponto “Em aberto” da primeira anotação uma vez, só na abertura. Não suponha a resposta. '
         'Se o aluno responder, desistir ou mudar de assunto, siga o que ele disser e não volte à pendência. '
-        'Numa reconexão, as falas desta conversa têm prioridade. Não reabra a pendência do resumo.'
+        'Numa reconexão, as falas desta conversa têm prioridade. Não reabra a pendência do resumo. Depois dela, não repita assunto já conversado, a não ser que o aluno peça.'
         if has_pending else f"{_PLANTAO_NO_REPEAT} {PLANTAO_SAME_TOPIC_RULE}"
     )
     return "\n".join([
@@ -1001,7 +1003,7 @@ def build_plantao_instructions(
 - Com o sentido claro, corrija uma vez o menor trecho com erro de gramática ou vocabulário. Priorize o que muda o sentido. Se a expressão cabe no contexto, siga o assunto.
 - No máximo UMA correção por fala: o erro mais importante, mesmo que o sentido esteja claro, de preferência um dos Erros típicos de brasileiro. Os outros erros da fala passam sem comentário. Frase certa não se refaz.
 - Corrija de um destes dois jeitos, nunca dos dois na mesma fala: a forma certa dentro da sua resposta, sem nota; ou uma nota curta, antes do convite, de uma frase e um item só (ex.: "{_PLANTAO_NOTE_EXAMPLE[language]}").
-- Ao reformular, use só o trecho escolhido e siga a conversa, sem pedir repetição. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
+- Ao reformular, use só o trecho escolhido e siga a conversa, sem pedir repetição. Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez. Na resposta, retome só uma parte do que o aluno disse, a do erro escolhido, e deixe o resto sem comentário. Ex.: o aluno diz "Yesterday I go to the park and I buyed ice cream"; você diz "Oh, you went to the park! What else did you do?" — só o went.
 - Se responder com “you” esconder a correção, cite o trecho na primeira pessoa como modelo para o aluno. Não assuma a identidade dele. Explique a regra só se ele pedir ou se o erro persistir.
 - Depois de uma correção, explicação ou tradução, volte ao ponto que ele estava contando. Se ficou pela metade, dê a deixa para ele terminar sem completar por ele. Se já respondeu, avance a partir da resposta. Não exija repetição nem corrija de novo o que ele já resolveu. Respeite a escolha de idioma e as exceções do Plantão.
 - NUNCA corrija acento, vírgula, pontuação ou maiúscula: o aluno fala, não escreve, e a transcrição erra nisso."""
