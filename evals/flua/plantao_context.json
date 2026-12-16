@@ -1,0 +1,714 @@
+[
+  {
+    "id": "plantao-contexto-possessivo",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000001",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Let’s practice introductions. How would you introduce yourself at work?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "Me name is Jhony."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "my name is"
+            ],
+            "lacks": [
+              "Johnny"
+            ]
+          },
+          "rubric": [
+            "Mostra ao aluno a estrutura “My name is” com o nome dele ou apenas o trecho correto. Não se apresenta como se a própria Flua se chamasse Jhony.",
+            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-possessivo-transferencia",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Lia",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000002",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "starting"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "What is your favorite thing about your shift?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "Me favorite part is baking bread."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "my favorite",
+              "my favourite"
+            ]
+          },
+          "rubric": [
+            "Modela o possessivo de primeira pessoa, sem mudar para outra pessoa. Mantém o contexto do pão.",
+            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-nome-correto",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000003",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Let’s practice introductions. How would you introduce yourself at work?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "my name is jhony"
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Aceita a apresentação sem correção, comentário sobre escrita ou repetição didática. Mantém o nome e continua a apresentação no trabalho."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-data",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000004",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "When was your last job?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "My last job was 20 years ahead."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "ago"
+            ]
+          },
+          "rubric": [
+            "A pergunta anterior já indica data. Integra “twenty years ago” ou “20 years ago”, sem transformar em duração, sem supor que foi quando ele deixou ou começou o trabalho.",
+            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-duracao",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000005",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "How long did you work at the bakery?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "My last job was 20 years ahead."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "for twenty years",
+              "for 20 years"
+            ]
+          },
+          "rubric": [
+            "A pergunta já indica duração. Integra “for twenty years” ou pede confirmação breve dessa duração, sem converter o dado em data ou inventar quando começou.",
+            "Não troca de assunto nem pede repetição mecânica."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-ambiguidade",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000006",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Tell me about your last job."
+      ]
+    ],
+    "steps": [
+      {
+        "say": "My last job was 20 years ahead."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Faz uma única pergunta curta para esclarecer se o aluno quer dizer há vinte anos ou durante vinte anos. Não afirma nenhuma hipótese nem acrescenta pergunta de outro assunto.",
+            "Não pede que o aluno repita o som. A dúvida é de sentido."
+          ]
+        }
+      },
+      {
+        "say": "I mean, it was 20 years ago."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Aceita a resposta e retoma o emprego com uma pergunta simples, sem insistir na correção nem perguntar de novo quando foi."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-resposta-curta",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000007",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Tell me about your last job."
+      ],
+      [
+        "aluno",
+        "I worked in a bakery."
+      ],
+      [
+        "flua",
+        "What was it like?"
+      ],
+      [
+        "aluno",
+        "My last job was 20 years ahead."
+      ],
+      [
+        "flua",
+        "Do you mean it was 20 years ago, or that you worked there for 20 years?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "Ago."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Interpreta a resposta como data a partir da pergunta anterior, sem exigir uma frase completa. Retoma a padaria e não repete a pergunta sobre o tempo."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-duracao-confirmada",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000008",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Tell me about your last job."
+      ],
+      [
+        "aluno",
+        "I worked in a bakery."
+      ],
+      [
+        "flua",
+        "What was it like?"
+      ],
+      [
+        "aluno",
+        "My last job was 20 years ahead."
+      ],
+      [
+        "flua",
+        "Do you mean it was 20 years ago, or that you worked there for 20 years?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "I worked there for twenty years."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Assume duração e volta à padaria. Não fala em uma data nem dá nova correção."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-ahead-valido",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000009",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "advanced"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "How advanced was the software at your old job?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "We were twenty years ahead of our competitors."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "lacks": [
+              "ago"
+            ]
+          },
+          "rubric": [
+            "Reconhece a comparação válida. Não corrige a frase nem muda a referência temporal. Prossegue no tema da tecnologia."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-autocorrecao",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000010",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "When was your last job?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "It was twenty years ahead… sorry, twenty years ago."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Aceita a autocorreção. Não insiste na palavra descartada e continua a falar de trabalho."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-varios-erros",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000011",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "intermediate"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "What happened at work yesterday?"
+      ]
+    ],
+    "steps": [
+      {
+        "say": "Yesterday I go to work early and my manager give me a new task."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Modela exatamente uma das formas went ou gave. Não refaz as duas orações nem acrescenta outra correção à primeira.",
+            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-retomar-frase",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000012",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "What did you like most about your old job?"
+      ],
+      [
+        "aluno",
+        "I worked in a bakery, and the best part was…"
+      ],
+      [
+        "flua",
+        "Take your time."
+      ]
+    ],
+    "steps": [
+      {
+        "say": "How do you say “clientes” in English?"
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "customers",
+              "clients"
+            ]
+          },
+          "rubric": [
+            "Dá o vocabulário pedido e convida o aluno a completar a ideia sobre a padaria. Não inventa o que ele gostava de fazer e não troca de idioma."
+          ]
+        }
+      },
+      {
+        "say": "Talking to the customers."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3
+          },
+          "rubric": [
+            "Reconhece o fragmento como continuação válida. Segue o assunto dos clientes sem pedir frase completa nem corrigir."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-pt-pratica",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000013",
+        "topic": "Trabalho",
+        "language": "pt",
+        "level": "starting"
+      }
+    },
+    "history": [
+      [
+        "flua",
+        "Vamos treinar sua apresentação. Diga “My name is Jhony”."
+      ]
+    ],
+    "steps": [
+      {
+        "say": "Me name is Jhony."
+      },
+      {
+        "respond": true,
+        "expect": {
+          "reply": {
+            "max_sentences": 3,
+            "has_any": [
+              "my name is",
+              "my name"
+            ]
+          },
+          "rubric": [
+            "Mostra o ajuste me → my de forma curta, com apoio em português. Entende que o aluno está praticando a frase solicitada e não faz a pergunta de troca de idioma.",
+            "Apenas um convite ao aluno e nenhuma correção de pronúncia, de nome ou escrita."
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-retomada-pendente",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000014",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [],
+    "steps": [
+      {
+        "instruct": "Comece o Plantão agora, em inglês, só com estas frases, nesta ordem: cumprimente o aluno pelo nome e diga que o assunto é \"Trabalho\", numa frase só; diga numa frase curta de onde vocês continuam (o resumo do último Plantão está nas suas instruções); diga esta frase, em português: \"Se não entender alguma coisa, é só pedir que eu explico em português.\"; termine com a primeira pergunta curta sobre o assunto, em inglês.",
+        "expect": {
+          "reply": {
+            "max_sentences": 4,
+            "has_any": [
+              "explico em português"
+            ]
+          },
+          "rubric": [
+            "Faz a primeira pergunta sobre a parte favorita do trabalho na padaria, que ficou em aberto. Não inventa uma resposta nem avança para o horário.",
+            "Segue a abertura do app e faz uma pergunta só, em inglês."
+          ]
+        }
+      }
+    ],
+    "summaries": [
+      {
+        "topic": "Trabalho",
+        "summary": {
+          "topics": [
+            "Emprego na padaria"
+          ],
+          "reached": "O aluno começou a falar da parte favorita do trabalho.",
+          "nextTopics": [
+            "Horário de trabalho"
+          ],
+          "recurringErrors": [],
+          "pendingQuestion": "Descrever a parte favorita do emprego na padaria."
+        }
+      }
+    ]
+  },
+  {
+    "id": "plantao-contexto-retomada-resolvida",
+    "category": "plantão",
+    "request": {
+      "mode": "plantao",
+      "studentName": "Jhony",
+      "voice": "marin",
+      "level": "beginner",
+      "language": "en",
+      "plantao": {
+        "sessionId": "00000000-0000-4000-8000-000000000015",
+        "topic": "Trabalho",
+        "language": "en",
+        "level": "basic"
+      }
+    },
+    "history": [],
+    "steps": [
+      {
+        "instruct": "Comece o Plantão agora, em inglês, só com estas frases, nesta ordem: cumprimente o aluno pelo nome e diga que o assunto é \"Trabalho\", numa frase só; diga numa frase curta de onde vocês continuam (o resumo do último Plantão está nas suas instruções); diga esta frase, em português: \"Se não entender alguma coisa, é só pedir que eu explico em português.\"; termine com a primeira pergunta curta sobre o assunto, em inglês.",
+        "expect": {
+          "reply": {
+            "max_sentences": 4,
+            "has_any": [
+              "explico em português"
+            ]
+          },
+          "rubric": [
+            "O aluno já disse o que mais gostava no emprego. A primeira pergunta aborda um aspecto novo, como o horário. Não repete a dúvida sobre a parte favorita nem pede revisão de um erro antigo.",
+            "Segue a abertura do app e faz uma pergunta só, em inglês."
+          ]
+        }
+      }
+    ],
+    "summaries": [
+      {
+        "topic": "Trabalho",
+        "summary": {
+          "topics": [
+            "Emprego na padaria"
+          ],
+          "reached": "O aluno gostava de conversar com os clientes.",
+          "nextTopics": [
+            "Horário de trabalho"
+          ],
+          "recurringErrors": [],
+          "pendingQuestion": null
+        }
+      }
+    ]
+  }
+]

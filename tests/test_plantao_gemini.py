@@ -420,8 +420,27 @@ def test_the_plantao_token_adds_a_voice_note_as_its_own_instruction_part(
     assert parts[0]["text"] == res.json()["instructions"]
     note = parts[1]["text"]
     assert "native speaker from the United States" in note and "American accent" in note
-    assert "Brazilian Portuguese" in note and "go back to English" in note
+    assert "Brazilian Portuguese" in note and "language choice" in note
+    assert "follows the Troca de idioma section: ask before you switch" in note
+    assert "Respect the learner's" not in note
+    assert "go back to English" not in note
     assert note not in res.json()["instructions"]
+
+
+@pytest.mark.parametrize(("language", "ask_in"), [("en", "em inglês"), ("pt", "em português")])
+def test_gemini_picks_up_an_unfinished_thought(client, auth_headers, mock_transport, listed, language, ask_in):
+    calls = []
+    row = _row(1, topic="Trabalho", summary={"pendingQuestion": "A parte favorita do emprego na padaria."})
+    mock_transport(_backend(calls, store=[row]))
+    res = _start(client, auth_headers, plantao={"language": language, "topic": "Trabalho"})
+    assert res.json()["provider"] == "gemini"
+    prompt = _token_instructions(calls)
+    assert prompt.count("A parte favorita do emprego na padaria.") == 1
+    assert "faça só UMA pergunta curta para distinguir os sentidos" in prompt
+    assert "a versão final de uma autocorreção" in prompt
+    opening = prompt.split("# Como começar", 1)[1]
+    assert f"sobre o ponto em aberto, {ask_in}" in opening
+    assert "lado novo" not in opening
 
 
 def test_a_portuguese_plantao_has_a_voice_note_that_leads_in_portuguese(client, auth_headers, mock_transport, listed):

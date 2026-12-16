@@ -40,8 +40,9 @@ PLANTAO_TOKEN_TIMEOUT_S = 5.0
 PLANTAO_VOICE_NOTES = {
     "en": (
         "Voice: speak English like a native speaker from the United States, with an American accent. "
-        "When you explain in Portuguese, speak natural Brazilian Portuguese, then go back to English "
-        "with the American accent."
+        "When you explain in Portuguese, speak natural Brazilian Portuguese. The learner's language choice "
+        "follows the Troca de idioma section: ask before you switch. Use the American accent whenever you speak "
+        "English."
     ),
     "pt": (
         "Voice: speak natural Brazilian Portuguese. When you say English words or phrases, "

@@ -52,6 +52,8 @@ class PlantaoSummary(BaseModel):
     reached: str
     nextTopics: list[str]
     recurringErrors: list[str]
+    # Older summaries have no open question. Never keep a verbatim transcript here.
+    pendingQuestion: str | None = Field(default=None, max_length=180)
 
 
 class PlantaoTime(BaseModel):

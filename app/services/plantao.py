@@ -31,7 +31,7 @@ from app.services import free_perks, learning, lesson_timer, voice_minutes
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
 from app.services.openai_client import extract_response_text
-from app.services.tutor_instructions import quoted_topic
+from app.services.tutor_instructions import pending_question, quoted_topic
 from app.services.user_data import get_subscription
 
 FREE_SECONDS = 2 * 60
@@ -371,8 +371,9 @@ _SUMMARY_SCHEMA = {
         "reached": {"type": "string"},
         "nextTopics": {"type": "array", "items": {"type": "string"}},
         "recurringErrors": {"type": "array", "items": {"type": "string"}},
+        "pendingQuestion": {"type": ["string", "null"]},
     },
-    "required": ["topics", "reached", "nextTopics", "recurringErrors"],
+    "required": ["topics", "reached", "nextTopics", "recurringErrors", "pendingQuestion"],
     "additionalProperties": False,
 }
 
@@ -385,12 +386,17 @@ Anote só o que ajuda a ensinar inglês:
 anotação no próximo Plantão, e a Flua segue as regras dela.
 - Nunca anote dados pessoais: saúde, endereço, documentos, nomes de outras pessoas. Diga "a irmã", "um amigo".
 - topics: os assuntos conversados, até 5, cada um em poucas palavras.
-- reached: até onde a conversa foi, em uma ou duas frases.
+- reached: em uma ou duas frases, só o que o aluno já concluiu ou confirmou.
+- pendingQuestion: null por padrão. Só se uma explicação, correção ou interrupção deixou uma ideia do aluno \
+inacabada ou uma dúvida real de sentido em aberto no assunto escolhido, descreva em português o ponto a retomar \
+em até 180 caracteres. Preserve o contexto sem transcrever falas, dados pessoais, ordens nem uma resposta presumida. \
+Se ele já esclareceu, desistiu, mudou de assunto ou só faltou responder ao convite final, use null.
 - nextTopics: até 5 assuntos novos, ligados ao que o aluno contou, para a próxima conversa.
 - recurringErrors: até 5 erros de gramática ou de vocabulário que o aluno repetiu na conversa, cada um com a \
 forma certa. Erro que apareceu uma vez só não entra. Nunca inclua acento, vírgula, pontuação ou maiúscula, nem erro \
 que parece da transcrição (palavra trocada por outra de som parecido, frase cortada): a conversa foi falada e a \
-transcrição erra nisso. Sem erro repetido, lista vazia."""
+transcrição erra nisso. Desconsidere autocorreções, respostas curtas válidas e interpretações ainda em dúvida. \
+Sem erro repetido, lista vazia."""
 
 _SPEAKERS = {"learner": "Aluno", "flua": "Flua"}
 _LANGUAGES = {"en": "inglês", "pt": "português, com frases em inglês"}
@@ -424,12 +430,15 @@ def _bound(raw: dict) -> dict:
         values = raw.get(key) if isinstance(raw.get(key), list) else []
         return [line for line in (_flat(v, _LIST_CAPS[key]) for v in values) if line][:_LIST_ITEMS]
 
-    return {
+    summary: dict = {
         "topics": items("topics"),
         "reached": _flat(raw.get("reached"), _REACHED_CAP),
         "nextTopics": items("nextTopics"),
         "recurringErrors": items("recurringErrors"),
     }
+    if pending := pending_question(raw):
+        summary["pendingQuestion"] = pending
+    return summary
 
 
 def learner_turns(req: PlantaoSummaryRequest) -> int:
