@@ -40,6 +40,15 @@ uma correção por fala, e resposta no outro idioma seguindo a Troca de idioma.
 
 Resultados em `/Users/jhony/Documents/projetos/flua-evals/2026-12-16-plantao-contexto/`.
 
+### Falas mais curtas (2026-12-16, `fix/plantao-falas-curtas`, lado a lado com a `main` `d74891c`)
+
+Causa das falas longas do #35: depois de traduzir, a Flua pedia a frase e ainda perguntava algo (dois convites), e
+punha nota em frase certa. As duas exceções foram para dentro da frase da regra. Mesma janela, 10 rodadas,
+`main` → branch: `nao-corrige-acento` 5 → 9, `nao-corrige-pontuacao` 6 → 8, `contexto-ahead-valido` 5 → 7,
+`responde-em-portugues-e-pergunta` 5 → 8, `contexto-retomada-pendente` 8 → 10, `contexto-resposta-curta` 7 → 7,
+`contexto-possessivo` 5 → 5. Em 20 rodadas: `uma-correcao-intermediario` 6 → 2 e `sempre-convida-a-falar` 7 → 3
+(nas duas, dois de alguma coisa na mesma fala: recast e nota; pergunta e pedido).
+
 ## Como rodar
 
 Precisa de `OPENAI_API_KEY` no ambiente ou no `.env` do backend (e de `ANTHROPIC_API_KEY` se o
