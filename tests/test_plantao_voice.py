@@ -366,7 +366,7 @@ def test_plantao_uses_the_question_to_tell_a_word_choice_from_an_audio_problem(
     assert "o sentido indicado pela pergunta anterior" in rules
     assert "UMA pergunta curta para distinguir os sentidos e espere" in rules
     assert "a versão final de uma autocorreção" in rules
-    assert "cite o trecho na primeira pessoa" in rules
+    assert "com o trecho na primeira pessoa" in rules  # wording changed in PR #36; same rule, no "modelo"
     assert "Se já respondeu, avance a partir da resposta" in rules
     assert "sem completar por ele" in rules
     assert "Me name is" not in prompt and "20 years ahead" not in prompt
