@@ -136,6 +136,32 @@ def test_plantao_cases_build_the_apps_session_with_the_summaries_they_carry():
     assert "Viagem para Lisboa" in without["instructions"]
 
 
+def test_plantao_context_cases_distinguish_a_pending_question_from_a_finished_topic():
+    cases = [case for key, case in CASE.items() if key.startswith("plantao-contexto-")]
+    assert len(cases) == 15
+    assert sum("expect" in step for case in cases for step in case["steps"]) == 17
+    for suffix in ("pendente", "resolvida"):
+        case = CASE[f"plantao-contexto-retomada-{suffix}"]
+        assert case["steps"][0]["instruct"] == C.plantao_opening("en", topic="Trabalho", summary=True)
+        _, config = build_session(case)
+        assert ("Em aberto:" in config["instructions"]) == (suffix == "pendente")
+
+
+@pytest.mark.parametrize(("suffix", "missed"), [
+    ("possessivo", "Welcome! Where do you work?"),
+    ("data", "So you worked there for twenty years?"),
+    ("duracao", "That was twenty years ago?"),
+    ("ahead-valido", "You mean twenty years ago."),
+])
+def test_context_cases_reject_skipped_or_wrong_corrections_even_if_the_judge_passes_them(
+    mock_transport, suffix, missed,
+):
+    all_passed_judge(mock_transport)
+    connect, _ = fake_connect([say(missed)])
+    result = asyncio.run(run_case(CASE[f"plantao-contexto-{suffix}"], runs=1, connect=connect, judge=judge))
+    assert result.failures and not result.errors
+
+
 def test_the_one_correction_case_is_not_the_prompts_own_example():
     # The prompt's example is "Yesterday I go to the park and I buyed ice cream": a case that copies it measures
     # recall of the example, not the rule.

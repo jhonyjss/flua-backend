@@ -119,7 +119,7 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
 
 
 router.add_api_route(
-    "/summaries", summaries, methods=["POST"], response_model=PlantaoSummary,
+    "/summaries", summaries, methods=["POST"], response_model=PlantaoSummary, response_model_exclude_none=True,
     responses={204: {"description": "Too short: no summary"}}, route_class_override=_SummaryRoute,
 )
 

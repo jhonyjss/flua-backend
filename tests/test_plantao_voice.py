@@ -355,6 +355,23 @@ def test_the_one_correction_is_the_most_important_error_typical_ones_first(
     assert "Só corrija erro que muda o sentido" not in instructions
 
 
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_plantao_uses_the_question_to_tell_a_word_choice_from_an_audio_problem(
+    client, auth_headers, mock_transport, language,
+):
+    prompt = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    audio = _section(prompt, "Áudio pouco claro")
+    assert "Uma resposta pode ser curta e clara" in audio and "apenas o trecho" in audio
+    rules = _section(prompt, "Correção")
+    assert "o sentido indicado pela pergunta anterior" in rules
+    assert "UMA pergunta curta para distinguir os sentidos e espere" in rules
+    assert "a versão final de uma autocorreção" in rules
+    assert "cite o trecho na primeira pessoa" in rules
+    assert "Se já respondeu, avance a partir da resposta" in rules
+    assert "sem completar por ele" in rules
+    assert "Me name is" not in prompt and "20 years ahead" not in prompt
+
+
 def test_the_app_lesson_keeps_its_correction_rules(client, auth_headers, mock_transport):
     # Q1: only the Plantão changes. A leakage guard: it passes before the change too, and fails if the rule spreads.
     guided = _minted_session(client, auth_headers, mock_transport, GUIDED_BODY)["instructions"]

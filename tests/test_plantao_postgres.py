@@ -81,6 +81,17 @@ def test_deleting_the_account_takes_its_summaries_and_free_minutes():
     assert sql("select user_id || ' ' || consumed_seconds from public.plantao_free_minutes") == f"{BIA} 30"
 
 
+def test_optional_question_coexists_with_a_legacy_summary_without_a_migration():
+    sql(_summary(ANA, "00000000-0000-0000-0000-000000000001"))
+    sql(_summary(BIA, "00000000-0000-0000-0000-000000000002"))
+    sql("update public.plantao_summaries set summary = summary || "
+        f"jsonb_build_object('pendingQuestion', 'Parte favorita do trabalho') where user_id = '{ANA}'")
+    assert sql(f"select summary->>'pendingQuestion' from public.plantao_summaries where user_id = '{ANA}'") == (
+        "Parte favorita do trabalho"
+    )
+    assert sql(f"select summary ? 'pendingQuestion' from public.plantao_summaries where user_id = '{BIA}'") == "f"
+
+
 def test_one_summary_per_session_of_an_account():
     session = "00000000-0000-0000-0000-000000000001"
     sql(_summary(ANA, session))

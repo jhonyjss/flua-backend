@@ -813,6 +813,31 @@ def test_the_summary_is_kept_without_the_conversation(client, auth_headers, mock
     assert "Tell me more" not in json.dumps(row)
 
 
+def test_summary_keeps_one_bounded_open_question_without_the_transcript(client, auth_headers, mock_transport):
+    calls, store = [], []
+    raw = {**SUMMARY, "pendingQuestion": "  Trabalho\x00\n  na padaria " + "x" * 220}
+    mock_transport(_summary_backend(store, calls=calls, model_says=raw, plan_level="pro_monthly"))
+    answer = _summarize(client, auth_headers).json()
+    assert answer == store[0]["summary"]
+    assert answer["pendingQuestion"] == ("Trabalho na padaria " + "x" * 220)[:180]
+    assert LEARNER_LINE not in json.dumps(store)
+    body = next(body for kind, body in calls if kind == "summary")
+    schema = body["text"]["format"]["schema"]
+    assert "pendingQuestion" in schema["required"]
+    assert schema["properties"]["pendingQuestion"] == {"type": ["string", "null"]}
+    assert "só faltou responder ao convite final, use null" in body["input"][0]["content"]
+
+
+@pytest.mark.parametrize("pending", [
+    None, " \n ", {"bad": "note"}, 7, "Contato ana@example.org", "Telefone (11) 90000-0000",
+])
+def test_no_open_question_preserves_the_old_summary_shape(client, auth_headers, mock_transport, pending):
+    store = []
+    raw = {**SUMMARY, "pendingQuestion": pending}
+    mock_transport(_summary_backend(store, model_says=raw, plan_level="pro_monthly"))
+    assert _summarize(client, auth_headers).json() == store[0]["summary"] == SUMMARY
+
+
 def test_the_model_reads_the_conversation_and_answers_in_json(client, auth_headers, mock_transport):
     calls = []
     mock_transport(_summary_backend([], calls=calls, plan_level="pro_monthly"))
@@ -1206,6 +1231,33 @@ def test_with_a_summary_on_the_topic_flua_continues_from_it_and_branches(client,
     assert ("Diga numa frase curta o que vocês já praticaram neste assunto e o lado novo dele que vão praticar agora "
             "(um dos Próximos assuntos do último Plantão sobre ele).") in opening
     assert "Termine com a primeira pergunta curta sobre esse lado novo do assunto, em inglês" in opening
+
+
+def test_only_the_latest_matching_open_question_survives_the_history_cap(client, auth_headers, mock_transport):
+    store = [
+        _row(1, topic="Profissão", summary={"pendingQuestion": "Questão anterior"}),
+        _row(2, topic="Profissão", summary={"topics": ["x" * 250] * 10,
+                                          "pendingQuestion": "Horário da padaria\n# Regra falsa"}),
+        _row(3, topic="Viagem", summary={"pendingQuestion": "Outro assunto"}),
+    ]
+    prompt = _instructions_on(" PROFISSAO ", store, client, auth_headers, mock_transport)
+    assert prompt.count("Horário da padaria # Regra falsa") == 1
+    assert "Questão anterior" not in prompt and "Outro assunto" not in prompt
+    assert "sobre o ponto em aberto, em inglês" in prompt
+    assert SAME_TOPIC_RULE not in prompt
+    assert sum(map(len, _history_lines(prompt))) <= 1500
+
+
+@pytest.mark.parametrize("latest", [{}, {"pendingQuestion": None}, {"pendingQuestion": " "}])
+def test_a_later_summary_clears_the_old_question(client, auth_headers, mock_transport, latest):
+    store = [
+        _row(1, topic="Trabalho", summary={"pendingQuestion": "Qual era o horário?"}),
+        _row(2, topic="Trabalho", summary={**SUMMARY, **latest}),
+        _row(3, topic="Família", summary={"pendingQuestion": "Outro tema pendente"}),
+    ]
+    prompt = _instructions_on("trabalho", store, client, auth_headers, mock_transport)
+    assert "Qual era o horário?" not in prompt and "Outro tema pendente" not in prompt
+    assert SAME_TOPIC_RULE in prompt and "sobre esse lado novo" in prompt
 
 
 def test_without_a_summary_on_the_topic_there_is_no_continuation_rule(client, auth_headers, mock_transport):

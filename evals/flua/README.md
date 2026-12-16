@@ -3,6 +3,24 @@
 Avaliação de regressão do prompt de voz (etapa 2a, `docs/flua-tutor/02-medir-e-enxugar.md` no
 repo `flueai`). Nenhuma mudança de prompt entra sem rodar aqui contra o baseline.
 
+## Correção e retomada do Plantão
+
+Os 15 cenários em [plantao_context.json](plantao_context.json) incluem 17 respostas. A mesma frase sobre
+o último emprego aparece depois de perguntas sobre data, duração e de uma pergunta aberta. Compare a
+correção, a pergunta de esclarecimento e o retorno ao assunto. O controle com *ahead of our competitors*
+deve continuar sem correção. Há também controles de autocorreção e de dúvida já resolvida.
+
+Para verificar os casos sem rede nem créditos, execute `python -m pytest tests/test_flua_eval.py tests/test_plantao*.py`.
+Os testes conferem a montagem dos prompts, as regras objetivas e as respostas simuladas. Os testes de banco
+requerem PostgreSQL isolado conforme descrito em `tests/test_plantao_postgres.py`.
+
+O avaliador abaixo usa texto na OpenAI. Para uma futura avaliação de voz, use `history` e `steps` como
+roteiro em cada provedor, mantendo o nível e o idioma. Anote separadamente a fala ouvida, a legenda e
+o ponto salvo no resumo. Compare pausas de 1 e 2 segundos, “Ago”, “Yes”, eco, troca de idioma e queda
+da conexão antes e depois da confirmação. Repita em iOS e Android, com fones e alto-falante. Verifique
+se a resposta começa uma só vez, se a correção ajuda e se o aluno consegue terminar a ideia. Registre
+a espera até o primeiro áudio e os cortes. Uma simulação local não mede a qualidade de voz do modelo.
+
 ## Como rodar
 
 Precisa de `OPENAI_API_KEY` no ambiente ou no `.env` do backend (e de `ANTHROPIC_API_KEY` se o
