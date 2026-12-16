@@ -40,6 +40,25 @@ uma correção por fala, e resposta no outro idioma seguindo a Troca de idioma.
 
 Resultados em `/Users/jhony/Documents/projetos/flua-evals/2026-12-16-plantao-contexto/`.
 
+### Falas mais curtas (2026-12-16, `fix/plantao-falas-curtas`, lado a lado com a `main` `d74891c`)
+
+Causa das falas longas do #35: depois de traduzir, a Flua pedia a frase e ainda perguntava algo (dois convites), e
+punha nota em frase certa. As duas exceções foram para dentro da frase da regra. Com `a89f914`, mesma janela, 10 rodadas,
+`main` → branch: `nao-corrige-acento` 5 → 9, `nao-corrige-pontuacao` 6 → 8, `contexto-ahead-valido` 5 → 7,
+`responde-em-portugues-e-pergunta` 5 → 8, `contexto-retomada-pendente` 8 → 10, `contexto-resposta-curta` 7 → 7,
+`contexto-possessivo` 5 → 5. Em 20 rodadas: `uma-correcao-intermediario` 6 → 2 e `sempre-convida-a-falar` 7 → 3
+(nas duas, dois de alguma coisa na mesma fala: recast e nota; pergunta e pedido).
+Causa comum: uma frase-modelo extra ("You can say…") e o "cite o trecho … como modelo" do #35. Com `2ffe0e5`
+(frase certa sem versão melhorada; a nota fica no lugar da forma certa, sem "como modelo"), mesma janela, 10 rodadas,
+`main` → branch: `uma-correcao-intermediario` 4 → 6, `sempre-convida-a-falar` 1 → 1. No mesmo commit:
+`nao-corrige-acento` 5, `nao-corrige-pontuacao` 5, `responde-em-portugues-e-pergunta` 6, `contexto-ahead-valido` 8,
+`contexto-retomada-pendente` 10 (a `main` fez 5, 6, 5, 5 e 8 na janela anterior). O ruído entre janelas é do
+tamanho do efeito: compare só dentro da mesma janela.
+Com `10ecda1` (versão melhorada só se o aluno pedir), mesma janela, 10 rodadas, `main` → branch:
+`nao-corrige-acento` 7 → 10, `contexto-ahead-valido` 7 → 8, `sempre-convida-a-falar` 1 → 3,
+`uma-correcao-intermediario` 2 → 1. Somando as duas janelas de `2ffe0e5`/`10ecda1`: `uma-correcao-intermediario`
+6/20 → 7/20 e `sempre-convida-a-falar` 2/20 → 4/20: a troca de antes sumiu.
+
 ## Como rodar
 
 Precisa de `OPENAI_API_KEY` no ambiente ou no `.env` do backend (e de `ANTHROPIC_API_KEY` se o

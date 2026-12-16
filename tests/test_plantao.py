@@ -1274,6 +1274,20 @@ def test_the_one_correction_rules_keep_the_no_recap_guard_and_the_language_switc
     assert "Priorize o que muda o sentido" not in prompt
 
 
+def test_a_correct_sentence_gets_no_note_and_the_return_is_the_one_invitation(client, auth_headers, mock_transport):
+    # Eval 2026-12-16: Flua added a note to a correct sentence ("ahead of our competitors"), and after a translation
+    # she asked for the phrase and then asked a question too. Both rules sit inside the sentence they limit.
+    prompt = _instructions_on("Trabalho", [], client, auth_headers, mock_transport)
+    assert ("- Frase certa e expressão que cabe no contexto ficam sem correção, sem nota e sem versão melhorada, a não ser "
+            "que o aluno peça. No máximo UMA correção") in prompt
+    # Eval 2026-12-16 (PR #36): "como modelo" made her add a model phrase on top of the correction or the question.
+    assert "use a nota no lugar dela, com o trecho na primeira pessoa" in prompt
+    assert "como modelo" not in prompt.split("# Correção")[1].split("\n# ")[0]
+    assert ("o convite único da fala volta ao ponto que ele estava contando, menos quando o convite é a pergunta da "
+            "Troca de idioma") in prompt
+    assert "Depois de uma correção, explicação ou tradução, volte ao ponto" not in prompt
+
+
 @pytest.mark.parametrize("latest", [{}, {"pendingQuestion": None}, {"pendingQuestion": " "}])
 def test_a_later_summary_clears_the_old_question(client, auth_headers, mock_transport, latest):
     store = [
