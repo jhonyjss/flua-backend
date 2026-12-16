@@ -54,6 +54,10 @@ Causa comum: uma frase-modelo extra ("You can say…") e o "cite o trecho … co
 `nao-corrige-acento` 5, `nao-corrige-pontuacao` 5, `responde-em-portugues-e-pergunta` 6, `contexto-ahead-valido` 8,
 `contexto-retomada-pendente` 10 (a `main` fez 5, 6, 5, 5 e 8 na janela anterior). O ruído entre janelas é do
 tamanho do efeito: compare só dentro da mesma janela.
+Com `10ecda1` (versão melhorada só se o aluno pedir), mesma janela, 10 rodadas, `main` → branch:
+`nao-corrige-acento` 7 → 10, `contexto-ahead-valido` 7 → 8, `sempre-convida-a-falar` 1 → 3,
+`uma-correcao-intermediario` 2 → 1. Somando as duas janelas de `2ffe0e5`/`10ecda1`: `uma-correcao-intermediario`
+6/20 → 7/20 e `sempre-convida-a-falar` 2/20 → 4/20: a troca de antes sumiu.
 
 ## Como rodar
 
