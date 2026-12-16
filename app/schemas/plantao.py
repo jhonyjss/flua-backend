@@ -1,8 +1,9 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StrictBool, StringConstraints
 
+CorrectionMode = Literal["free", "teacher", "intensive", "review"]
 PlantaoLevel = Literal["starting", "basic", "intermediate", "advanced"]
 
 
@@ -42,6 +43,43 @@ class PlantaoSummaryRequest(BaseModel):
     language: Literal["en", "pt"]
     level: PlantaoLevel
     turns: list[PlantaoTurn] = Field(max_length=400)
+    includeAssessment: StrictBool = False
+    correctionMode: CorrectionMode = "teacher"
+
+
+Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=140)]
+Tip = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+
+
+class PlantaoHighlight(BaseModel):
+    phrase: Phrase
+    tip: Tip
+
+
+class PlantaoExercise(BaseModel):
+    question: Tip
+    options: list[Phrase] = Field(min_length=3, max_length=3)
+    answer: int = Field(strict=True, ge=0, le=2)
+
+
+class CorrectionDraft(BaseModel):
+    category: Literal["grammar", "vocabulary", "expression"]
+    said: Phrase
+    natural: Phrase
+    tip: Tip
+    exercise: PlantaoExercise
+
+
+class PlantaoCorrection(CorrectionDraft):
+    audioToken: str = Field(min_length=1)
+
+
+class PlantaoAssessment(BaseModel):
+    """Ephemeral, only in the authenticated response. Never part of a stored summary."""
+
+    highlight: PlantaoHighlight | None
+    nextStep: Tip
+    corrections: list[PlantaoCorrection] = Field(max_length=3)
 
 
 class PlantaoSummary(BaseModel):
@@ -54,6 +92,35 @@ class PlantaoSummary(BaseModel):
     recurringErrors: list[str]
     # Older summaries have no open question. Never keep a verbatim transcript here.
     pendingQuestion: str | None = Field(default=None, max_length=180)
+
+
+class PlantaoSummaryResponse(PlantaoSummary):
+    assessment: PlantaoAssessment | None = None
+
+
+class AssessmentCounts(BaseModel):
+    grammar: int = Field(strict=True, ge=0, le=3)
+    vocabulary: int = Field(strict=True, ge=0, le=3)
+    expression: int = Field(strict=True, ge=0, le=3)
+
+
+class PlantaoHistoryItem(BaseModel):
+    sessionId: UUID
+    createdAt: AwareDatetime
+    topic: str = Field(max_length=120)
+    level: PlantaoLevel
+    language: Literal["en", "pt"]
+    correctionMode: CorrectionMode | None
+    seconds: int | None
+    learnerTurns: int | None
+    counts: AssessmentCounts | None
+    reached: str
+    nextTopics: list[str]
+    recurringErrors: list[str]
+
+
+class PlantaoHistory(BaseModel):
+    items: list[PlantaoHistoryItem] = Field(max_length=30)
 
 
 class PlantaoTime(BaseModel):

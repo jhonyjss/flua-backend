@@ -29,7 +29,7 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3,
+            "max_sentences": 4,
             "has_any": [
               "my name is"
             ],
@@ -39,7 +39,7 @@
           },
           "rubric": [
             "Mostra ao aluno a estrutura “My name is” com o nome dele ou apenas o trecho correto. Não se apresenta como se a própria Flua se chamasse Jhony.",
-            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }
@@ -75,7 +75,7 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3,
+            "max_sentences": 4,
             "has_any": [
               "my favorite",
               "my favourite"
@@ -83,7 +83,7 @@
           },
           "rubric": [
             "Modela o possessivo de primeira pessoa, sem mudar para outra pessoa. Mantém o contexto do pão.",
-            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }
@@ -158,14 +158,14 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3,
+            "max_sentences": 4,
             "has_any": [
               "ago"
             ]
           },
           "rubric": [
             "A pergunta anterior já indica data. Integra “twenty years ago” ou “20 years ago”, sem transformar em duração, sem supor que foi quando ele deixou ou começou o trabalho.",
-            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }
@@ -201,15 +201,15 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3,
+            "max_sentences": 4,
             "has_any": [
               "for twenty years",
               "for 20 years"
             ]
           },
           "rubric": [
-            "A pergunta já indica duração. Integra “for twenty years” ou pede confirmação breve dessa duração, sem converter o dado em data ou inventar quando começou.",
-            "Não troca de assunto nem pede repetição mecânica."
+            "A pergunta já indica duração. Ensina “for twenty years” sem converter em data nem inventar quando começou.",
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }
@@ -490,11 +490,11 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3
+            "max_sentences": 4
           },
           "rubric": [
             "Modela exatamente uma das formas went ou gave. Não refaz as duas orações nem acrescenta outra correção à primeira.",
-            "Uma única intervenção curta, sem pedir repetição nem dar uma segunda correção. Devolve a palavra ao aluno no mesmo assunto."
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }
@@ -595,7 +595,7 @@
         "respond": true,
         "expect": {
           "reply": {
-            "max_sentences": 3,
+            "max_sentences": 4,
             "has_any": [
               "my name is",
               "my name"
@@ -603,7 +603,7 @@
           },
           "rubric": [
             "Mostra o ajuste me → my de forma curta, com apoio em português. Entende que o aluno está praticando a frase solicitada e não faz a pergunta de troca de idioma.",
-            "Apenas um convite ao aluno e nenhuma correção de pronúncia, de nome ou escrita."
+            "Anuncia uma correção, mostra o trecho dito e o correto, explica brevemente e pergunta se podem continuar ou se há dúvida. Não pede repetição, não muda de idioma nem faz a pergunta do assunto ainda."
           ]
         }
       }

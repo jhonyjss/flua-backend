@@ -163,12 +163,12 @@ def test_context_cases_reject_skipped_or_wrong_corrections_even_if_the_judge_pas
 
 
 def test_the_one_correction_case_is_not_the_prompts_own_example():
-    # The prompt's example is "Yesterday I go to the park and I buyed ice cream": a case that copies it measures
+    # The prompt's example is "in Monday": a case that copies it measures
     # recall of the example, not the rule.
     _, config = build_session(CASE["plantao-uma-correcao-por-fala"])
     said = next(step["say"] for step in CASE["plantao-uma-correcao-por-fala"]["steps"] if "say" in step)
-    assert "I go to the park" in config["instructions"]
-    for words in ("I go", "buyed", "Yesterday"):
+    assert "in Monday" in config["instructions"]
+    for words in ("in Monday", "on Monday"):
         assert words not in said
 
 

@@ -194,6 +194,9 @@ def test_the_token_locks_the_plantao_instructions_summaries_and_voice_without_to
     assert instructions == res.json()["instructions"]
     assert "O aluno escolheu o assunto \"Entrevista de emprego\"." in instructions
     assert "Conduza a conversa em português" in instructions
+    assert "Me permita fazer uma pequena correção." in instructions
+    assert "Podemos continuar ou tem alguma dúvida?" in instructions
+    assert "Essa é a única pergunta. PARE e espere a resposta." in instructions
     assert "# Plantões anteriores" in instructions
     assert all(f"Assunto {n}" in instructions for n in (6, 5, 4, 3, 2))
     assert "Assunto 1" not in instructions
@@ -468,3 +471,44 @@ def test_the_voice_note_is_for_gemini_only(client, auth_headers, mock_transport,
     assert res.json()["provider"] == "openai"
     assert "American accent" not in session["instructions"]
     assert "native speaker from the United States" not in session["instructions"]
+
+
+@pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
+@pytest.mark.parametrize("language", ["en", "pt"])
+def test_correction_mode_is_identical_on_gemini_and_openai_reserve(
+    client, auth_headers, mock_transport, listed, language, mode,
+):
+    calls = []
+    mock_transport(_backend(calls))
+    form = {"language": language, "correctionMode": mode}
+    gemini = _start(client, auth_headers, plantao=form)
+    fallback = _start(client, auth_headers, plantao={**form, "openaiOnly": True})
+    assert gemini.json()["provider"] == "gemini"
+    assert fallback.json()["provider"] == "openai"
+    prompt = _token_instructions(calls)
+    assert prompt == gemini.json()["instructions"] == fallback.json()["instructions"]
+    rules = prompt.split("# Correção\n")[1].split("\n# ")[0]
+    markers = {
+        "free": "Só corrija ao vivo se um erro prejudicar a comunicação",
+        "teacher": "Podemos continuar ou tem alguma dúvida?" if language == "pt" else "Can we continue",
+        "intensive": "Tente dizer a frase de novo." if language == "pt" else "Try saying it again.",
+        "review": "Revisão no fim.",
+    }
+    assert [name for name, marker in markers.items() if marker in rules] == [mode]
+    if mode in {"review", "free"}:
+        assert "mesmo que o sentido esteja claro" not in prompt
+        assert "substitua apenas a palavra em português" not in prompt
+        assert "revisão final no app" in rules
+    if mode == "intensive":
+        assert "Avalie a nova tentativa" in rules and "ofereça só mais uma tentativa" in rules
+        assert "retome o ponto dele" in rules and "convide-o a tentar de novo" in rules
+        assert "Não exija repetição" not in rules
+    if mode == "review":
+        assert "Só se o aluno pedir uma correção agora" in rules
+
+
+def test_invalid_mode_is_refused_before_opening_any_voice(client, auth_headers, mock_transport, listed):
+    calls = []
+    mock_transport(_backend(calls))
+    assert _start(client, auth_headers, plantao={"correctionMode": "custom"}).status_code == 422
+    assert calls == []
