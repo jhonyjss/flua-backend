@@ -1,0 +1,518 @@
+{
+  "B2": [
+    {
+      "words": {
+        "utility bills": "contas de serviços básicos",
+        "loan payments": "parcelas de empréstimos",
+        "subscriptions": "assinaturas de serviços",
+        "bank fees": "tarifas bancárias",
+        "insurance premiums": "prêmios de seguro",
+        "property taxes": "impostos sobre imóveis"
+      },
+      "frames": [
+        "I set money aside for {hint} and ___.",
+        "Does your budget include {hint} and ___?",
+        "Our app tracks {hint} and ___ separately.",
+        "We spent more on {hint} and ___ this year.",
+        "Check your statements for {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "paid leave": "licença remunerada",
+        "overtime pay": "pagamento de horas extras",
+        "health coverage": "cobertura de saúde",
+        "job security": "estabilidade no emprego",
+        "remote work": "trabalho remoto",
+        "career growth": "crescimento profissional"
+      },
+      "frames": [
+        "Ask the recruiter about {hint} and ___.",
+        "For many applicants, {hint} and ___ matter most.",
+        "My decision came down to {hint} and ___.",
+        "The union raised concerns about {hint} and ___.",
+        "Our staff survey now covers {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "bike lanes": "ciclofaixas",
+        "crosswalks": "faixas de pedestres",
+        "traffic lights": "semáforos",
+        "bus shelters": "abrigos em pontos de ônibus",
+        "curb ramps": "rampas de acesso à calçada",
+        "parking meters": "parquímetros"
+      },
+      "frames": [
+        "The city installed {hint} and ___ downtown.",
+        "This map shows the locations of {hint} and ___.",
+        "Residents asked for more {hint} and ___ near the park.",
+        "Who maintains the {hint} and ___ on Main Street?",
+        "The new design leaves room for {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "plywood": "madeira compensada",
+        "drywall": "gesso acartonado",
+        "concrete": "concreto",
+        "insulation": "material isolante",
+        "sheet metal": "chapa metálica",
+        "lumber": "madeira serrada"
+      },
+      "frames": [
+        "The contractor ordered {hint} and ___ for the addition.",
+        "How much {hint} and ___ will we need?",
+        "Local suppliers charge less for {hint} and ___.",
+        "Deliveries of {hint} and ___ start on Monday.",
+        "We ran out of {hint} and ___ halfway through the job."
+      ]
+    },
+    {
+      "words": {
+        "headlines": "manchetes",
+        "photo captions": "legendas de fotos",
+        "interviews": "entrevistas",
+        "editorials": "editoriais",
+        "book reviews": "resenhas de livros",
+        "political cartoons": "charges políticas"
+      },
+      "frames": [
+        "The editor checks all {hint} and ___ before publication.",
+        "Readers sent us feedback on our {hint} and ___.",
+        "I saved some {hint} and ___ from old newspapers.",
+        "Our class compared {hint} and ___ from two local papers.",
+        "You can search the archive for {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "basil": "manjericão",
+        "cilantro": "coentro",
+        "parsley": "salsinha",
+        "thyme": "tomilho",
+        "rosemary": "alecrim",
+        "dill": "endro"
+      },
+      "frames": [
+        "We grow {hint} and ___ on the balcony.",
+        "The chef chopped fresh {hint} and ___.",
+        "Can you tell {hint} and ___ apart by smell?",
+        "I bought seeds for {hint} and ___ at the market.",
+        "Rinse the {hint} and ___ before you use them."
+      ]
+    },
+    {
+      "words": {
+        "revenue": "receita da empresa",
+        "profit": "lucro",
+        "market share": "participação de mercado",
+        "brand awareness": "reconhecimento da marca",
+        "staff turnover": "rotatividade de funcionários",
+        "customer loyalty": "fidelidade dos clientes"
+      },
+      "frames": [
+        "The board wants figures on {hint} and ___.",
+        "How did the merger affect {hint} and ___?",
+        "Our dashboard shows trends in {hint} and ___.",
+        "The quarterly report says little about {hint} and ___.",
+        "We compared {hint} and ___ across three regions."
+      ]
+    },
+    {
+      "words": {
+        "droughts": "secas prolongadas",
+        "floods": "inundações",
+        "wildfires": "incêndios florestais",
+        "heat waves": "ondas de calor",
+        "landslides": "deslizamentos de terra",
+        "hurricanes": "furacões"
+      },
+      "frames": [
+        "Farmers here have faced both {hint} and ___.",
+        "Which areas are most at risk from {hint} and ___?",
+        "The state keeps records of past {hint} and ___.",
+        "Families affected by {hint} and ___ can apply for aid.",
+        "This year's {hint} and ___ disrupted travel."
+      ]
+    },
+    {
+      "words": {
+        "amplifiers": "amplificadores",
+        "microphones": "microfones",
+        "speakers": "caixas de som",
+        "extension cords": "extensões elétricas",
+        "spotlights": "holofotes",
+        "keyboards": "teclados musicais"
+      },
+      "frames": [
+        "The band rented {hint} and ___ for the tour.",
+        "We tested the {hint} and ___ before the show.",
+        "Can you fit the {hint} and ___ in the van?",
+        "The venue provides {hint} and ___ at no extra cost.",
+        "Volunteers packed up the {hint} and ___ after the concert."
+      ]
+    },
+    {
+      "words": {
+        "flight delays": "atrasos de voos",
+        "lost bags": "malas extraviadas",
+        "missed connections": "conexões perdidas",
+        "booking errors": "erros de reserva",
+        "extra charges": "cobranças adicionais",
+        "long layovers": "longas esperas entre voos"
+      },
+      "frames": [
+        "Travelers complained about {hint} and ___.",
+        "Our guide explains how to handle {hint} and ___.",
+        "We had to deal with {hint} and ___ on the way home.",
+        "The airline received fewer reports of {hint} and ___.",
+        "Did you have any trouble with {hint} or ___?"
+      ]
+    }
+  ],
+  "C1": [
+    {
+      "words": {
+        "warranties": "garantias contratuais",
+        "penalties": "penalidades",
+        "exemptions": "isenções",
+        "renewal terms": "condições de renovação",
+        "liability limits": "limites de responsabilidade",
+        "payment terms": "condições de pagamento"
+      },
+      "frames": [
+        "Both sides negotiated the {hint} and ___ in private.",
+        "The fine print spells out the {hint} and ___.",
+        "Our lawyers flagged several issues with the {hint} and ___.",
+        "Which section of the lease covers {hint} and ___?",
+        "The revised draft clarifies the {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "inflation": "inflação",
+        "stagnation": "estagnação econômica",
+        "wage inequality": "desigualdade salarial",
+        "capital flight": "fuga de capitais",
+        "unemployment": "desemprego",
+        "currency devaluation": "desvalorização da moeda"
+      },
+      "frames": [
+        "The debate centered on {hint} and ___.",
+        "Economists disagree on the causes of {hint} and ___.",
+        "Did {hint} and ___ sway voters?",
+        "The index accounts for both {hint} and ___.",
+        "The minister outlined a plan to tackle {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "field trials": "ensaios de campo",
+        "case studies": "estudos de caso",
+        "surveys": "pesquisas por questionário",
+        "lab experiments": "experimentos de laboratório",
+        "focus groups": "grupos focais",
+        "pilot studies": "estudos-piloto"
+      },
+      "frames": [
+        "Our findings draw on {hint} and ___.",
+        "The grant will fund a series of {hint} and ___.",
+        "How reliable are data from {hint} and ___?",
+        "The research team is recruiting people for {hint} and ___.",
+        "We discussed the ethical challenges of {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "habitat loss": "perda de habitat",
+        "poaching": "caça ilegal",
+        "soil erosion": "erosão do solo",
+        "deforestation": "desmatamento",
+        "water pollution": "poluição da água",
+        "urban sprawl": "expansão urbana desordenada"
+      },
+      "frames": [
+        "The reserve faces growing threats from {hint} and ___.",
+        "Local groups are campaigning against {hint} and ___.",
+        "The map highlights areas affected by {hint} and ___.",
+        "We studied the impact of {hint} and ___ on biodiversity.",
+        "Can the new policy curb {hint} and ___?"
+      ]
+    },
+    {
+      "words": {
+        "negative space": "espaço negativo",
+        "symmetry": "simetria",
+        "contrast": "contraste",
+        "perspective": "perspectiva visual",
+        "texture": "textura",
+        "scale": "escala de tamanho"
+      },
+      "frames": [
+        "The artist plays with {hint} and ___ in this collage.",
+        "Notice how {hint} and ___ guide your eye.",
+        "We explored {hint} and ___ through pencil sketches.",
+        "What role do {hint} and ___ play in this poster?",
+        "The mural owes much of its appeal to {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "trade embargoes": "embargos comerciais",
+        "ceasefires": "cessar-fogos",
+        "peace talks": "negociações de paz",
+        "border disputes": "disputas de fronteira",
+        "regional summits": "reuniões de cúpula regionais",
+        "treaties": "tratados"
+      },
+      "frames": [
+        "The ambassador took questions about {hint} and ___.",
+        "These cables shed light on recent {hint} and ___.",
+        "A timeline of {hint} and ___ opens the exhibit.",
+        "I covered {hint} and ___ as a foreign correspondent.",
+        "Her memoir explores the politics of {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "shipping delays": "atrasos no envio",
+        "stock shortages": "faltas de estoque",
+        "port closures": "fechamentos de portos",
+        "order backlogs": "acúmulos de pedidos pendentes",
+        "customs checks": "inspeções alfandegárias",
+        "price spikes": "altas repentinas de preços"
+      },
+      "frames": [
+        "The supplier warned us about {hint} and ___.",
+        "We built in a buffer to allow for {hint} and ___.",
+        "How often do {hint} and ___ disrupt production?",
+        "Our freight team sends alerts about {hint} and ___.",
+        "We postponed the launch due to {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "resilience": "resiliência",
+        "accountability": "responsabilidade pelos próprios atos",
+        "integrity": "integridade",
+        "empathy": "empatia",
+        "adaptability": "capacidade de adaptação",
+        "foresight": "capacidade de prever consequências"
+      },
+      "frames": [
+        "We value {hint} and ___ in a team leader.",
+        "Her response to the crisis showed {hint} and ___.",
+        "The program aims to foster {hint} and ___ in new managers.",
+        "How would you assess a candidate's {hint} and ___?",
+        "My mentor set an example of {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "motions": "pedidos formais ao juiz",
+        "affidavits": "declarações sob juramento por escrito",
+        "depositions": "depoimentos extrajudiciais sob juramento",
+        "transcripts": "transcrições",
+        "legal briefs": "memoriais jurídicos",
+        "court orders": "ordens judiciais"
+      },
+      "frames": [
+        "The case file contains copies of the {hint} and ___.",
+        "Our paralegal organized the {hint} and ___ by date.",
+        "The reporter requested access to the {hint} and ___.",
+        "Some of the {hint} and ___ are still under seal.",
+        "I spent the morning reviewing {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "braising": "cozimento lento em pouco líquido",
+        "blanching": "branqueamento de alimentos",
+        "broiling": "cozimento com calor intenso por cima",
+        "steaming": "cozimento a vapor",
+        "roasting": "cozimento no forno com calor seco",
+        "deep-frying": "fritura por imersão"
+      },
+      "frames": [
+        "Today's cooking class covers {hint} and ___.",
+        "The chef demonstrated {hint} and ___ using vegetables.",
+        "How do {hint} and ___ affect texture?",
+        "This cookbook has separate chapters on {hint} and ___.",
+        "I learned the basics of {hint} and ___ at culinary school."
+      ]
+    }
+  ],
+  "C2": [
+    {
+      "words": {
+        "alliteration": "aliteração",
+        "hyperbole": "hipérbole",
+        "understatement": "atenuação intencional",
+        "sarcasm": "sarcasmo",
+        "antithesis": "antítese",
+        "wordplay": "jogo de palavras"
+      },
+      "frames": [
+        "The speaker used {hint} and ___ to win over the crowd.",
+        "Can you spot examples of {hint} and ___ in this speech?",
+        "The essay examines the persuasive force of {hint} and ___.",
+        "Her wit relies heavily on {hint} and ___.",
+        "We rewrote the slogan to experiment with {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "empiricism": "empirismo",
+        "rationalism": "racionalismo",
+        "skepticism": "ceticismo",
+        "idealism": "idealismo filosófico",
+        "pragmatism": "pragmatismo",
+        "determinism": "determinismo"
+      },
+      "frames": [
+        "The seminar traced the roots of {hint} and ___.",
+        "Where do proponents of {hint} and ___ find common ground?",
+        "Her dissertation challenges key claims of {hint} and ___.",
+        "I came across {hint} and ___ in a philosophy course.",
+        "The anthology pairs readings on {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "nepotism": "nepotismo",
+        "bribery": "suborno",
+        "embezzlement": "apropriação indevida de fundos",
+        "vote buying": "compra de votos",
+        "extortion": "extorsão",
+        "collusion": "conluio"
+      },
+      "frames": [
+        "The inquiry uncovered evidence of {hint} and ___.",
+        "Officials denied allegations of {hint} and ___.",
+        "A watchdog group monitors reports of {hint} and ___.",
+        "The scandal exposed a pattern of {hint} and ___.",
+        "What safeguards could deter {hint} and ___?"
+      ]
+    },
+    {
+      "words": {
+        "elegies": "elegias",
+        "sonnets": "sonetos",
+        "limericks": "poemas humorísticos de cinco versos",
+        "couplets": "dísticos",
+        "epigrams": "epigramas",
+        "ballads": "baladas poéticas"
+      },
+      "frames": [
+        "The poet left behind a collection of {hint} and ___.",
+        "Students recited {hint} and ___ from memory.",
+        "The journal accepts translations of {hint} and ___.",
+        "We compared the use of rhythm in {hint} and ___.",
+        "Her early work consists mostly of {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "complacency": "acomodação excessiva",
+        "hubris": "soberba desmedida",
+        "vindictiveness": "espírito vingativo",
+        "obstinacy": "teimosia persistente",
+        "pettiness": "mesquinhez",
+        "aloofness": "distanciamento emocional"
+      },
+      "frames": [
+        "Critics accused the director of {hint} and ___.",
+        "One scene captures the hero's {hint} and ___.",
+        "His manner betrayed a mix of {hint} and ___.",
+        "The board saw signs of {hint} and ___ in her reply.",
+        "Both {hint} and ___ can alienate close allies."
+      ]
+    },
+    {
+      "words": {
+        "buttresses": "contrafortes",
+        "cornices": "cornijas",
+        "archways": "passagens em arco",
+        "balustrades": "balaustradas",
+        "gables": "empenas triangulares",
+        "vaults": "abóbadas"
+      },
+      "frames": [
+        "The abbey retains its original {hint} and ___.",
+        "Restoring the {hint} and ___ took a decade.",
+        "Look for the {hint} and ___ in this architectural drawing.",
+        "The survey documented cracks in the {hint} and ___.",
+        "Our guide explained the purpose of the {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "cognates": "palavras cognatas",
+        "homophones": "palavras com a mesma pronúncia",
+        "euphemisms": "eufemismos",
+        "archaisms": "arcaísmos",
+        "neologisms": "neologismos",
+        "idioms": "expressões idiomáticas"
+      },
+      "frames": [
+        "The glossary lists {hint} and ___ in separate sections.",
+        "Translators often encounter {hint} and ___ in these texts.",
+        "We searched the corpus for {hint} and ___.",
+        "Can you give two examples each of {hint} and ___?",
+        "The linguist compiled a database of {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "red tape": "burocracia excessiva",
+        "stonewalling": "recusa deliberada de colaborar",
+        "foot-dragging": "demora proposital em agir",
+        "infighting": "disputas internas",
+        "brinkmanship": "estratégia de levar a tensão ao limite",
+        "grandstanding": "exibicionismo para ganhar apoio"
+      },
+      "frames": [
+        "Negotiations stalled amid {hint} and ___.",
+        "The committee was dogged by {hint} and ___.",
+        "Both sides blamed the delay on {hint} and ___.",
+        "A former aide described months of {hint} and ___.",
+        "The satire pokes fun at {hint} and ___ in city hall."
+      ]
+    },
+    {
+      "words": {
+        "foreshadowing": "antecipação de eventos da trama",
+        "comic relief": "alívio cômico",
+        "dramatic irony": "ironia dramática",
+        "ambiguity": "ambiguidade",
+        "symbolism": "simbolismo",
+        "misdirection": "desvio intencional da atenção"
+      },
+      "frames": [
+        "The opening scene blends {hint} and ___.",
+        "Notice the subtle use of {hint} and ___ in the final act.",
+        "The director discussed {hint} and ___ in the commentary.",
+        "Our film club debated the merits of {hint} and ___.",
+        "The adaptation sacrifices much of the novel's {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "estuaries": "estuários",
+        "headlands": "promontórios costeiros",
+        "shoals": "baixios",
+        "tidal flats": "planícies de maré",
+        "inlets": "enseadas estreitas",
+        "sea cliffs": "falésias marinhas"
+      },
+      "frames": [
+        "The atlas charts the region's {hint} and ___.",
+        "Aerial photos show how the {hint} and ___ have changed.",
+        "We mapped {hint} and ___ along the coast.",
+        "The chapter explores how {hint} and ___ form.",
+        "Our field trip included stops overlooking {hint} and ___."
+      ]
+    }
+  ]
+}

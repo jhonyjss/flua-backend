@@ -57,6 +57,34 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | `GET /api/stories` · `POST /api/stories/{id}/open` · `/progress` · `/complete` | ✅ (cota semanal, XP e ofensiva pelo núcleo) |
 | **Billing / users / content** | ✅ (inalterados) |
 
+## Batalha da Comunicação
+
+Antes de usar os endpoints autenticados, aplicar a migração `supabase/migrations/20261216_communication_battles.sql` do repositório `flueai`. O backend usa o cliente administrativo existente. A função `public.communication_battle` requer `service_role`. Nenhuma chave adicional é necessária.
+
+- `GET /api/battles` retorna a partida ativa ou mais recente, a posição mensal e quantas das três partidas diárias restam. A leitura não registra o aluno na temporada.
+- `POST /api/battles/find` retoma, pareia ou cria a partida. `POST /api/battles/join` recebe `{"invite":"…"}` e disputa a mesma vaga. O link compartilhado usa `/api/battles/invite#<código>` e só abre o app.
+- `GET /api/battles/{id}` e `POST /api/battles/{id}/answer` retornam apenas a questão atual e as correções liberadas. O envio usa `{"round":1,"choice":0}`, com rodadas de 1 a 6 e opções de 0 a 2. A primeira escolha confirmada prevalece.
+- `GET /api/battles/ranking` retorna os 50 primeiros e o próprio aluno, quando classificado. O nível de `learning_profiles` fica fixo a partir da primeira participação do mês. A ausência desse perfil usa A1 no piloto. A faixa é autodeclarada.
+- A partida dura 24 horas. A pontuação pertence ao mês de abertura e o limite diário conta partidas concluídas no dia de São Paulo. Partidas vencidas pelo prazo não consomem cota. Os pontos não alteram XP nem a cobrança.
+
+### Perguntas inéditas por aluno
+
+O [catálogo](app/services/battle_catalog.py) combina as 60 perguntas iniciais com 1.800 variações de gramática e 1.800 de vocabulário. Cada faixa A1–C2 tem 305 de cada categoria, suficientes para 101 partidas de seis perguntas por aluno. Para expandir o conteúdo, adicione conjuntos compatíveis em `app/data/battle_*.json` e valide o conjunto inteiro com [test_battle_catalog.py](tests/test_battle_catalog.py).
+
+Cada participante reserva seis frases ao criar ou aceitar a partida, inclusive as que não chegou a responder. O histórico atravessa meses, níveis, adversários e versões do catálogo. Expirar uma partida ou excluir a conta do adversário não libera as frases. Excluir a própria conta remove as reservas daquele aluno.
+
+A identidade é o SHA-256 da frase inglesa normalizada em NFKC. O cálculo usa letras ASCII minúsculas e dígitos, converte cada sequência de outros caracteres em um espaço e remove espaços nas bordas. Trocar a instrução em português, mudar a ordem das opções ou rever a explicação mantém a identidade da frase. Paráfrases diferentes podem compartilhar o mesmo objetivo pedagógico.
+
+A ação interna `history` da RPC informa ao backend o nível e as chaves reservadas. Não há rota pública de histórico. O backend sorteia três itens de gramática e três de vocabulário, com preferência por explicações e palavras-alvo variadas. O banco confere as chaves novamente sob trava antes de ocupar a vaga. Reabrir a mesma batalha recupera as mesmas questões.
+
+| Caso | Comportamento |
+|---|---|
+| Busca automática | Pular partidas com qualquer frase reservada pelo aluno. |
+| Link com sobreposição | HTTP 409 com `detail.code = battle_repeat`. A vaga continua livre. |
+| Nenhuma combinação inédita de 3 + 3 | HTTP 409 com `detail.code = battle_exhausted`. Não criar partida, repetir perguntas ou consumir cota. Ampliar o catálogo com frases novas. |
+
+Para verificar localmente, rodar `python -m pytest tests/test_battles.py tests/test_battle_invite.py tests/test_battle_catalog.py`. No projeto `flueai`, testar `supabase/tests/communication_battles.test.sql` em banco local descartável com a fila vazia. Após migrar o Supabase local completo, regenerar os tipos do projeto com `supabase gen types typescript --local`, conferir o resultado e só então atualizar `app/types/database.types.ts`.
+
 ## Arquitetura
 
 ```

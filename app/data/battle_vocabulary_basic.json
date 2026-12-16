@@ -1,0 +1,518 @@
+{
+  "A1": [
+    {
+      "words": {
+        "an apple": "uma maçã",
+        "a banana": "uma banana",
+        "a pear": "uma pera",
+        "an orange": "uma laranja",
+        "a peach": "um pêssego",
+        "a mango": "uma manga"
+      },
+      "frames": [
+        "I'd like {hint} and ___, please.",
+        "Do you want ___ or {hint}?",
+        "I have {hint} and ___ in my bag.",
+        "She eats ___ and {hint} for breakfast.",
+        "Let's buy {hint} for you and ___ for me."
+      ]
+    },
+    {
+      "words": {
+        "water": "água",
+        "milk": "leite",
+        "coffee": "café",
+        "tea": "chá",
+        "orange juice": "suco de laranja",
+        "lemonade": "limonada"
+      },
+      "frames": [
+        "We have {hint} and ___ on the menu.",
+        "Would you like ___ or {hint}?",
+        "He drinks {hint}, but I drink ___.",
+        "They sell ___ and {hint} at the café.",
+        "I like {hint}. Do you like ___?"
+      ]
+    },
+    {
+      "words": {
+        "red": "vermelho",
+        "blue": "azul",
+        "green": "verde",
+        "yellow": "amarelo",
+        "black": "preto",
+        "white": "branco"
+      },
+      "frames": [
+        "My bike is {hint} and ___.",
+        "Is your bag ___ or {hint}?",
+        "The bus is {hint}. The car is ___.",
+        "I like the ___ shirt and the {hint} hat.",
+        "Her favorite colors are {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "my mother": "minha mãe",
+        "my father": "meu pai",
+        "my sister": "minha irmã",
+        "my brother": "meu irmão",
+        "my grandmother": "minha avó",
+        "my grandfather": "meu avô"
+      },
+      "frames": [
+        "I live with {hint} and ___.",
+        "This is ___ and this is {hint}.",
+        "I call {hint} and ___ every week.",
+        "Look! There's {hint} with ___.",
+        "I make lunch for ___ and {hint}."
+      ]
+    },
+    {
+      "words": {
+        "Monday": "segunda-feira",
+        "Tuesday": "terça-feira",
+        "Wednesday": "quarta-feira",
+        "Thursday": "quinta-feira",
+        "Friday": "sexta-feira",
+        "Saturday": "sábado"
+      },
+      "frames": [
+        "We have English class on {hint} and ___.",
+        "Can you come on ___ or {hint}?",
+        "The shop is open on {hint} and ___.",
+        "I work on ___, but I'm free on {hint}.",
+        "Let's meet on {hint} or ___."
+      ]
+    },
+    {
+      "words": {
+        "a pen": "uma caneta",
+        "a pencil": "um lápis",
+        "an eraser": "uma borracha",
+        "a ruler": "uma régua",
+        "a notebook": "um caderno",
+        "a book": "um livro"
+      },
+      "frames": [
+        "I need {hint} and ___ for school.",
+        "Please bring ___ and {hint} to class.",
+        "I can see {hint} and ___ on the desk.",
+        "Do you have ___ and {hint}?",
+        "The teacher gives me {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "sing": "cantar",
+        "dance": "dançar",
+        "swim": "nadar",
+        "draw": "desenhar",
+        "cook": "cozinhar",
+        "play the piano": "tocar piano"
+      },
+      "frames": [
+        "I can {hint} and ___.",
+        "Can you ___ or {hint}?",
+        "My friend can {hint}, but I can ___.",
+        "We want to learn to ___ and {hint}.",
+        "Do you like to {hint} or ___?"
+      ]
+    },
+    {
+      "words": {
+        "the kitchen": "a cozinha",
+        "the living room": "a sala de estar",
+        "the bathroom": "o banheiro",
+        "the bedroom": "o quarto",
+        "the garage": "a garagem",
+        "the dining room": "a sala de jantar"
+      },
+      "frames": [
+        "The cat is in {hint} or ___.",
+        "Can you clean ___ and {hint}?",
+        "We have a clock in {hint} and one in ___.",
+        "I look for my keys in ___ and {hint}.",
+        "The dog runs from {hint} to ___."
+      ]
+    },
+    {
+      "words": {
+        "soccer": "futebol",
+        "tennis": "tênis",
+        "basketball": "basquete",
+        "volleyball": "vôlei",
+        "baseball": "beisebol",
+        "table tennis": "tênis de mesa"
+      },
+      "frames": [
+        "We play {hint} and ___ at school.",
+        "Do you watch ___ or {hint} on TV?",
+        "I like {hint}, but my sister likes ___.",
+        "He teaches ___ and {hint} at the club.",
+        "Can we play {hint} today and ___ tomorrow?"
+      ]
+    },
+    {
+      "words": {
+        "get dressed": "me vestir",
+        "brush my teeth": "escovar os dentes",
+        "wash my face": "lavar o rosto",
+        "comb my hair": "pentear o cabelo",
+        "have breakfast": "tomar café da manhã",
+        "pack my bag": "arrumar a mochila"
+      },
+      "frames": [
+        "I {hint} and ___ every morning.",
+        "I need to ___ and {hint} before school.",
+        "First I {hint}. Then I ___.",
+        "I usually ___ before I {hint}.",
+        "I have time to {hint} and ___."
+      ]
+    }
+  ],
+  "A2": [
+    {
+      "words": {
+        "by bus": "de ônibus",
+        "by train": "de trem",
+        "by subway": "de metrô",
+        "by car": "de carro",
+        "by bike": "de bicicleta",
+        "on foot": "a pé"
+      },
+      "frames": [
+        "I go to work {hint} and come home ___.",
+        "Is it faster to get there ___ or {hint}?",
+        "We usually go {hint}, but today we're going ___.",
+        "I went ___ while my friends went {hint}.",
+        "You can reach the park {hint} or ___."
+      ]
+    },
+    {
+      "words": {
+        "a balcony": "uma varanda",
+        "a sea view": "vista para o mar",
+        "air conditioning": "ar-condicionado",
+        "a private bathroom": "um banheiro privativo",
+        "free Wi-Fi": "Wi-Fi grátis",
+        "a double bed": "uma cama de casal"
+      },
+      "frames": [
+        "We'd like a room with {hint} and ___.",
+        "Does the room have ___ as well as {hint}?",
+        "Our hotel room had {hint} and ___.",
+        "How much is a room with ___ and {hint}?",
+        "I booked a room with both {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "the pharmacy": "a farmácia",
+        "the post office": "a agência dos correios",
+        "the bank": "o banco",
+        "the train station": "a estação de trem",
+        "the bakery": "a padaria",
+        "the library": "a biblioteca"
+      },
+      "frames": [
+        "The café is between {hint} and ___.",
+        "How far is it from ___ to {hint}?",
+        "Walk past {hint} and turn left at ___.",
+        "Meet me outside ___, across from {hint}.",
+        "The bus stops at {hint} and then at ___."
+      ]
+    },
+    {
+      "words": {
+        "do the laundry": "lavar a roupa",
+        "take out the trash": "levar o lixo para fora",
+        "sweep the floor": "varrer o chão",
+        "wash the windows": "lavar as janelas",
+        "make the bed": "arrumar a cama",
+        "clean the bathroom": "limpar o banheiro"
+      },
+      "frames": [
+        "I'll {hint} if you ___.",
+        "Could you ___ and {hint} this morning?",
+        "We still have to {hint} and ___.",
+        "Dad asked me to ___ and {hint}.",
+        "You can {hint} now and ___ later."
+      ]
+    },
+    {
+      "words": {
+        "a nurse": "um profissional de enfermagem",
+        "an engineer": "um engenheiro",
+        "a journalist": "um jornalista",
+        "a dentist": "um dentista",
+        "a mechanic": "um mecânico",
+        "a waiter": "um garçom"
+      },
+      "frames": [
+        "My uncle is {hint} and my cousin is ___.",
+        "Would you rather be ___ or {hint}?",
+        "We interviewed {hint} and ___ about their jobs.",
+        "I spoke to ___ and {hint} at the school fair.",
+        "The story is about {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "sunny": "ensolarado",
+        "cloudy": "nublado",
+        "rainy": "chuvoso",
+        "windy": "com muito vento",
+        "foggy": "com neblina",
+        "snowy": "com neve"
+      },
+      "frames": [
+        "It was {hint} yesterday and it's ___ today.",
+        "Will it be ___ or {hint} tomorrow?",
+        "It's often {hint} here, but rarely ___.",
+        "The weather changed from ___ to {hint}.",
+        "It may be {hint} in town and ___ in the hills."
+      ]
+    },
+    {
+      "words": {
+        "wool sweaters": "suéteres de lã",
+        "leather jackets": "jaquetas de couro",
+        "cotton shirts": "camisas de algodão",
+        "walking shoes": "calçados para caminhada",
+        "blue jeans": "calças jeans azuis",
+        "winter coats": "casacos de inverno"
+      },
+      "frames": [
+        "Are the {hint} and ___ on sale?",
+        "Where can I find ___ and {hint}?",
+        "This store sells both {hint} and ___.",
+        "They packed ___ and {hint} for the trip.",
+        "The {hint} cost more than the ___."
+      ]
+    },
+    {
+      "words": {
+        "a bowl of soup": "uma tigela de sopa",
+        "a plate of rice": "um prato de arroz",
+        "a slice of pizza": "uma fatia de pizza",
+        "a piece of cake": "um pedaço de bolo",
+        "a glass of milk": "um copo de leite",
+        "a cup of tea": "uma xícara de chá"
+      },
+      "frames": [
+        "Could I have {hint} and ___, please?",
+        "The waiter brought ___ instead of {hint}.",
+        "She ordered {hint} for me and ___ for herself.",
+        "We paid for ___ and {hint} at the counter.",
+        "Would you prefer {hint} or ___?"
+      ]
+    },
+    {
+      "words": {
+        "history": "história",
+        "geography": "geografia",
+        "math": "matemática",
+        "biology": "biologia",
+        "art": "arte",
+        "music": "música"
+      },
+      "frames": [
+        "My favorite subjects are {hint} and ___.",
+        "Which do you enjoy more, ___ or {hint}?",
+        "I have {hint} on Monday and ___ on Tuesday.",
+        "She teaches ___ in the morning and {hint} after lunch.",
+        "We're studying for tests in {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "go hiking": "fazer uma trilha",
+        "take photos": "tirar fotos",
+        "ride a horse": "andar a cavalo",
+        "rent a bike": "alugar uma bicicleta",
+        "have a picnic": "fazer um piquenique",
+        "visit a waterfall": "visitar uma cachoeira"
+      },
+      "frames": [
+        "Let's {hint} and ___ this weekend.",
+        "Did you ___ or {hint} on your trip?",
+        "We had enough time to {hint} and ___.",
+        "They want to ___ before they {hint}.",
+        "You could {hint} today and ___ tomorrow."
+      ]
+    }
+  ],
+  "B1": [
+    {
+      "words": {
+        "a refund": "um reembolso",
+        "a receipt": "um recibo",
+        "a replacement": "uma substituição",
+        "a discount": "um desconto",
+        "a voucher": "um vale",
+        "a quote": "um orçamento"
+      },
+      "frames": [
+        "Can I get {hint} instead of ___?",
+        "The shop offered me ___ as well as {hint}.",
+        "Ask the manager about {hint} and ___.",
+        "I requested ___, but I only got {hint}.",
+        "Would you prefer {hint} or ___?"
+      ]
+    },
+    {
+      "words": {
+        "a boarding pass": "um cartão de embarque",
+        "a visa": "um visto",
+        "a passport": "um passaporte",
+        "a ticket": "uma passagem",
+        "an ID card": "uma carteira de identidade",
+        "a travel permit": "uma autorização de viagem"
+      },
+      "frames": [
+        "They asked for {hint} and ___ at the gate.",
+        "You need ___ in addition to {hint}.",
+        "Do I have to show {hint} or ___?",
+        "I found ___ and {hint} in the front pocket.",
+        "Pack {hint} along with ___."
+      ]
+    },
+    {
+      "words": {
+        "the rent": "o aluguel",
+        "the deposit": "o depósito",
+        "the monthly fee": "a taxa mensal",
+        "the water bill": "a conta de água",
+        "the electricity bill": "a conta de luz",
+        "the service charge": "a taxa de serviço"
+      },
+      "frames": [
+        "Our landlord mentioned {hint} but forgot ___.",
+        "Can we pay ___ and {hint} together?",
+        "We split {hint} and ___ equally.",
+        "Is ___ higher than {hint} this year?",
+        "I have enough for {hint} but not for ___."
+      ]
+    },
+    {
+      "words": {
+        "the deadline": "o prazo final",
+        "the schedule": "o cronograma",
+        "the budget": "o orçamento disponível",
+        "the agenda": "a pauta",
+        "the contract": "o contrato",
+        "the proposal": "a proposta"
+      },
+      "frames": [
+        "We discussed {hint} before moving on to ___.",
+        "Did you check ___ as well as {hint}?",
+        "They changed {hint} without reviewing ___.",
+        "Please confirm ___ and {hint} by email.",
+        "Our meeting covered both {hint} and ___."
+      ]
+    },
+    {
+      "words": {
+        "a sore throat": "uma dor de garganta",
+        "a cough": "uma tosse",
+        "a fever": "uma febre",
+        "a headache": "uma dor de cabeça",
+        "a rash": "uma erupção na pele",
+        "a stomachache": "uma dor de estômago"
+      },
+      "frames": [
+        "I woke up with {hint} and ___.",
+        "Did ___ start before {hint}?",
+        "He mentioned {hint} but said nothing about ___.",
+        "She had ___ yesterday and {hint} this morning.",
+        "The form lists {hint} and ___ as symptoms."
+      ]
+    },
+    {
+      "words": {
+        "the outskirts": "a periferia",
+        "the city center": "o centro da cidade",
+        "the harbor": "o porto",
+        "the suburbs": "os subúrbios",
+        "the main square": "a praça principal",
+        "the old town": "o centro histórico"
+      },
+      "frames": [
+        "A new bus connects {hint} with ___.",
+        "How far is it from ___ to {hint}?",
+        "We cycled through {hint} on our way to ___.",
+        "Our guide showed us ___ before we visited {hint}.",
+        "This map covers {hint} as well as ___."
+      ]
+    },
+    {
+      "words": {
+        "the plot": "o enredo",
+        "the soundtrack": "a trilha sonora",
+        "the ending": "o final",
+        "the acting": "a atuação",
+        "the setting": "a ambientação",
+        "the dialogue": "o diálogo"
+      },
+      "frames": [
+        "I loved {hint} but didn't enjoy ___.",
+        "What did you think of ___ and {hint}?",
+        "Our review focused on {hint} rather than ___.",
+        "They praised ___ as much as {hint}.",
+        "We disagreed about {hint} and ___ after the film."
+      ]
+    },
+    {
+      "words": {
+        "a password": "uma senha",
+        "a username": "um nome de usuário",
+        "a code": "um código",
+        "a link": "um link",
+        "an email address": "um endereço de e-mail",
+        "a phone number": "um número de telefone"
+      },
+      "frames": [
+        "The form asks for {hint} and ___.",
+        "I entered ___ instead of {hint}.",
+        "Does the app require both {hint} and ___?",
+        "The screen showed ___ next to {hint}.",
+        "The message included {hint} but no details about ___."
+      ]
+    },
+    {
+      "words": {
+        "recycling": "reciclagem",
+        "public transport": "transporte público",
+        "clean energy": "energia limpa",
+        "water conservation": "conservação da água",
+        "air quality": "qualidade do ar",
+        "food waste": "desperdício de alimentos"
+      },
+      "frames": [
+        "Our school project covers {hint} and ___.",
+        "The debate moved from ___ to {hint}.",
+        "I read about {hint} in a report on ___.",
+        "We need better data on ___ and {hint}.",
+        "Her talk linked {hint} to ___."
+      ]
+    },
+    {
+      "words": {
+        "a scholarship": "uma bolsa de estudos",
+        "an internship": "um estágio",
+        "a part-time job": "um emprego de meio período",
+        "a training course": "um curso de capacitação",
+        "a research grant": "um auxílio à pesquisa",
+        "an exchange program": "um programa de intercâmbio"
+      },
+      "frames": [
+        "He applied for {hint} and ___.",
+        "I'm looking for ___ rather than {hint}.",
+        "What are the benefits of {hint} compared with ___?",
+        "They offered her ___ after she asked about {hint}.",
+        "Students can choose between {hint} and ___."
+      ]
+    }
+  ]
+}

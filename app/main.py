@@ -12,6 +12,8 @@ from app.routers import (
     ai,
     app_progress,
     avatar,
+    battle_invite,
+    battles,
     billing,
     classroom,
     events,
@@ -121,6 +123,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(ai.router)
     app.include_router(avatar.router)
+    app.include_router(battle_invite.router)
+    app.include_router(battles.router)
     app.include_router(voice.router)
     app.include_router(realtime.router)
     app.include_router(classroom.router)
