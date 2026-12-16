@@ -142,8 +142,8 @@ async def update_returning(
     return rows if isinstance(rows, list) else []
 
 
-async def upsert(table: str, row: dict | list[dict], on_conflict: str, *, ignore_duplicates: bool = False) -> None:
-    """INSERT one row or a list, or on conflict update the existing row (ignore_duplicates: keep it as it is)."""
+async def upsert(table: str, row: dict | list[dict], on_conflict: str, *, ignore_duplicates: bool = False) -> list[dict]:
+    """Return the rows PostgREST wrote. With ignore_duplicates, a skipped conflict returns no row."""
     settings = get_settings()
     _require_config(settings)
     async with http_client(timeout=15.0) as client:
@@ -154,6 +154,11 @@ async def upsert(table: str, row: dict | list[dict], on_conflict: str, *, ignore
         )
     if res.status_code not in (200, 201):
         raise HTTPException(502, f"Supabase upsert error {res.status_code}: {res.text[:200]}")
+    try:
+        written = res.json() if res.content else []
+    except ValueError:
+        return []  # No confirmation. Do not turn a successful write into a retry.
+    return written if isinstance(written, list) else []
 
 
 async def delete_storage_prefix(bucket: str, prefix: str) -> int:

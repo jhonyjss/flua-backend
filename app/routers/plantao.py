@@ -14,8 +14,9 @@ from app.core.rate_limit import rate_limited
 from app.schemas.plantao import (
     PlantaoContext,
     PlantaoHeartbeat,
-    PlantaoSummary,
+    PlantaoHistory,
     PlantaoSummaryRequest,
+    PlantaoSummaryResponse,
     PlantaoTime,
 )
 from app.services import plantao
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 # A summary per finished Plantão (each one a model call); a beat every 15 s, plus status reads and resends.
 summary_guard = rate_limited("plantao_summary", max_requests=6, window_seconds=60)
+history_guard = rate_limited("plantao_history", max_requests=30, window_seconds=60)
 heartbeat_guard = rate_limited("plantao_heartbeat", max_requests=12, window_seconds=60)
 
 
@@ -43,6 +45,17 @@ async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
         lastTopic=ctx.last_topic,
         lastTopics=ctx.last_topics,
     )
+
+
+@router.get("/history", response_model=PlantaoHistory)
+async def history(response: Response, user: AuthUser = Depends(history_guard)) -> PlantaoHistory:
+    """The signed-in learner's last 30 summaries. Missing measurements are null, not zero."""
+    headers = {"Cache-Control": "private, no-store"}
+    response.headers.update(headers)
+    try:
+        return await plantao.history(user.id)
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(503, {"code": "plantao_history_unavailable"}, headers=headers) from err
 
 
 async def _account(request: Request) -> str:
@@ -79,14 +92,21 @@ class _SummaryRoute(APIRoute):
 
         async def logged(request: Request) -> Response:
             try:
-                return await handler(request)
+                response = await handler(request)
             except RequestValidationError as err:
                 session, learner, places = _refused_body(err)
                 logger.info(
                     "plantao summary: status=422 code=invalid_request user=%s session=%s learner_turns=%s errors=%s",
                     await _account(request), session, learner, places,
                 )
+                # FastAPI otherwise echoes the rejected input, potentially a whole conversation.
+                raise HTTPException(422, {"code": "invalid_request"},
+                                    headers={"Cache-Control": "no-store"}) from None
+            except HTTPException as err:
+                err.headers = {**(err.headers or {}), "Cache-Control": "no-store"}
                 raise
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         return logged
 
@@ -95,6 +115,9 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
     """The Resumo do Plantão of a finished session. 204 when the learner said less than two lines; the same
     session again returns the kept summary. 422 unknown_session: this account spent no time in that Plantão;
     422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again.
+    includeAssessment adds a transient practice card when there is enough evidence. A retry for the same
+    topic, language and level may regenerate that card twice within 30 minutes of the summary being saved.
+    This may fill missing category counts for a verified replay. The learning notes never change.
     Every answer leaves one log line with its status and code, never the topic, the turns or the summary."""
 
     def outcome(status: int, code: str = "-") -> None:
@@ -115,11 +138,12 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
         outcome(204)
         return Response(status_code=204)
     outcome(200)
-    return PlantaoSummary(**summary)
+    return PlantaoSummaryResponse(**summary)
 
 
 router.add_api_route(
-    "/summaries", summaries, methods=["POST"], response_model=PlantaoSummary, response_model_exclude_none=True,
+    "/summaries", summaries, methods=["POST"], response_model=PlantaoSummaryResponse,
+    response_model_exclude_unset=True,
     responses={204: {"description": "Too short: no summary"}}, route_class_override=_SummaryRoute,
 )
 

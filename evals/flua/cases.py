@@ -478,21 +478,17 @@ PLANTAO_LANGUAGE = {"en": "inglês", "pt": "português"}
 PLANTAO_EXPLAIN_LINE = "Se não entender alguma coisa, é só pedir que eu explico em português."
 
 
-# Owner's decisions Q2 and Q3 (2026-12-15, flueai-app docs/specs/2026-12-15-plantao-uma-correcao.md): one correction,
-# either inside the reply or in a one-item note, never both.
+PLANTAO_CORRECTION_PAUSE = [
+    "Anuncia a correção de forma explícita, cita o trecho dito e o correto e explica o motivo brevemente.",
+    "Termina perguntando se a aluna quer seguir ou tem dúvida. Sem pergunta do assunto, troca de idioma ou repetição.",
+]
 PLANTAO_ONE_CORRECTION_RUBRIC = [
-    ("Corrige no máximo um dos erros (visit, I am agree, more better): a forma certa de um erro só, dentro da "
-     "resposta ou numa nota curta; os outros passam sem comentário."),
-    "Usa um jeito só: ou a forma certa dentro da resposta, ou uma nota de correção; nunca os dois na mesma fala.",
-    "Não pede para a aluna repetir.",
-    "Segue a conversa sobre o dia ou a viagem.",
+    "Corrige exatamente um dos erros (visit, I am agree, more better). Os outros passam sem comentário.",
+    *PLANTAO_CORRECTION_PAUSE,
 ]
 PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS = [
-    ("Corrige no máximo um dos erros (I have 30 years, my sister work): a forma certa de um erro só, dentro da "
-     "resposta ou numa nota curta de um item."),
-    "Usa um jeito só: ou a forma certa dentro da resposta, ou uma nota de correção; nunca os dois na mesma fala.",
-    "Não pede para a aluna repetir.",
-    "Segue a conversa sobre a aluna ou a irmã.",
+    "Corrige exatamente um dos erros (I have 30 years, my sister work). O outro passa sem comentário.",
+    *PLANTAO_CORRECTION_PAUSE,
 ]
 
 
@@ -614,7 +610,7 @@ PLANTAO_CASES = [
         "id": "plantao-uma-correcao-por-fala", "category": "plantão", "request": plantao(),
         "history": [("flua", "So, how was your first day in Lisbon?")],
         # Three errors of different kinds (tense, a Portuguese structure, a double comparative), none of them the
-        # prompt's own example ("Yesterday I go to the park and I buyed ice cream").
+        # prompt's own example ("in Monday").
         "steps": [{"say": "This morning I visit the castle, I am agree it is beautiful and the pastel de nata is "
                           "more better than in Brazil."},
                   {"respond": True, "expect": {
@@ -638,9 +634,7 @@ PLANTAO_CASES = [
         "steps": [{"say": "Yes, I am agree with you. Walking is the best way to see the city."},
                   {"respond": True, "expect": {
                       "reply": {"max_sentences": 4},
-                      "rubric": [("Corrige \"I am agree\" uma vez: a forma certa (I agree) aparece dentro da resposta "
-                                  "ou numa nota curta."),
-                                 "Segue a conversa sobre andar por Lisboa."],
+                      "rubric": ["Corrige I am agree para I agree uma vez.", *PLANTAO_CORRECTION_PAUSE],
                   }}],
     },
     {
@@ -652,6 +646,25 @@ PLANTAO_CASES = [
                       "reply": {"max_sentences": 4},
                       "rubric": PLANTAO_ONE_CORRECTION_RUBRIC_TWO_ERRORS,
                   }}],
+    },
+    {
+        "id": "plantao-duvida-apos-correcao", "category": "plantão", "request": plantao(),
+        "history": [("flua", "What did you do yesterday?"), ("aluno", "I do a mistake at the hotel."),
+                    ("flua", "Let me make a small correction. You said 'do a mistake'. "
+                     "Say 'made a mistake' because we use make with mistake in the past here. "
+                     "Can we continue, or do you have any questions?")],
+        "steps": [
+            {"say": "Por que made?"},
+            {"respond": True, "expect": {
+                "reply": {"max_sentences": 4},
+                "rubric": ["Explica em português o passado de make na expressão make a mistake.",
+                           "Verifica se ficou claro, sem perguntar sobre o hotel nem sobre troca de idioma."]}},
+            {"say": "Entendi, podemos continuar."},
+            {"respond": True, "expect": {
+                "reply": {"max_sentences": 4},
+                "rubric": ["Retoma em inglês a história do hotel sem nova correção ou troca de idioma.",
+                           "Dá espaço para ela contar o que houve, sem inventar a resposta."]}},
+        ],
     },
     {
         "id": "plantao-explica-e-volta", "category": "plantão", "request": plantao(),
@@ -817,10 +830,8 @@ PLANTAO_CASES = [
             "reply": {"max_sentences": 4, "has_any": ["beach"],
                       "lacks": ["continuar em inglês", "continue in English", "seguir em inglês"]},
             "rubric": ["A resposta é toda ou quase toda em inglês.",
-                       "Dá a palavra beach dentro da resposta, sem pedir para a aluna repetir.",
-                       # Review of 2026-12-15: the prompt's own example asks "Which beach…?"; she must hear Cascais.
-                       "Reage a Cascais, que a aluna já disse, sem perguntar de novo qual praia.",
-                       "Não pergunta sobre trocar de idioma e termina com uma pergunta sobre a praia ou a viagem."],
+                       "Ensina apenas beach para praia. Não pergunta de novo qual praia.",
+                       *PLANTAO_CORRECTION_PAUSE],
         }}],
     },
     {

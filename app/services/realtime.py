@@ -107,6 +107,7 @@ def build_tutor_instructions_from_request(
         return build_plantao_instructions(
             topic=req.plantao.topic, language=req.plantao.language, level=req.plantao.level,
             student_name=_resolve_student_name(req, user), summaries=plantao_summaries,
+            correction_mode=req.plantao.correctionMode,
         )
     return build_tutor_instructions(
         level=req.level,

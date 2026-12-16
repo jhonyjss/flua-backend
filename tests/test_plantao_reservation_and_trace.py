@@ -17,6 +17,7 @@ from tests.test_plantao import (
     SESSION_ID,
     SUMMARY,
     USER_ID,
+    _notes,
     _session_backend,
     _summary_backend,
     _summary_body,
@@ -194,7 +195,7 @@ def test_an_admin_without_a_person_key_opens_a_traced_plantao_and_keeps_its_summ
     res = client.post("/api/plantao/summaries", json=_summary_body(sessionId=SESSION_ID), headers=auth_headers)
     assert res.status_code == 200
     assert res.json() == SUMMARY
-    assert [(r["session_id"], r["summary"]) for r in store] == [(SESSION_ID, SUMMARY)]
+    assert [(r["session_id"], _notes(r)) for r in store] == [(SESSION_ID, SUMMARY)]
     assert registry == []
     assert reserves == []
     assert held == {}

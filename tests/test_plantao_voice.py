@@ -189,8 +189,7 @@ def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch
     assert "Pergunte isso uma vez por troca, nunca em toda fala" in section
     assert "Voltar ao inglês não pede pergunta" in section
     assert "Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca" in section
-    assert '"Oh, the beach!' in section
-    assert "Dar a palavra é a única correção dessa fala" in section
+    assert "ensine só essa palavra em inglês como na seção Correção e espere" in section
 
 
 def test_a_question_about_an_english_word_and_a_short_reaction_are_not_a_switch(client, auth_headers, mock_transport):
@@ -250,7 +249,7 @@ def test_the_switch_rules_follow_the_language_rules(client, auth_headers, mock_t
 
 
 @pytest.mark.parametrize("language", ["en", "pt"])
-def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
+def test_outside_correction_flua_varies_the_invitation_on_the_topic(
     client, auth_headers, mock_transport, language,
 ):
     instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
@@ -259,7 +258,8 @@ def test_every_line_ends_with_an_invitation_on_the_topic_of_a_varied_kind(
     assert ("Toda fala sua termina com UM convite para o aluno falar, ligado ao assunto: uma pergunta, ou um pedido "
             "para ele dizer uma frase em inglês. Nunca os dois") in section
     # Owner's decision Q9 (2026-12-15): open questions most of the time, worded anew; another kind every two or three.
-    assert "Na maioria das falas, faça uma pergunta aberta, com palavras diferentes a cada fala" in section
+    assert "Fora da pausa da Correção" in section
+    assert "Nas falas sobre o assunto, faça em geral uma pergunta aberta, com palavras diferentes a cada fala" in section
     assert "a cada duas ou três falas, use outro tipo" in section
     assert "Nunca duas escolhas entre duas opções seguidas" in section
     assert '"How do you say … in English?" só para uma palavra que o aluno disse em português' in section
@@ -330,17 +330,24 @@ def test_the_opening_says_only_the_theme_of_the_topic_never_an_order_inside_it(c
 
 
 @pytest.mark.parametrize("language", ["en", "pt"])
-def test_a_line_gets_one_correction_either_recast_or_a_one_item_note(client, auth_headers, mock_transport, language):
-    # Q2: the mini model added "One small fix: X and Y" on top of a recast. The note's shape is fixed in the same
-    # sentence as the rule (lesson of 2026-12-15: a limit far from its rule loses).
-    instructions = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
-    section = _section(instructions, "Correção")
-    note = {"en": "By the way, we say 'on Monday.'", "pt": "Só um detalhe: em inglês a gente diz 'on Monday'."}
-    assert ("Corrija de um destes dois jeitos, nunca dos dois na mesma fala: a forma certa dentro da sua resposta, "
-            f"sem nota; ou uma nota curta, antes do convite, de uma frase e um item só (ex.: \"{note[language]}\")"
-            ) in section
-    # The example is an error no eval case uses (review of 2026-12-15: "I am agree" made the eval measure a copy).
-    assert "'I agree.'" not in section
+def test_explicit_correction_pauses_explains_and_resumes(client, auth_headers, mock_transport, language):
+    prompt = _plantao_session(client, auth_headers, mock_transport, language=language)["instructions"]
+    rules = _section(prompt, "Correção")
+    intro, question = {
+        "en": ("Let me make a small correction.", "Can we continue, or do you have any questions?"),
+        "pt": ("Me permita fazer uma pequena correção.", "Podemos continuar ou tem alguma dúvida?"),
+    }[language]
+    assert rules.index(intro) < rules.index("'I work in Monday'") < rules.index("'I work on Monday'") < rules.index(question)
+    assert "gramática, vocabulário e expressões" in rules
+    assert "Explique o motivo em uma frase curta" in rules
+    assert "Essa é a única pergunta. PARE e espere a resposta" in rules
+    assert "Sem pergunta do assunto, troca de idioma, frase para praticar ou pedido de repetição" in rules
+    assert "Explique só esse ponto de outro jeito" in rules
+    assert "Se ele confirmar, acertar, pedir para seguir ou voltar ao assunto, encerre a pausa" in rules
+    assert "Só fale em progresso com evidência" in rules
+    assert "não se aplicam durante a pausa da Correção" in _section(prompt, "Troca de idioma")
+    assert "Durante a pausa da Correção" in _section(prompt, "Explicação em português")
+    assert "forma certa dentro da sua resposta" not in rules
 
 
 @pytest.mark.parametrize("language", ["en", "pt"])
@@ -378,5 +385,5 @@ def test_the_app_lesson_keeps_its_correction_rules(client, auth_headers, mock_tr
     site = [build_tutor_instructions_from_request(RealtimeSessionRequest(studentName="Ana", mode=mode))
             for mode in ("free_practice", "lesson")]
     for text in (guided, *site):
-        assert "on Monday.'" not in text
-        assert "nunca dos dois na mesma fala" not in text
+        assert "Let me make a small correction" not in text
+        assert "Me permita fazer uma pequena correção" not in text

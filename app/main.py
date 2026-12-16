@@ -21,6 +21,7 @@ from app.routers import (
     learning,
     learning_intel,
     plantao,
+    plantao_audio,
     realtime,
     reports,
     revenuecat,
@@ -136,6 +137,7 @@ def create_app() -> FastAPI:
     app.include_router(app_progress.router)
     app.include_router(learning_intel.router)
     app.include_router(plantao.router)
+    app.include_router(plantao_audio.router)
     app.include_router(reports.router)
     app.include_router(study.user_router)
     app.include_router(study.content_router)

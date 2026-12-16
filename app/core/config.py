@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     # The Plantão on Gemini for every account whose app can drive it, not only the list. Never the guided lesson.
     gemini_plantao_all: bool = False
     gemini_live_model: str = "gemini-4-live"
+    gemini_plantao_tts_model: str = "gemini-3.8-flash-lite-tts"
     # Provisional until the owner's listening test (rollout step 3): a female prebuilt voice and Brazilian
     # Portuguese, the language Flua explains in. An empty language code leaves it out of the token. The Plantão
     # never sets the language code (its English took a Portuguese accent), only the guided lesson does.

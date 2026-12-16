@@ -709,6 +709,11 @@ def _turns(learner_lines=2):
     return turns
 
 
+def _notes(row):
+    """Existing response/lesson contract, independent of server-only progress measurements."""
+    return {key: value for key, value in row["summary"].items() if key != "progress"}
+
+
 def _summary_body(**patch):
     return {"sessionId": SESSION, "topic": "Viagem para Lisboa", "language": "en", "level": "basic",
             "turns": _turns(), **patch}
@@ -761,6 +766,7 @@ def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, p
                 row = json.loads(request.content)
                 if not any(r["user_id"] == row["user_id"] and r["session_id"] == row["session_id"] for r in store):
                     store.append({**row, "created_at": "2026-12-31T10:00:00+00:00"})
+                    return httpx.Response(201, json=[store[-1]])
                 return httpx.Response(201, json=[])
             rows = list(store)
             for key in ("user_id", "session_id"):
@@ -808,7 +814,7 @@ def test_the_summary_is_kept_without_the_conversation(client, auth_headers, mock
     assert (row["user_id"], row["session_id"], row["topic"], row["language"], row["level"]) == (
         USER_ID, SESSION, "Viagem para Lisboa", "en", "intermediate",
     )
-    assert row["summary"] == SUMMARY
+    assert _notes(row) == SUMMARY
     assert LEARNER_LINE not in json.dumps(row)
     assert "Tell me more" not in json.dumps(row)
 
@@ -818,7 +824,7 @@ def test_summary_keeps_one_bounded_open_question_without_the_transcript(client, 
     raw = {**SUMMARY, "pendingQuestion": "  Trabalho\x00\n  na padaria " + "x" * 220}
     mock_transport(_summary_backend(store, calls=calls, model_says=raw, plan_level="pro_monthly"))
     answer = _summarize(client, auth_headers).json()
-    assert answer == store[0]["summary"]
+    assert answer == _notes(store[0])
     assert answer["pendingQuestion"] == ("Trabalho na padaria " + "x" * 220)[:180]
     assert LEARNER_LINE not in json.dumps(store)
     body = next(body for kind, body in calls if kind == "summary")
@@ -843,7 +849,7 @@ def test_no_open_question_preserves_the_old_summary_shape(client, auth_headers, 
     store = []
     raw = {**SUMMARY, "pendingQuestion": pending}
     mock_transport(_summary_backend(store, model_says=raw, plan_level="pro_monthly"))
-    assert _summarize(client, auth_headers).json() == store[0]["summary"] == SUMMARY
+    assert _summarize(client, auth_headers).json() == _notes(store[0]) == SUMMARY
 
 
 def test_the_model_reads_the_conversation_and_answers_in_json(client, auth_headers, mock_transport):
@@ -928,7 +934,7 @@ def test_the_summary_is_bounded(client, auth_headers, mock_transport):
     store = []
     mock_transport(_summary_backend(store, model_says=wordy, plan_level="pro_monthly"))
     kept = _summarize(client, auth_headers).json()
-    assert kept == store[0]["summary"]
+    assert kept == _notes(store[0])
     assert len(kept["topics"]) == 5 and all(len(t) <= 120 for t in kept["topics"])
     assert len(kept["reached"]) <= 300
     assert len(kept["nextTopics"]) == 5
@@ -989,7 +995,7 @@ def test_an_admin_summary_is_kept_without_seconds_spent(client, auth_headers, mo
     res = _summarize(client, auth_headers)
     assert res.status_code == 200
     assert res.json() == SUMMARY
-    assert [(r["user_id"], r["session_id"], r["summary"]) for r in store] == [(USER_ID, SESSION, SUMMARY)]
+    assert [(r["user_id"], r["session_id"], _notes(r)) for r in store] == [(USER_ID, SESSION, SUMMARY)]
     assert _kinds(calls) == ["moderation", "summary"]
 
 
@@ -1265,7 +1271,7 @@ def test_with_an_open_question_flua_still_does_not_repeat_old_subjects(client, a
 
 def test_the_one_correction_rules_keep_the_no_recap_guard_and_the_language_switch(client, auth_headers, mock_transport):
     prompt = _instructions_on("Trabalho", [], client, auth_headers, mock_transport)
-    assert "Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez." in prompt
+    assert "Diga a frase correta completa, curta, para ele poder ouvi-la de novo. Se houver vários erros, diga só uma oração corrigida, sem incluir os outros." in prompt
     assert "Se mudou de idioma, siga a seção Troca de idioma." in prompt
     assert "siga a escolha do aluno" not in prompt
     assert "resposta no outro idioma segue a seção Troca de idioma" in prompt
@@ -1279,9 +1285,9 @@ def test_a_correct_sentence_gets_no_note_and_the_return_is_the_one_invitation(cl
     # she asked for the phrase and then asked a question too. Both rules sit inside the sentence they limit.
     prompt = _instructions_on("Trabalho", [], client, auth_headers, mock_transport)
     assert ("- Frase certa e expressão que cabe no contexto ficam sem correção, sem nota e sem versão melhorada, a não ser "
-            "que o aluno peça. No máximo UMA correção") in prompt
+            "que o aluno peça.\n- No máximo UMA correção") in prompt
     # Eval 2026-12-16 (PR #36): "como modelo" made her add a model phrase on top of the correction or the question.
-    assert "use a nota no lugar dela, com o trecho na primeira pessoa" in prompt
+    assert "com o trecho na primeira pessoa se ele falou de si" in prompt
     assert "como modelo" not in prompt.split("# Correção")[1].split("\n# ")[0]
     assert ("o convite único da fala volta ao ponto que ele estava contando, menos quando o convite é a pergunta da "
             "Troca de idioma") in prompt
