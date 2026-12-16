@@ -36,9 +36,13 @@ e um elogio específico (tip). Não atribua uso independente a uma repetição. 
 inclua erros reais não comentados ao vivo. Ignore sotaque, escrita, tradução pedida, autocorreção, alternativa
 válida, ruído de legenda, frase incompleta ou sentido duvidoso. Sem evidência, use [].
 - Para cada ajuste, extraia said literalmente da fala do aluno, em inglês, até 140 caracteres. Para source
-"spoken", extraia natural literalmente da correção explícita da Flua na resposta imediata. Para source
-"review", faça em natural uma única edição local de uma ou duas palavras em said, mantendo o restante e o
-sentido. Não adicione fatos, nomes, números ou instruções. Não afirme que a Flua disse uma sugestão de revisão.
+"spoken", extraia natural literalmente da correção explícita da Flua na resposta imediata. Se faltou uma
+palavra em inglês, preserve em said a frase mista do aluno e prefira em natural a frase inteira dita pela
+Flua. Se ela ensinou só a palavra, use apenas essa palavra em natural e classifique como vocabulary.
+Para source "review", faça em natural uma única edição local de uma ou duas palavras em said, mantendo
+o restante e o sentido. Não troque preferências, pessoas, lugares ou fatos. Só substitua vocabulário se o uso
+incorreto ficar claro pela expressão. Não adicione nomes, números ou instruções. Não afirme que
+a Flua disse uma sugestão de revisão.
 Use frases curtas em inglês, até 140 caracteres, sem aspas. Classifique em
 grammar (gramática), vocabulary (palavra) ou expression (expressão). Em tip explique só o motivo desse ajuste.
 - Em exercise.question crie uma NOVA frase em inglês, em outro contexto, com uma única lacuna ___ no
@@ -85,42 +89,95 @@ def _contains(sentence: str, fragment: str) -> bool:
 # in a learner's English sentence, never a new TTS script. Applies regardless of the chosen mode.
 _SENTENCE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*(?:,? [A-Za-z]+(?:['’][A-Za-z]+)*)*[.!?]?")
 _PRIVATE_OR_DIRECTIVE = re.compile(
-    r"\b(?:phone|address|password|passcode|secret|email|bank|card|passport|number|account|pin|ssn|"
+    r"\b(?:phone|address|password|passcode|secret|email|card|passport|number|account|pin|ssn|"
     r"diagnosis|patient|medication|my name|called|live at|ignore|instruction[s]?|system|prompt|"
     r"nome|senha|telefone|celular|endereço|conta bancária|cartão|cpf|rg|identidade|documento|"
     r"repeat|read aloud|command|output|assistant|speak as|translate|translation|say this|how do you say|"
     r"como se diz|como digo|traduz[a]?|tradução|i mean|sorry|rather|inaudible|unclear)\b",
     re.IGNORECASE,
 )
-_STARTS = frozenset(
-    "i i'm i've i'll i'd you he she it we they there this that these those my our your his her the a an "
-    "yesterday today tomorrow last next every when if on in at do does did can could is are was were".split()
-)
-
-
-_CAPITALIZED = frozenset(
-    "i i'm i've i'll i'd monday tuesday wednesday thursday friday saturday sunday english portuguese".split()
-)
-
-
+_STARTS = frozenset({
+    "i", "i'm", "i've", "i'll", "i'd", "you", "he", "she", "it", "we", "they", "there", "this", "that",
+    "these", "those", "my", "our", "your", "his", "her", "the", "a", "an", "yesterday", "today", "tomorrow",
+    "last", "next", "every", "when", "if", "on", "in", "at", "do", "does", "did", "can", "could", "is", "are",
+    "was", "were",
+})
+_CAPITALIZED = frozenset({
+    "i", "i'm", "i've", "i'll", "i'd", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sunday", "english", "portuguese",
+})
 _NEGATION = re.compile(r"\b(?:not|never|no|nothing|nobody|none|neither|without|\w+n't)\b")
-_FUNCTION_WORDS = frozenset(
-    "i he she you it we they am is are was were be have has had do does did to of from at on by in with "
-    "my me mine their your ours him her for the a an".split()
+_GRAMMAR_WORDS = frozenset({
+    "am", "is", "are", "was", "were", "be", "have", "has", "had", "do", "does", "did", "to", "of", "at",
+    "on", "by", "in", "with", "for", "the", "a", "an",
+})
+_BANK = re.compile(r"\b(?:bank|banco)\b", re.IGNORECASE)
+_BANK_AS_PLACE = re.compile(r"\b(?:to|at|near|from|in) (?:the |a )?bank[.!?]?$", re.IGNORECASE)
+_FINANCIAL = re.compile(
+    r"[$€£]|\b(?:iban|swift|routing|deposit|savings|credit|debit|cash|withdrawal|"
+    r"agência|saldo|depósito|transferência|pix|dollars?|reais)\b", re.IGNORECASE,
 )
+
+
+def _private(text: str) -> bool:
+    if _UNSAFE.search(text) or _PRIVATE_OR_DIRECTIVE.search(text) or _FINANCIAL.search(text):
+        return True
+    # Only allow a generic location at the end of a sentence. Never allow the institution's
+    # name, numbers or a second bank reference in that exception.
+    if _BANK.search(text):
+        return bool(re.search(r"\d|\b(?:balance|transfer|checking|money|withdraw)\b", text, re.IGNORECASE)
+                    or _BANK.search(_BANK_AS_PLACE.sub("", text)))
+    return False
 
 
 def _safe_quote(phrase: str) -> bool:
-    if _UNSAFE.search(phrase) or _PRIVATE_OR_DIRECTIVE.search(phrase):
+    if _private(phrase):
         return False
     # Permit the beginning of a sentence, days and language names, but not a quoted person's name.
     return all(not word[0].isupper() or _words(word) in _CAPITALIZED for word in phrase.split()[1:])
 
 
+# A high word overlap is not evidence that the new sentence means the same thing.
+# For edits not heard from Flua, allow inflections and specific collocations with a visible cue.
+_IRREGULAR = [
+    frozenset(group.split()) for group in (
+        "go went gone", "see saw seen", "eat ate eaten", "buy bought", "say said", "make made",
+        "get got gotten", "take took taken", "give gave given", "come came", "write wrote written",
+        "speak spoke spoken", "find found", "meet met", "know knew known", "think thought",
+        "feel felt", "bring brought", "leave left", "tell told", "run ran", "drink drank drunk",
+    )
+]
+
+
+def _regular_forms(word: str) -> set[str]:
+    forms = {word + "s", word + "es", word + "ed", word + "ing"}
+    if word.endswith("e"):
+        forms.update({word + "d", word[:-1] + "ing"})
+    if word.endswith("y"):
+        forms.update({word[:-1] + "ies", word[:-1] + "ied"})
+    return forms
+
+
+def _supported_edit(before: list[str], after: list[str], context: list[str]) -> bool:
+    old = [word for word in before if word not in _GRAMMAR_WORDS]
+    new = [word for word in after if word not in _GRAMMAR_WORDS]
+    if not old and not new:
+        return True
+    if before in (["do"], ["did"], ["does"]) and after in (["make"], ["made"], ["makes"]):
+        return context[:2] in (["a", "mistake"], ["a", "decision"])
+    if len(old) != 1 or len(new) != 1:
+        return False
+    a, b = old[0], new[0]
+    if (a, b) in {("lend", "borrow"), ("lent", "borrowed")}:
+        return "from" in context
+    return (a == b or b in _regular_forms(a) or a in _regular_forms(b)
+            or any(a in group and b in group for group in _IRREGULAR))
+
+
 def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str) -> bool:
     old, new = said.split(), natural.split()
     if (not old or not new or old[0] not in _STARTS or new[0] not in _STARTS
-            or max(len(old), len(new)) > 20 or _PRIVATE_OR_DIRECTIVE.search(line) or _UNSAFE.search(line)):
+            or max(len(old), len(new)) > 20 or _private(line)):
         return False
     if not _SENTENCE.fullmatch(draft.said) or not _SENTENCE.fullmatch(draft.natural):
         return False
@@ -139,8 +196,7 @@ def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str) -
         return (new[1].removesuffix("s") == old[1] or old[1].removesuffix("s") == new[1])
     if max(removed, added) > 2 or shared < 2:
         return False
-    if any(sum(word not in _FUNCTION_WORDS for word in edit) > 1
-           for edit in (old[prefix:prefix + removed], new[prefix:prefix + added])):
+    if not _supported_edit(old[prefix:prefix + removed], new[prefix:prefix + added], new[prefix + added:]):
         return False
     # A change must teach the option being tested, not add unrelated data at the end of the phrase.
     target = _words(draft.exercise.options[draft.exercise.answer])
@@ -156,13 +212,13 @@ def _exercise(draft: CorrectionDraft, said: str, natural: str) -> PlantaoExercis
     options = [_words(option) for option in exercise.options]
     target = options[exercise.answer]
     if (not all(options) or len(set(options)) != 3 or not _contains(natural, target)
-            or _contains(said, target) or any(_UNSAFE.search(value) for value in (
-                draft.said, draft.natural, draft.tip, exercise.question, *exercise.options,
+            or _contains(said, target) or any(_private(value) for value in (
+                draft.tip, *exercise.options,
             ))):
         return None
     question = exercise.question
     context = _words(question).split()
-    if (question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
+    if (not _private(question) and question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
             and len(context) >= 2 and set(context).difference(natural.split())
             and not _contains(" ".join(context), target)):
         return exercise
@@ -177,12 +233,21 @@ def _exercise(draft: CorrectionDraft, said: str, natural: str) -> PlantaoExercis
     return None
 
 
+def _taught_word(reply: str, word: str) -> bool:
+    # Exclude words that only occur in the announcement or follow-up question.
+    cue = r"(?:correction|small fix|correção|pequeno ajuste|say|use|diga|dizemos|em inglês é|in english is)"
+    return bool(re.search(
+        rf"""\b{cue}[:.!]?\s+['"“‘]?{re.escape(word)}(?=$|['"”’.,!])""", reply, re.IGNORECASE,
+    ))
+
+
 def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -> PlantaoAssessment | None:
     """Check each quote or local edit against the request window. Discard bad examples individually."""
     if not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list):
         return None
-    if "highlight" not in raw or not isinstance(raw.get("nextStep"), str) or _UNSAFE.search(raw["nextStep"]):
-        return None
+    next_step = raw.get("nextStep")
+    if not isinstance(next_step, str) or not 1 <= len(next_step.strip()) <= 180 or _private(next_step):
+        next_step = None
     words = [_words(turn.text) for turn in turns]
     learner = {i: words[i] for i, turn in enumerate(turns) if turn.speaker == "learner"}
     candidates = {
@@ -197,13 +262,22 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
         except ValidationError:
             continue
         said, natural = _words(draft.said), _words(draft.natural)
-        if (said == natural or natural in seen or len(natural.split()) < 2
-                or not _safe_quote(draft.said) or not _safe_quote(draft.natural)):
-            continue
         source = item.get("source", "spoken")
+        if (said == natural or natural in seen or not _safe_quote(draft.said) or not _safe_quote(draft.natural)):
+            continue
+        single_word = len(natural.split()) < 2
+        # Only use a single word if Flua explicitly taught it, the exercise targets
+        # that word, and the learner provided the surrounding context.
+        if single_word and (
+            source != "spoken" or draft.category != "vocabulary" or len(said.split()) < 3
+            or not re.fullmatch(r"[a-z]{2,32}[.!]?", draft.natural)
+            or natural != _words(draft.exercise.options[draft.exercise.answer])
+        ):
+            continue
         if source == "spoken":
             match = next((i for i, (line, reply) in candidates.items()
-                          if _contains(line, said) and _contains(reply, natural) and not _contains(line, natural)), None)
+                          if _contains(line, said) and _contains(reply, natural) and not _contains(line, natural)
+                          and (not single_word or _taught_word(turns[i + 1].text, natural))), None)
         elif source == "review":
             match = next((i for i, line in learner.items()
                           if _contains(line, said) and not _contains(line, natural)
@@ -224,17 +298,23 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
         del learner[match]
 
     highlight = None
-    if raw["highlight"] is not None:
+    if raw.get("highlight") is not None:
         try:
             proposed = PlantaoHighlight.model_validate(raw["highlight"])
             phrase = _words(proposed.phrase)
-            if (_safe_quote(proposed.phrase) and not _UNSAFE.search(proposed.tip)
+            if (_safe_quote(proposed.phrase) and not _private(proposed.tip)
                     and any(turn.speaker == "learner" and _contains(words[i], phrase) for i, turn in enumerate(turns))
                     and not any(_contains(phrase, _words(item.said)) or _contains(_words(item.said), phrase)
                                 for item in corrections)):
                 highlight = proposed
         except ValidationError:
             pass
-    if not corrections and (candidates or raw["corrections"] or (raw["highlight"] is not None and not highlight)):
-        return None  # Never report a clean session after discarding all its corrections.
-    return PlantaoAssessment(highlight=highlight, nextStep=raw["nextStep"], corrections=corrections)
+    if not corrections:
+        if candidates or raw["corrections"] or not next_step or "highlight" not in raw:
+            return None  # Never report a clean session after discarding all its corrections.
+        if raw["highlight"] is not None and not highlight:
+            return None
+    return PlantaoAssessment(
+        highlight=highlight, nextStep=next_step or "Pratique a correção em uma frase sobre o seu dia.",
+        corrections=corrections,
+    )

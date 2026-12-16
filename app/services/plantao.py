@@ -653,9 +653,12 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
             "correctionMode": req.correctionMode if "correctionMode" in req.model_fields_set else None,
             "counts": _counts(card),
         }
+        # Older apps never asked for assessment or progress tracking. Keep their original summary only.
+        track_progress = req.includeAssessment or "correctionMode" in req.model_fields_set
         row = {
             "user_id": user_id, "session_id": session_id, "topic": _flat(req.topic, 120),
-            "language": req.language, "level": req.level, "summary": {**summary, "progress": progress},
+            "language": req.language, "level": req.level,
+            "summary": {**summary, "progress": progress} if track_progress else summary,
         }
         written = await db.upsert(SUMMARY_TABLE, row, "user_id,session_id", ignore_duplicates=True)
         # Two sends of the same session at once: the first write stays, and both answer it.

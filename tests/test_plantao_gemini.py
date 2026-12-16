@@ -497,7 +497,7 @@ def test_correction_mode_is_identical_on_gemini_and_openai_reserve(
     assert [name for name, marker in markers.items() if marker in rules] == [mode]
     if mode in {"review", "free"}:
         assert "mesmo que o sentido esteja claro" not in prompt
-        assert "ensine só essa palavra" not in prompt
+        assert "substitua apenas a palavra em português" not in prompt
         assert "revisão final no app" in rules
     if mode == "intensive":
         assert "Avalie a nova tentativa" in rules and "ofereça só mais uma tentativa" in rules

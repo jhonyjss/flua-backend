@@ -145,7 +145,9 @@ def test_only_accepts_an_adjacent_explicit_correction_in_the_evaluated_window(cl
     assert _request(client, auth_headers, turns=turns).json() == SUMMARY
 
 
-@pytest.mark.parametrize("question", ["___", "___ ___", "Yesterday I ___ to the station.", "We ___"])
+@pytest.mark.parametrize("question", [
+    "___", "___ ___", "Yesterday I ___ to the station.", "We ___", "I ___ to check my bank account.",
+])
 def test_bad_context_falls_back_to_original_cloze(client, auth_headers, mock_transport, question):
     correction = {**CORRECTION, "exercise": {**EXERCISE, "question": question}}
     _install(mock_transport, card={**CARD, "corrections": [correction]})
@@ -278,6 +280,8 @@ def test_unknown_correction_mode_is_not_sent_to_provider(client, auth_headers, m
      "She ___ my car from me.", ["borrowed", "lent", "gave"]),
     ("grammar", "I work in Monday.", "I work on Monday.",
      "We study ___ Friday.", ["on", "in", "at"]),
+    ("grammar", "Yesterday I walk to the park.", "Yesterday I walked to the park.",
+     "Last week we ___ to work.", ["walked", "walk", "walks"]),
     ("grammar", "She work.", "She works.", "He ___ every morning.", ["works", "work", "working"]),
 ])
 def test_review_admits_local_edits_in_grammar_vocabulary_and_expressions(
@@ -314,6 +318,11 @@ def test_a_spoken_correction_and_highlight_cannot_include_personal_data(
 @pytest.mark.parametrize(("said", "natural", "target"), [
     ("I like learning English.", "I do not like learning English.", "do not"),
     ("I like studying English.", "I like playing basketball.", "playing basketball"),
+    ("I like watching movies.", "I hate watching movies.", "hate"),
+    ("I enjoy reading books.", "I avoid reading books.", "avoid"),
+    ("I work in a shop.", "I work in a hospital.", "hospital"),
+    ("I work at home.", "You work at home.", "you"),
+    ("I travel from school.", "I travel to school.", "to"),
 ])
 def test_a_nonverbalized_correction_cannot_reverse_meaning_or_replace_two_content_words(
     client, auth_headers, mock_transport, said, natural, target,
@@ -329,3 +338,77 @@ def test_a_highlight_cannot_present_part_of_the_error_as_a_success(client, auth_
     _install(mock_transport, card={**CARD, "highlight": {"phrase": "I go to the station.", "tip": "Boa!"}})
     answer = _request(client, auth_headers).json()["assessment"]
     assert answer["highlight"] is None and len(answer["corrections"]) == 1
+
+
+MIXED = {
+    "category": "vocabulary", "said": "I want to go to the praia.", "natural": "beach",
+    "tip": "Use beach para falar da praia.",
+    "exercise": {"question": "We swam at the ___ yesterday.", "options": ["bee", "beach", "bench"], "answer": 1},
+}
+
+
+@pytest.mark.parametrize(("natural", "reply"), [
+    ("I want to go to the beach.", "Small correction. Say 'I want to go to the beach.'"),
+    ("beach", "Small correction: beach."),
+    ("beach", "Me permita fazer uma pequena correção. Use 'beach'. Podemos continuar ou tem alguma dúvida?"),
+])
+def test_mixed_sentence_keeps_the_vocabulary_actually_taught(client, auth_headers, mock_transport, natural, reply):
+    correction = {**MIXED, "natural": natural, "source": "spoken"}
+    store, _ = _install(mock_transport, card={**CARD, "corrections": [correction]})
+    turns = [{"speaker": "learner", "text": MIXED["said"]}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    assessment = _request(client, auth_headers, turns=turns).json()["assessment"]
+    result = assessment["corrections"][0]
+    assert result["natural"] == natural and result["exercise"] == MIXED["exercise"]
+    assert plantao_audio.authorized_session(USER_ID, result["audioToken"], natural) == SESSION
+    assert store[0]["summary"]["progress"]["counts"] == {"grammar": 0, "vocabulary": 1, "expression": 0}
+    assert "beach" not in json.dumps(store)
+
+
+@pytest.mark.parametrize(("source", "category", "target"), [
+    ("review", "vocabulary", "beach"), ("spoken", "grammar", "beach"),
+    ("spoken", "vocabulary", "correction"), ("spoken", "vocabulary", "continue"),
+    ("spoken", "vocabulary", "island"),
+])
+def test_a_single_word_must_really_be_taught_as_vocabulary(
+    client, auth_headers, mock_transport, source, category, target,
+):
+    correction = {**MIXED, "natural": target, "source": source, "category": category,
+                  "exercise": {**MIXED["exercise"], "options": ["bee", target, "bench"]}}
+    _install(mock_transport, card={**CARD, "corrections": [correction]})
+    turns = [{"speaker": "learner", "text": MIXED["said"]},
+             {"speaker": "flua", "text": "Small correction: beach. Can we continue?"}, TURNS[2]]
+    assert _request(client, auth_headers, turns=turns).json() == SUMMARY
+
+
+@pytest.mark.parametrize("source", ["spoken", "review"])
+@pytest.mark.parametrize(("place", "safe"), [
+    ("to the bank.", True), ("to my bank.", False), ("to my bank account.", False),
+    ("to the bank 1234.", False), ("to the bank with my pin.", False),
+    ("with $400 to the bank.", False), ("to the central bank.", False), ("to check my balance at the bank.", False),
+])
+def test_a_bank_is_only_allowed_as_a_generic_location(client, auth_headers, mock_transport, source, place, safe):
+    said, natural = "Yesterday I go " + place, "Yesterday I went " + place
+    item = {**CORRECTION, "said": said, "natural": natural, "source": source}
+    store, _ = _install(mock_transport, card={**CARD, "corrections": [item]})
+    reply = "Small correction: " + natural if source == "spoken" else "How was that?"
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    body = _request(client, auth_headers, turns=turns).json()
+    if safe:
+        correction = body["assessment"]["corrections"][0]
+        assert plantao_audio.authorized_session(USER_ID, correction["audioToken"], natural) == SESSION
+    else:
+        assert body == SUMMARY
+        assert store[0]["summary"]["progress"]["counts"] is None
+
+
+def test_partial_assessment_only_uses_the_valid_correction(client, auth_headers, mock_transport):
+    bad = {**CORRECTION, "source": "review", "said": "I like watching movies.", "natural": "I hate watching movies.",
+           "exercise": {**EXERCISE, "options": ["like", "hate", "watch"]}}
+    card = {**CARD, "nextStep": "Fale com nome@example.com.", "corrections": [bad, CORRECTION]}
+    store, _ = _install(mock_transport, card=card)
+    turns = [*TURNS, {"speaker": "learner", "text": bad["said"]}]
+    assessment = _request(client, auth_headers, turns=turns).json()["assessment"]
+    assert "@" not in assessment["nextStep"] and assessment["nextStep"]
+    assert assessment["highlight"] == CARD["highlight"]
+    assert [row["natural"] for row in assessment["corrections"]] == [CORRECTION["natural"]]
+    assert store[0]["summary"]["progress"]["counts"] == {"grammar": 1, "vocabulary": 0, "expression": 0}

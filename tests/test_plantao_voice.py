@@ -189,7 +189,8 @@ def test_the_question_comes_once_per_switch_and_a_mixed_sentence_is_not_a_switch
     assert "Pergunte isso uma vez por troca, nunca em toda fala" in section
     assert "Voltar ao inglês não pede pergunta" in section
     assert "Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca" in section
-    assert "ensine só essa palavra em inglês como na seção Correção e espere" in section
+    assert "substitua apenas a palavra em português e diga a frase completa corrigida em inglês" in section
+    assert "Siga a pausa da seção Correção." in section
 
 
 def test_a_question_about_an_english_word_and_a_short_reaction_are_not_a_switch(client, auth_headers, mock_transport):

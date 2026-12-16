@@ -814,7 +814,7 @@ def test_the_summary_is_kept_without_the_conversation(client, auth_headers, mock
     assert (row["user_id"], row["session_id"], row["topic"], row["language"], row["level"]) == (
         USER_ID, SESSION, "Viagem para Lisboa", "en", "intermediate",
     )
-    assert _notes(row) == SUMMARY
+    assert row["summary"] == SUMMARY
     assert LEARNER_LINE not in json.dumps(row)
     assert "Tell me more" not in json.dumps(row)
 
@@ -824,7 +824,7 @@ def test_summary_keeps_one_bounded_open_question_without_the_transcript(client, 
     raw = {**SUMMARY, "pendingQuestion": "  Trabalho\x00\n  na padaria " + "x" * 220}
     mock_transport(_summary_backend(store, calls=calls, model_says=raw, plan_level="pro_monthly"))
     answer = _summarize(client, auth_headers).json()
-    assert answer == _notes(store[0])
+    assert answer == store[0]["summary"]
     assert answer["pendingQuestion"] == ("Trabalho na padaria " + "x" * 220)[:180]
     assert LEARNER_LINE not in json.dumps(store)
     body = next(body for kind, body in calls if kind == "summary")
@@ -849,7 +849,7 @@ def test_no_open_question_preserves_the_old_summary_shape(client, auth_headers, 
     store = []
     raw = {**SUMMARY, "pendingQuestion": pending}
     mock_transport(_summary_backend(store, model_says=raw, plan_level="pro_monthly"))
-    assert _summarize(client, auth_headers).json() == _notes(store[0]) == SUMMARY
+    assert _summarize(client, auth_headers).json() == store[0]["summary"] == SUMMARY
 
 
 def test_the_model_reads_the_conversation_and_answers_in_json(client, auth_headers, mock_transport):
@@ -934,7 +934,7 @@ def test_the_summary_is_bounded(client, auth_headers, mock_transport):
     store = []
     mock_transport(_summary_backend(store, model_says=wordy, plan_level="pro_monthly"))
     kept = _summarize(client, auth_headers).json()
-    assert kept == _notes(store[0])
+    assert kept == store[0]["summary"]
     assert len(kept["topics"]) == 5 and all(len(t) <= 120 for t in kept["topics"])
     assert len(kept["reached"]) <= 300
     assert len(kept["nextTopics"]) == 5
@@ -995,7 +995,7 @@ def test_an_admin_summary_is_kept_without_seconds_spent(client, auth_headers, mo
     res = _summarize(client, auth_headers)
     assert res.status_code == 200
     assert res.json() == SUMMARY
-    assert [(r["user_id"], r["session_id"], _notes(r)) for r in store] == [(USER_ID, SESSION, SUMMARY)]
+    assert [(r["user_id"], r["session_id"], r["summary"]) for r in store] == [(USER_ID, SESSION, SUMMARY)]
     assert _kinds(calls) == ["moderation", "summary"]
 
 

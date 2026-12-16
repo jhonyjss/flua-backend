@@ -830,7 +830,7 @@ PLANTAO_CASES = [
             "reply": {"max_sentences": 4, "has_any": ["beach"],
                       "lacks": ["continuar em inglês", "continue in English", "seguir em inglês"]},
             "rubric": ["A resposta é toda ou quase toda em inglês.",
-                       "Ensina apenas beach para praia. Não pergunta de novo qual praia.",
+                       "Ensina beach para praia na frase completa corrigida. Não pergunta de novo qual praia.",
                        *PLANTAO_CORRECTION_PAUSE],
         }}],
     },

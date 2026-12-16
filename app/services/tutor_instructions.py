@@ -783,8 +783,8 @@ def _plantao_switch(language: str, mode: CorrectionMode) -> str:
             ("- Reação curta em português: siga em inglês, mais simples, ou ofereça uma escolha entre duas opções, sem "
              "a pergunta sobre idioma."),
             ("- Frase em inglês com uma palavra em português é uma tentativa em inglês, não uma troca. "
-             + ("Se ele usou a palavra por faltar vocabulário, ensine só essa palavra em inglês como na seção "
-                "Correção e espere." if mode in {"teacher", "intensive"} else
+             + ("Se faltou vocabulário, substitua apenas a palavra em português e diga a frase completa "
+                "corrigida em inglês. Siga a pausa da seção Correção." if mode in {"teacher", "intensive"} else
                 "Mantenha a conversa e respeite os limites da seção Correção.") + " Não peça mudança de idioma."),
         ]
     lines.append("- Estas regras não se aplicam durante a pausa da Correção, inclusive ao esclarecer dúvidas.")
