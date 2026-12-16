@@ -1279,7 +1279,8 @@ def test_a_correct_sentence_gets_no_note_and_the_return_is_the_one_invitation(cl
     # she asked for the phrase and then asked a question too. Both rules sit inside the sentence they limit.
     prompt = _instructions_on("Trabalho", [], client, auth_headers, mock_transport)
     assert "- Frase certa e expressão que cabe no contexto ficam sem correção e sem nota. No máximo UMA correção" in prompt
-    assert "o convite único da fala volta ao ponto que ele estava contando" in prompt
+    assert ("o convite único da fala volta ao ponto que ele estava contando, menos quando o convite é a pergunta da "
+            "Troca de idioma") in prompt
     assert "Depois de uma correção, explicação ou tradução, volte ao ponto" not in prompt
 
 
