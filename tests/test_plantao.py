@@ -1268,6 +1268,8 @@ def test_the_one_correction_rules_keep_the_no_recap_guard_and_the_language_switc
     assert "Não refaça a frase inteira do aluno: refazer a frase corrige todos os erros de uma vez." in prompt
     assert "Se mudou de idioma, siga a seção Troca de idioma." in prompt
     assert "siga a escolha do aluno" not in prompt
+    assert "resposta no outro idioma segue a seção Troca de idioma" in prompt
+    assert "Respeite a escolha de idioma" not in prompt
     # Owner decision Q3 (spec 2026-12-15-plantao-uma-correcao): typical errors first, even when the meaning is clear.
     assert "Priorize o que muda o sentido" not in prompt
 
