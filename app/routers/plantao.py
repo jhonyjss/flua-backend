@@ -4,10 +4,11 @@ from collections.abc import Callable, Coroutine
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.rate_limit import rate_limited
@@ -20,7 +21,7 @@ from app.schemas.plantao import (
     PlantaoSummaryResponse,
     PlantaoTime,
 )
-from app.services import plantao, plantao_wallet
+from app.services import plantao, plantao_media, plantao_ticket, plantao_wallet
 
 router = APIRouter(prefix="/api/plantao", tags=["plantao"])
 logger = logging.getLogger(__name__)
@@ -162,6 +163,8 @@ async def heartbeat(body: PlantaoHeartbeat, response: Response, user: AuthUser =
         if body.walletVersion:
             response.headers.update(plantao_wallet.PRIVATE)
             time = await plantao_wallet.time(user, str(body.sessionId), body)
+            if time["expired"]:
+                await plantao_media.close_session(user.id, str(body.sessionId))
         else:
             time = await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId)
     except plantao.PlantaoUnavailable as err:
@@ -177,6 +180,52 @@ async def finish(
     response.headers.update(plantao_wallet.PRIVATE)
     try:
         time = await plantao_wallet.time(user, str(body.sessionId))
+        await plantao_media.close_session(user.id, str(body.sessionId))
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
     return PlantaoTime(**time)
+
+
+class MediaOffer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket: str = Field(min_length=5, max_length=plantao_ticket.MAX_TICKET, repr=False)
+    sdpOffer: str = Field(min_length=6, max_length=65536, pattern=r"^v=0\r?\n", repr=False)
+
+
+class _MediaRoute(APIRoute):
+    """Never echo an invalid offer, session ticket, or validation input."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def private(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                raise HTTPException(422, {"code": "invalid_request"}, headers=plantao_wallet.PRIVATE) from None
+            except HTTPException as exc:
+                exc.headers = {**(exc.headers or {}), **plantao_wallet.PRIVATE}
+                raise
+
+        return private
+
+
+
+async def connection(
+    body: MediaOffer, response: Response,
+    user: Annotated[AuthUser, Depends(rate_limited("plantao_connect", max_requests=12, window_seconds=60))],
+) -> dict:
+    response.headers.update(plantao_wallet.PRIVATE)
+    try:
+        answer = await plantao_media.negotiate(user, body.ticket, body.sdpOffer)
+    except plantao.PlantaoUnavailable:
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from None
+    return {"sdpAnswer": answer}
+
+
+router.add_api_route("/connection", connection, methods=["POST"], route_class_override=_MediaRoute)
+
+
+@router.websocket("/live")
+async def live(websocket: WebSocket):
+    await plantao_media.relay(websocket)

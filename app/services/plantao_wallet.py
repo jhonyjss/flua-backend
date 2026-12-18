@@ -1,6 +1,6 @@
 """Plantão-only wallet v1. PostgreSQL owns eligibility, allocation order, session clock and releases.
 
-The person key and verified e-mail come from the authenticated session. A provider token is
+The person key and verified e-mail come from the authenticated session. An opaque API ticket is
 handed to the device only after the same server attempt records a successful issuance.
 """
 import logging
@@ -14,7 +14,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.schemas.plantao import PlantaoHeartbeat
 from app.schemas.realtime import PlantaoSession, RealtimeSessionRequest
-from app.services import free_perks, plantao
+from app.services import free_perks, plantao, plantao_ticket
 from app.services import supabase_admin as db
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,7 @@ def _launch() -> datetime | None:
 
 
 def enabled() -> bool:
-    return get_settings().plantao_wallet_enabled and _launch() is not None
+    return get_settings().plantao_wallet_enabled and _launch() is not None and plantao_ticket.configured()
 
 
 def connection_window(req: RealtimeSessionRequest, balance_seconds: int | None) -> int | None:

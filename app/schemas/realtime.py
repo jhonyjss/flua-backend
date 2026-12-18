@@ -158,7 +158,9 @@ class RealtimeSessionResponse(BaseModel):
     success: bool
     # Which provider the session is on, for the whole session and its resumptions.
     provider: VoiceProvider = "openai"
-    # OpenAI: the ephemeral client secret (ek_...). Gemini: the ephemeral auth token's name, used once
+    # When true clientSecret is an opaque API ticket, never a provider secret.
+    mediaRelay: bool = False
+    # Otherwise OpenAI: the ephemeral client secret (ek_...). Gemini: the ephemeral auth token's name, used once
     # as the WebSocket's access_token. Never the provider's API key.
     clientSecret: str | None = None
     model: str | None = None

@@ -1,4 +1,5 @@
 """FlueAI backend — FastAPI application factory."""
+import asyncio
 import logging
 import uuid
 
@@ -32,6 +33,10 @@ from app.routers import (
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+
+
+# httpx includes remote resource IDs (including private call URLs) in INFO logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def _validate_production(settings) -> None:
@@ -113,11 +118,24 @@ def create_app() -> FastAPI:
                 "Speech pipeline warm-up skipped: %s", exc
             )
 
+    @app.on_event("startup")
+    async def _recover_media() -> None:
+        from app.services import plantao_media
+
+        if settings.plantao_media_key:
+            app.state.media_recovery = asyncio.create_task(plantao_media.recover())
+
     @app.on_event("shutdown")
     async def _close_http_clients() -> None:
         from app.core.http import close_http_clients
+        from app.services import plantao_media
         from app.services.classroom.realtime_connection import shutdown
 
+        recovery = getattr(app.state, "media_recovery", None)
+        if recovery is not None:
+            recovery.cancel()
+            await asyncio.gather(recovery, return_exceptions=True)
+        await plantao_media.shutdown()
         await shutdown()
         await close_http_clients()
 

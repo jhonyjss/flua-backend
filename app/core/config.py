@@ -108,6 +108,7 @@ class Settings(BaseSettings):
 
     # Plantão wallet v1 and sales are separate rollouts. Keeping sales off must
     # not block already purchased minutes or the delivery of refunds.
+    plantao_media_key: str = Field("", repr=False)
     plantao_wallet_enabled: bool = False
     plantao_wallet_launch_at: str = ""
     plantao_packs_enabled: bool = False

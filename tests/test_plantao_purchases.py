@@ -2,6 +2,7 @@
 from unittest.mock import AsyncMock
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import HTTPException
 
 from app.core.config import get_settings
@@ -22,6 +23,7 @@ BALANCE = {"welcomeSeconds": 300, "monthlySeconds": 0, "monthlyLimit": 3600, "fr
 
 @pytest.fixture
 def wallet(monkeypatch):
+    monkeypatch.setattr(get_settings(), "plantao_media_key", Fernet.generate_key().decode())
     cfg = get_settings()
     monkeypatch.setattr(cfg, "plantao_wallet_enabled", True)
     monkeypatch.setattr(cfg, "plantao_wallet_launch_at", "2020-01-01T00:00:00+00:00")

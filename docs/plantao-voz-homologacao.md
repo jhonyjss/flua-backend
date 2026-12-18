@@ -1,17 +1,33 @@
 # Homologação de voz da carteira do Plantão
 
-**Manter as vendas desativadas até comprovar o encerramento da mídia e a duração faturada.** O servidor conhece a reserva e o relógio do banco. A conexão de áudio vai diretamente do aparelho ao provedor. A resposta de `/api/plantao/finish` comprova o fechamento contábil.
+**Manter vendas desligadas até validar compras, estornos e voz nos dispositivos de teste.** A alteração cobre o Plantão com carteira ativa. O fluxo anterior, as aulas e as contas ilimitadas continuam com a conexão original.
 
-## O que muda com a carteira v1
+## Controle de chamadas
 
-| Provedor | Limite solicitado pela API | O que ainda precisa de validação |
+O app troca um ticket de uso único por uma sessão de voz. A API verifica titular, provedor, prazo e tentativa da reserva. Uma chave Fernet exclusiva de cada ambiente, em `PLANTAO_MEDIA_KEY`, protege a credencial em trânsito entre as réplicas. Cada ambiente usa a mesma chave em suas réplicas. Se ela estiver ausente ou inválida, o sistema omite a carteira e os produtos. Manter a chave e ao menos uma réplica em execução enquanto houver desligamentos pendentes.
+
+| Caminho | Início da contagem | Encerramento |
 | --- | --- | --- |
-| Gemini Live | Uma utilização. Até 30 s para abrir a sessão, limitados pelo saldo da reserva. `expireTime` corresponde ao saldo restante na emissão, sem a margem legada de 30 s. | O [SDK do Google](https://googleapis.github.io/js-genai/release_docs/interfaces/types.CreateAuthTokenConfig.html) documenta a rejeição de mensagens após o prazo e considera opcional o fechamento do socket. A retomada pode reutilizar o token. Verificar o último áudio gerado e a duração faturada. |
-| OpenAI Realtime | `expires_after` entre 10 e 30 s conforme o saldo, inclusive depois de falha do Gemini. Dez segundos é o mínimo do provedor. | A [API de credenciais](https://developers.openai.com/api/reference/resources/realtime/subresources/client_secrets/methods/create/) permite novas chamadas com a mesma chave durante a validade. Uma chamada já aberta pode continuar após a expiração. |
+| OpenAI | A API negocia o SDP. O banco registra o identificador obtido do provedor antes de devolver a resposta. O primeiro sinal de conexão inicia o débito. A negociação inicial sem confirmação expira em até 10 s ou antes se o saldo for menor. | O áudio é WebRTC. No limite, a API pede [hangup](https://developers.openai.com/api/reference/resources/realtime/subresources/calls/methods/hangup/). A tabela privada de chamadas mantém tentativas pendentes até confirmação, inclusive se a conta for excluída. |
+| Gemini | A API autentica o WebSocket, abre uma conexão com o Google e confirma o início após receber `setupComplete`. | Ao fim do prazo, revogação ou perda de uma das conexões, a API para de retransmitir a conversa e fecha o canal. O servidor aceita os quadros de atividade, PCM de microfone e instruções de texto do app. |
 
-A validade começa na emissão. A cobrança depende da conexão confirmada. Com poucos segundos restantes, o Gemini pode expirar durante a negociação da mídia. Verificar que uma falha antes de conectar devolve toda a reserva. Sem confirmação de encerramento, os provedores podem continuar processando mídia mesmo após a devolução do saldo.
+O relógio da carteira decide o saldo. Um heartbeat pode renovar a janela de conexão até o limite da reserva. A API encerra a mídia se perder acesso ao relógio. A rotina de recuperação consulta o banco a cada dois segundos, reserva trabalhos por oito segundos e tenta novamente entregas inconclusivas. Uma nova mídia é bloqueada se houver desligamento anterior da mesma conta sem confirmação. Não registrar o SDP, o identificador da chamada, o ticket, a voz ou as mensagens.
 
-## Medição em 18 de dezembro de 2026
+## Verificação da correção em 18 de dezembro de 2026
+
+OpenAI real com áudio sintético, conta fictícia, PostgreSQL 17.9 local e a nova função de controle. Uma conexão WebRTC de teste substituiu o aparelho. A sessão foi autorizada pela API local e os comandos de uso foram executados diretamente no banco descartável.
+
+| Reserva | Resultado |
+| --- | --- |
+| 19 s | O canal abriu 1,62 s após a negociação, ainda com 19 s disponíveis. A API solicitou o corte aos 19,008 s de uso. O canal fechou cerca de 0,42 s depois. A tentativa de enviar voz um segundo após o prazo já encontrou o canal fechado. Débito de 19 s. |
+| 43 s | Saída após 4,5 s. Desligamento confirmado. Fechamentos repetidos mantiveram 5 s de débito e 38 s de saldo. |
+| 1 s | A janela expirou antes de o aparelho confirmar a conexão. A API solicitou desligamento, confirmou o fim e preservou o segundo de saldo. |
+
+A confirmação de desligamento pode chegar após o limite. Estes testes medem o estado da conexão e o débito local. Não há conciliação com a fatura do provedor nem teste de compra na loja. Validar também em rede móvel, segundo plano, queda do aparelho e reconexão em homologação.
+
+**Gemini Live com o novo controle.** O ensaio com credencial de uso único e saudação sintética chegou à abertura do canal e à confirmação de configuração. O teste remoto de três segundos com relógio simulado terminou por tempo esgotado no executor da máquina. Não foi possível confirmar a entrega do áudio e o corte no prazo. Repetir com relógio do banco e aparelho em ambiente isolado.
+
+## Evidência anterior à correção
 
 **OpenAI Realtime. O limite da credencial falhou como mecanismo de corte de áudio.** A API local em `47e561a` emitiu a credencial de Plantão com `walletVersion=1` e 19 s de saldo sintético. O teste isolado usou WebRTC com o modelo configurado, uma faixa de silêncio e uma única solicitação de voz, sem microfone, aluno ou transação de loja. Para reproduzir a perda de controle do aplicativo, o cliente de teste manteve a conexão aberta ao esgotar o saldo.
 
@@ -20,7 +36,7 @@ A validade começa na emissão. A cobrança depende da conexão confirmada. Com 
 | Abertura do canal | 14,43 s depois de receber a credencial |
 | Pedido de voz | 20 s após abrir o canal, 1 s além do saldo |
 | Resposta | O provedor iniciou a resposta 35,29 s depois da credencial e a completou em 38,53 s. A conexão recebeu áudio. O uso informado incluiu 14 tokens de áudio de saída. |
-| Encerramento | O teste chamou o [desligamento do provedor](https://developers.openai.com/api/reference/resources/realtime/subresources/calls/methods/hangup/) e confirmou HTTP 200 e canal fechado. O Plantão ainda não executa esse controle no servidor. |
+| Encerramento | O teste chamou o [desligamento do provedor](https://developers.openai.com/api/reference/resources/realtime/subresources/calls/methods/hangup/) e confirmou HTTP 200 e canal fechado. Nessa versão antiga o Plantão dependia do encerramento no aparelho. |
 
 O ensaio demonstra geração de áudio depois do prazo mesmo contando os 19 s somente a partir da conexão. Não mede valor faturado nem débito de uma conta real. Uma tentativa anterior sem áudio não comprovou o corte. Antes de liberar, repetir com desligamento controlado pelo servidor, inclusive no encerramento antecipado, na perda das atualizações e na troca de provedor. Comparar o tempo de reserva e os relatórios do provedor.
 
@@ -33,6 +49,7 @@ Com dependências já instaladas ou disponíveis no cache, rodar na raiz do back
 ```sh
 uv run --offline --python 3.12 --with-requirements requirements-dev.txt python -m pytest \
   tests/test_plantao_wallet.py tests/test_plantao_purchases.py tests/test_plantao_gemini.py \
+  tests/test_plantao_media.py tests/test_plantao_calls.py \
   tests/test_gemini_live.py tests/test_realtime.py tests/test_seguranca_voz.py
 ```
 
@@ -41,8 +58,11 @@ Os transportes simulam voz, moderação, lojas e Supabase. Para validar o banco 
 1. `supabase/tests/fixtures/plantao_wallet.sql`
 2. `supabase/migrations/20261218000100_plantao_wallet.sql`
 3. `supabase/migrations/20261218000200_plantao_wallet_commerce.sql`
-4. `supabase/tests/plantao_wallet.test.sql`
-5. `supabase/tests/plantao_wallet_commerce.test.sql`
+4. `supabase/migrations/20261218000300_plantao_calls.sql`
+5. `supabase/tests/plantao_wallet.test.sql`
+6. `supabase/tests/plantao_wallet_commerce.test.sql`
+7. `supabase/tests/plantao_calls.test.sql`
+8. `supabase/tests/plantao_topups.test.sql`
 
 ## Verificação com provedores
 
@@ -50,5 +70,3 @@ Os transportes simulam voz, moderação, lojas e Supabase. Para validar o banco 
 2. Com áudio sintético, repetir em cada provedor com reservas de 1, 19 e 43 segundos. Testar também retomada e troca do Gemini para a OpenAI com o mesmo `sessionId`. Medir a demora até conectar e comparar a duração da conexão com o débito do banco.
 3. Testar encerramento antecipado, esgotamento, segundo plano, perda de conexão, perda apenas do canal de atualização de saldo e encerramento inesperado do app. Conferir a liberação da reserva após a rotina de limpeza. Uma sessão conectada pode consumir até 45 s após a última atualização válida, limitada ao saldo reservado.
 4. Guardar apenas provedor, cenário, tempos relativos de conexão, última atualização, fechamento, último áudio e consumo reportado pelo provedor. Omitir tokens, SDP, áudio, transcrições, tópicos e dados pessoais. Tratar áudio gerado depois do encerramento, cobrança além da reserva ou evidência insuficiente como impedimentos à ativação.
-
-Para garantir o desligamento da OpenAI pelo servidor, a API precisa negociar o SDP, guardar o identificador devolvido em `Location` e chamar [hangup](https://developers.openai.com/api/reference/resources/realtime/subresources/calls/methods/hangup/) ao encerrar ou expirar a reserva. Isso exige controle durável de chamadas, recuperação após falhas e adaptação do app. O fluxo de sala de aula em `app/services/classroom/realtime_connection.py` já usa esse protocolo. Para o Gemini, se a expiração não controlar a mídia de forma suficiente, avaliar um intermediário WebSocket que o servidor possa fechar.

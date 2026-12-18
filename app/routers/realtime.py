@@ -21,6 +21,7 @@ from app.services import (
     learner_transcript,
     lesson_timer,
     plantao,
+    plantao_ticket,
     plantao_wallet,
     realtime,
     site_lessons,
@@ -209,8 +210,10 @@ async def create_session(
         balance = budget.seconds
     try:
         result, fallback_reason = await _mint_voice(body, user, balance, free_lesson)
-        if budget and budget.kind == "wallet" and not result.get("clientSecret"):
-            raise HTTPException(502, plantao.UNAVAILABLE)
+        if budget and budget.kind == "wallet":
+            if not result.get("clientSecret") or not budget.attempt_id:
+                raise HTTPException(502, plantao.UNAVAILABLE)
+            result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
     except Exception:
         if budget and budget.kind == "wallet":
             try:

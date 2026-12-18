@@ -1,13 +1,15 @@
 """Wallet v1 contract with synthetic Supabase, voice and moderation transports."""
 import json
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 
 from app.core import clock
 from app.core.config import get_settings
-from app.services import free_perks
+from app.services import free_perks, plantao_media
 from tests.test_plantao import SESSION_ID, USER_ID
 from tests.test_plantao_gemini import _backend, _env, _start
 
@@ -25,7 +27,7 @@ CONTEXT = "/api/plantao/context?walletVersion=1"
 
 @pytest.fixture()
 def wallet(monkeypatch):
-    _env(monkeypatch, PLANTAO_WALLET_LAUNCH_AT="2026-01-01T00:00:00Z", PLANTAO_WALLET_ENABLED="true",
+    _env(monkeypatch, PLANTAO_MEDIA_KEY=Fernet.generate_key().decode(), PLANTAO_WALLET_LAUNCH_AT="2026-01-01T00:00:00Z", PLANTAO_WALLET_ENABLED="true",
          GEMINI_API_KEY="test", GEMINI_PLANTAO_ALL="true")
 
 
@@ -174,7 +176,9 @@ def test_no_secret_on_failure_and_provider_failure_releases_hold(wallet, client,
     assert res.status_code == 503 and "auth_tokens" not in res.text and "private-error" not in res.text
 
 
-def test_authenticated_ready_beat_and_finish(wallet, client, auth_headers, mock_transport):
+def test_authenticated_ready_beat_and_finish(wallet, client, auth_headers, mock_transport, monkeypatch):
+    close = AsyncMock()
+    monkeypatch.setattr(plantao_media, "close_session", close)
     calls = setup(mock_transport)
     assert client.post("/api/plantao/finish", json=HELD).status_code == 401
     assert client.post("/api/plantao/finish", headers=auth_headers, json={"sessionId": SESSION_ID}).status_code == 422
@@ -186,5 +190,6 @@ def test_authenticated_ready_beat_and_finish(wallet, client, auth_headers, mock_
     assert res.status_code == 200 and res.headers["cache-control"] == "private, no-store"
     assert res.json()["expired"] and res.json()["remainingSeconds"] == 0
     assert kinds(calls) == ["beat", "finish"]
+    close.assert_awaited_once_with(USER_ID, SESSION_ID)
     setup(mock_transport, finish={"status": "missing"})
     assert client.post("/api/plantao/finish", headers=auth_headers, json=HELD).status_code == 409
