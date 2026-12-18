@@ -1,0 +1,18 @@
+# Homologação local de compras
+
+Este ambiente testa o código da carteira sem usar credenciais das lojas, túnel público ou serviços hospedados. É temporário. Um processo PostgreSQL exclusivo aceita apenas o socket Unix dentro de um diretório privado. A API é chamada pelo TestClient no mesmo processo. O banco é encerrado e removido ao final da execução. O teste não precisa de uma conta cadastrada no app.
+
+Na pasta que contém os repositórios irmãos `flua-backend` e `flueai`, use PostgreSQL 17 com `initdb`, `pg_ctl` e `psql` disponíveis. Execute como usuário comum.
+
+```sh
+cd flua-backend
+uv run --python 3.12 --with-requirements requirements-dev.txt --with 'psycopg[binary]' python -m scripts.wallet_sandbox
+```
+
+O teste cria papéis e tabelas mínimas de autenticação. Aplica as quatro migrações da carteira e dos idiomas e executa os cinco arquivos SQL de verificação. O script substitui o transporte PostgREST por chamadas às funções do PostgreSQL local. Usa tokens e identificadores sintéticos e confere o saldo consultado pela API autenticada. O cenário de 43 s injeta o uso anterior no lote para avaliar a entrega de um novo evento. Os testes SQL cobrem a contagem do tempo.
+
+O resultado esperado contém cinco linhas `OK SQL` e quatro linhas de loja e duração. A rejeição de um par trocado de aplicativo e loja é intencional. Um evento de produção não deve conceder minutos neste ambiente. A mesma transação repetida, a compra estornada e a recompra com outra transação devem resultar em saldos diferentes conforme a operação. A reversão só se aplica à Apple.
+
+## Limites
+
+Este teste não emite recibos da Apple ou do Google. A execução local não recebe webhooks externos. Não aponte a integração de produção para esta instância. O próximo ensaio exige uma versão nativa assinada com compras, usuários de teste e um destino de sandbox HTTPS isolado para o RevenueCat. Os pares de lojas e IDs válidos do projeto estão documentados no app. O ambiente de testes deve usar valores próprios de autenticação, chave de mídia e identidade. Para testar o fluxo completo, confira a notificação da loja, o evento autenticado, um único lote e o saldo após gasto, estorno e recompra. Evite registrar recibos, segredos ou dados do aluno.
