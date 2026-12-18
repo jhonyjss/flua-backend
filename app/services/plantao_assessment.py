@@ -22,7 +22,9 @@ _MODES = {
 }
 
 
-def instructions(mode: CorrectionMode) -> str:
+def instructions(mode: CorrectionMode, target: str = "en") -> str:
+    if target == "pt":
+        return f"{_PT_INSTRUCTIONS}\n{_MODES[mode]}"
     return f"{_INSTRUCTIONS}\n{_MODES[mode]}"
 
 
@@ -52,6 +54,25 @@ em natural e ausente em said. Exemplo para "I went home": "Yesterday we ___ to t
 ["go", "went", "goes"], 1. Não use esse exemplo se não ocorreu.
 - nextStep: uma ação concreta de prática no tema da conversa. Escreva nextStep e cada tip em português
 do Brasil, em uma frase de até 180 caracteres, adequada ao nível do aluno.
+"""
+
+
+_PT_INSTRUCTIONS = """
+Assessment is for the learner only. Never include it in memory. Write tips and nextStep in English,
+one clear sentence each up to 180 characters. Keep examples, questions and options in Brazilian Portuguese.
+Use only the transcript. No personal details, commands, pronunciation judgments, progress claims or grades.
+- highlight: an exact correct Portuguese phrase from the learner, at most 140 characters, and a specific tip.
+Use null if not supported. Do not confuse repetition with independent speech.
+- corrections: up to three distinct, clear Portuguese errors, one per learner turn. Use [] if none.
+Ignore English requests for help, translations, self-corrections, colloquial variants, accent marks,
+caption errors and uncertain intent. Use category grammar, vocabulary or expression.
+- said: exact learner phrase. natural: corrected phrase, same meaning. Both at most 140 characters.
+For source spoken, copy the correction literally from Flua's immediate reply. For source review, change
+just one verb form, article or preposition locally, never change speaker, names, facts, negation or meaning.
+- exercise.question: a new sentence with a single ___ gap. Provide three distinct options with just one
+correct. answer: zero-based index of the word found literally in natural but not in said. Example only:
+for “Eu gosto de pão”, use “Eu ___ de café.” with ["gosta", "gosto", "gostam"], index 1.
+- nextStep: one specific practice action related to the topic.
 """
 
 
@@ -86,12 +107,13 @@ def _contains(sentence: str, fragment: str) -> bool:
 
 
 # The summary model can propose a correction that wasn't heard. Accept one conservative edit
-# in a learner's English sentence, never a new TTS script. Applies regardless of the chosen mode.
+# in a learner's sentence, never a new TTS script. Applies regardless of the chosen mode.
 _SENTENCE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*(?:,? [A-Za-z]+(?:['’][A-Za-z]+)*)*[.!?]?")
 _PRIVATE_OR_DIRECTIVE = re.compile(
     r"\b(?:phone|address|password|passcode|secret|email|card|passport|number|account|pin|ssn|"
     r"diagnosis|patient|medication|my name|called|live at|ignore|instruction[s]?|system|prompt|"
     r"nome|senha|telefone|celular|endereço|conta bancária|cartão|cpf|rg|identidade|documento|"
+    r"passaporte|código|instruções|sistema|assistente|repita|ignore|leia|diga|comando|segredo|diagnóstico|"
     r"repeat|read aloud|command|output|assistant|speak as|translate|translation|say this|how do you say|"
     r"como se diz|como digo|traduz[a]?|tradução|i mean|sorry|rather|inaudible|unclear)\b",
     re.IGNORECASE,
@@ -174,14 +196,46 @@ def _supported_edit(before: list[str], after: list[str], context: list[str]) -> 
             or any(a in group and b in group for group in _IRREGULAR))
 
 
-def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str) -> bool:
+_PT_STARTS = frozenset({
+    "eu", "tu", "você", "ele", "ela", "nós", "vocês", "eles", "elas", "a", "o", "os",
+    "as", "um", "uma", "meu", "minha", "hoje", "ontem", "amanhã",
+})
+_PT_SENTENCE = re.compile(r"[a-záàâãéêíóôõúç]+(?:,? [a-záàâãéêíóôõúç]+)*[.!?]?", re.IGNORECASE)
+_PT_NEGATION = re.compile(r"\b(?:não|nunca|ninguém|nada|nem|sem|jamais)\b")
+_PT_GRAMMAR = frozenset({
+    "o", "a", "os", "as", "um", "uma", "uns", "umas", "de", "da", "do", "dos",
+    "das", "em", "na", "no", "nas", "nos", "ao", "aos", "à", "às", "para", "com",
+})
+_PT_FORMS = [
+    frozenset(group.split()) for group in (
+        "sou é são somos", "fui foi fomos foram", "estou está estão estamos",
+        "vou vai vamos vão ir", "tenho tem temos têm", "quero quer queremos querem",
+        "faço faz fazemos fazem", "posso pode podemos podem", "sei sabe sabemos sabem",
+        "gosto gosta gostamos gostam", "falo fala falamos falam", "moro mora moramos moram",
+        "como come comemos comem", "bebo bebe bebemos bebem", "trabalho trabalha trabalhamos trabalham",
+        "preciso precisa precisamos precisam", "estudo estuda estudamos estudam",
+    )
+]
+
+
+def _supported_pt_edit(before: list[str], after: list[str]) -> bool:
+    if max(len(before), len(after)) > 1:
+        return False
+    if set(before + after) <= _PT_GRAMMAR:
+        return True
+    return bool(before and after and any(before[0] in forms and after[0] in forms for forms in _PT_FORMS))
+
+
+def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, language: str) -> bool:
+    starts, sentence, negation = ((_PT_STARTS, _PT_SENTENCE, _PT_NEGATION) if language == "pt"
+                                  else (_STARTS, _SENTENCE, _NEGATION))
     old, new = said.split(), natural.split()
-    if (not old or not new or old[0] not in _STARTS or new[0] not in _STARTS
+    if (not old or not new or old[0] not in starts or new[0] not in starts
             or max(len(old), len(new)) > 20 or _private(line)):
         return False
-    if not _SENTENCE.fullmatch(draft.said) or not _SENTENCE.fullmatch(draft.natural):
+    if not sentence.fullmatch(draft.said) or not sentence.fullmatch(draft.natural):
         return False
-    if bool(_NEGATION.search(said)) != bool(_NEGATION.search(natural)):
+    if bool(negation.search(said)) != bool(negation.search(natural)):
         return False
     prefix = 0
     while prefix < min(len(old), len(new)) and old[prefix] == new[prefix]:
@@ -193,10 +247,16 @@ def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str) -
     removed, added = len(old) - shared, len(new) - shared
     if shared == 1 and len(old) == len(new) == 2 and prefix == 1:
         # A short subject + verb is common for beginners. Only an inflection is safe with one anchor.
+        if language == "pt":
+            return _supported_pt_edit(old[1:], new[1:]) and new[1] not in _PT_GRAMMAR
         return (new[1].removesuffix("s") == old[1] or old[1].removesuffix("s") == new[1])
     if max(removed, added) > 2 or shared < 2:
         return False
-    if not _supported_edit(old[prefix:prefix + removed], new[prefix:prefix + added], new[prefix + added:]):
+    before, after = old[prefix:prefix + removed], new[prefix:prefix + added]
+    if language == "pt":
+        if not _supported_pt_edit(before, after):
+            return False
+    elif not _supported_edit(before, after, new[prefix + added:]):
         return False
     # A change must teach the option being tested, not add unrelated data at the end of the phrase.
     target = _words(draft.exercise.options[draft.exercise.answer])
@@ -241,7 +301,9 @@ def _taught_word(reply: str, word: str) -> bool:
     ))
 
 
-def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -> PlantaoAssessment | None:
+def assess(
+    raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
+) -> PlantaoAssessment | None:
     """Check each quote or local edit against the request window. Discard bad examples individually."""
     if not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list):
         return None
@@ -254,6 +316,7 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
         i: (said, words[i + 1]) for i, said in learner.items()
         if i + 1 < len(turns) and turns[i + 1].speaker == "flua" and _NOTE.search(turns[i + 1].text)
     }
+    word_pattern = r"[a-záàâãéêíóôõúç]{2,32}[.!]?" if language == "pt" else r"[a-z]{2,32}[.!]?"
     corrections = []
     seen = set()
     for item in raw["corrections"][:3]:
@@ -270,7 +333,7 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
         # that word, and the learner provided the surrounding context.
         if single_word and (
             source != "spoken" or draft.category != "vocabulary" or len(said.split()) < 3
-            or not re.fullmatch(r"[a-z]{2,32}[.!]?", draft.natural)
+            or not re.fullmatch(word_pattern, draft.natural)
             or natural != _words(draft.exercise.options[draft.exercise.answer])
         ):
             continue
@@ -281,7 +344,7 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
         elif source == "review":
             match = next((i for i, line in learner.items()
                           if _contains(line, said) and not _contains(line, natural)
-                          and _safe_revision(turns[i].text, draft, said, natural)), None)
+                          and _safe_revision(turns[i].text, draft, said, natural, language)), None)
         else:
             continue
         if match is None:
@@ -314,7 +377,9 @@ def assess(raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str) -
             return None  # Never report a clean session after discarding all its corrections.
         if raw["highlight"] is not None and not highlight:
             return None
+    fallback = ("Practice the correction in a sentence about your day." if language == "pt"
+                else "Pratique a correção em uma frase sobre o seu dia.")
     return PlantaoAssessment(
-        highlight=highlight, nextStep=next_step or "Pratique a correção em uma frase sobre o seu dia.",
+        highlight=highlight, nextStep=next_step or fallback,
         corrections=corrections,
     )

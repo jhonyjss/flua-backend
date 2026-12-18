@@ -103,7 +103,7 @@ def _context(client, auth_headers):
     return res
 
 
-EMPTY_HISTORY = {"lastLevel": None, "lastTopic": None, "lastTopics": []}
+EMPTY_HISTORY = {"lastLevel": None, "lastTopic": None, "lastTopics": [], "targetLanguage": "en"}
 
 
 def test_subscriber_opens_the_form_with_the_month_left(client, auth_headers, mock_transport):
@@ -774,6 +774,8 @@ def _summary_backend(store, *, calls=None, model_fails=False, model_says=None, p
             for key in ("user_id", "session_id"):
                 if key in request.url.params:
                     rows = [r for r in rows if f"eq.{r[key]}" == request.url.params[key]]
+            if target := request.url.params.get("target_language"):
+                rows = [r for r in rows if target == f"eq.{r.get('target_language', 'en')}"]
             if request.url.params.get("order") == "created_at.desc":
                 rows.sort(key=lambda r: r["created_at"], reverse=True)
             if "limit" in request.url.params:

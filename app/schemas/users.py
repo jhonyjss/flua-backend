@@ -28,7 +28,7 @@ class UserProfile(BaseModel):
 class UpdateProfileRequest(BaseModel):
     fullName: str | None = Field(default=None, max_length=120)
     explanationLanguage: str | None = Field(default=None, pattern="^(pt|en)$")
-    targetLanguage: str | None = Field(default=None, pattern="^(en|es)$")
+    targetLanguage: str | None = Field(default=None, pattern="^(en|es|pt)$")
     learningGoals: list[str] | None = None
     dailyGoalXp: Literal[20, 40, 60] | None = None
     motivation: Literal["daily", "travel", "work"] | None = None

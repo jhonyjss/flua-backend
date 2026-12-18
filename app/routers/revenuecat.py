@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
+from app.schemas.plantao import PlantaoTarget
 from app.schemas.users import SubscriptionInfo
 from app.services import plantao_purchases, revenuecat
 
@@ -54,8 +55,8 @@ async def wallet(user: AuthUser = Depends(_wallet_user)) -> dict:
 
 
 @router.post("/wallet/challenge", dependencies=[Depends(_private)])
-async def challenge(user: AuthUser = Depends(_challenge_user)) -> dict:
-    return await plantao_purchases.challenge(user)
+async def challenge(targetLanguage: PlantaoTarget = "en", user: AuthUser = Depends(_challenge_user)) -> dict:
+    return await plantao_purchases.challenge(user, target=targetLanguage)
 
 
 @router.post("/wallet/answer", dependencies=[Depends(_private)])

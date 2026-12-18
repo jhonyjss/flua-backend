@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.schemas.plantao import CorrectionMode, WalletVersion
+from app.schemas.plantao import CorrectionMode, PlantaoTarget, WalletVersion
 
 RealtimeVoice = Literal[
     "alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse",
@@ -67,11 +67,12 @@ class ReviewPhrase(BaseModel):
 
 class PlantaoSession(BaseModel):
     """The Plantão form (flueai-app docs/specs/2026-12-08-plantao-com-a-flua.md). `language` is the
-    language of the conversation, not the one being learned (always English in the app)."""
+    language guiding the conversation. targetLanguage is the language being learned."""
     # Made by the app when the learner taps "Começar conversa"; keys the time and the summary.
     sessionId: UUID
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     language: Literal["en", "pt"]
+    targetLanguage: PlantaoTarget = "en"
     level: Literal["starting", "basic", "intermediate", "advanced"]
     # The app's own reserve (ADR 0004): its Gemini session did not connect, so it asks again for the same Plantão on
     # OpenAI only. The backend then never asks Google, and records the reserve as "client" (ADR 0005).
@@ -87,7 +88,7 @@ class RealtimeSessionRequest(BaseModel):
     voice: RealtimeVoice = "coral"
     lessonContext: str = ""
     studentName: str = ""
-    language: Literal["en", "es"] = "en"
+    language: Literal["en", "es", "pt"] = "en"
     # Profile preferences that configure how Flua teaches.
     explanationLanguage: Literal["pt", "en"] = "pt"
     learningGoals: list[str] = []
@@ -127,6 +128,12 @@ class RealtimeSessionRequest(BaseModel):
     def _guided_lesson_needs_a_plan(self) -> "RealtimeSessionRequest":
         if self.mode == "plantao" and self.plantao is None:
             raise ValueError("plantao needs the form: sessionId, topic, language and level")
+        if self.mode == "plantao":
+            if "language" in self.model_fields_set and self.language != self.plantao.targetLanguage:
+                raise ValueError("language must match plantao.targetLanguage")
+            self.language = self.plantao.targetLanguage
+        elif self.language == "pt":
+            raise ValueError("Portuguese voice practice requires Plantão")
         if self.mode != "guided_lesson":
             return self
         if not self.lessonId or self.plan is None:
@@ -191,7 +198,7 @@ class SessionMetricsRequest(BaseModel):
     client: Literal["web", "app"]
     # plantao: needs flueai migration 20261208_plantao (the table's CHECK on mode).
     mode: Literal["lesson", "free_practice", "guided_lesson", "plantao"]
-    language: Literal["en", "es"]
+    language: Literal["en", "es", "pt"]
     level: Literal["beginner", "intermediate", "advanced"]
     model: str = Field(max_length=64)
     promptVersion: str = Field(max_length=128)
@@ -217,3 +224,9 @@ class SessionMetricsRequest(BaseModel):
     transcriptFallbacks: int = Field(0, ge=0, le=2000)
     transcriptDisagreements: int = Field(0, ge=0, le=2000)
     transcriptMsMax: int = Field(0, ge=0, le=60_000)
+
+    @model_validator(mode="after")
+    def _portuguese_metrics(self) -> "SessionMetricsRequest":
+        if self.language == "pt" and self.mode != "plantao":
+            raise ValueError("Portuguese voice metrics require Plantão")
+        return self

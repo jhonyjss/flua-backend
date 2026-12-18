@@ -79,14 +79,14 @@ async def balance(user: AuthUser) -> dict:
     return {k: raw[k] for k in (*amounts, *flags)}
 
 
-async def context(user: AuthUser) -> plantao.Context:
+async def context(user: AuthUser, target: str = "en") -> plantao.Context:
     state = await balance(user)
     if state["unlimited"]:
-        return await plantao.context_with_history(user.id, "form", None, None)
+        return await plantao.context_with_history(user.id, "form", None, None, target)
     monthly = state["monthlySeconds"] if state["monthlyLimit"] else None
     return await plantao.context_with_history(
         user.id, "form" if state["availableSeconds"] else "plans",
-        state["availableSeconds"] - (monthly or 0), monthly,
+        state["availableSeconds"] - (monthly or 0), monthly, target,
     )
 
 

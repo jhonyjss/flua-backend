@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
+from app.routers.private_voice import PrivateVoiceRoute
 from app.schemas.learning import OkResponse
 from app.schemas.realtime import (
     LearnerTranscriptResponse,
@@ -148,6 +149,10 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
         if budget.refused == "free_spent":
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
+        form = body.plantao
+        check_target = form.walletVersion or form.resume or form.openaiOnly or "targetLanguage" in form.model_fields_set
+        if check_target and not await plantao.matches_target(user.id, form):
+            raise HTTPException(422, {"code": "plantao_target_mismatch"})
         verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
@@ -176,7 +181,6 @@ async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget:
         raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
 
 
-@router.post("/session", response_model=RealtimeSessionResponse)
 async def create_session(
     body: RealtimeSessionRequest,
     response: Response,
@@ -208,12 +212,17 @@ async def create_session(
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds
+    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
     try:
         result, fallback_reason = await _mint_voice(body, user, balance, free_lesson)
         if budget and budget.kind == "wallet":
             if not result.get("clientSecret") or not budget.attempt_id:
                 raise HTTPException(502, plantao.UNAVAILABLE)
             result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
+        # Portuguese reviews require a trace. Fail before issuing the reservation,
+        # so the existing cancellation path can release it on a failed write.
+        if record_before_issue and result.get("clientSecret"):
+            await _record_session(user, body, result, fallback_reason)
     except Exception:
         if budget and budget.kind == "wallet":
             try:
@@ -228,12 +237,24 @@ async def create_session(
             raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
     elif budget:
         await _reserve_plantao(body, user, budget)
-    # The trace row comes after the reservation: a session that lost its free minutes never opened.
-    if body.mode == "plantao" and result.get("clientSecret"):
-        await plantao.trace_session(
-            user.id, body.plantao, result.get("provider", "openai"), result["model"], fallback_reason,
-        )
+    if body.mode == "plantao" and not record_before_issue and result.get("clientSecret"):
+        await _record_session(user, body, result, fallback_reason)
     return RealtimeSessionResponse(success=True, **result)
+
+
+router.add_api_route(
+    "/session", create_session, methods=["POST"], response_model=RealtimeSessionResponse,
+    route_class_override=PrivateVoiceRoute,
+)
+
+
+async def _record_session(user: AuthUser, body: RealtimeSessionRequest, result: dict, reason: str | None):
+    try:
+        await plantao.trace_session(
+            user.id, body.plantao, result.get("provider", "openai"), result["model"], reason,
+        )
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
 
 
 async def _mint_voice(

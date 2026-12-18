@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.services import plantao, plantao_wallet, revenuecat
 from app.services import supabase_admin as db
 from app.services.battle_catalog import catalog
+from app.services.plantao_portuguese import PORTUGUESE_PROMPTS, portuguese_cards
 
 logger = logging.getLogger(__name__)
 PACKS = {"flueai_plantao_20": 1200, "flueai_plantao_60": 3600, "flueai_plantao_120": 7200}
@@ -27,8 +28,17 @@ class ChallengeAnswer(BaseModel):
     answers: list[Annotated[int, Field(strict=True, ge=0, le=2)]] = Field(min_length=5, max_length=5)
 
 
-def _apps() -> set[str]:
-    return {x.strip() for x in get_settings().plantao_packs_app_ids.split(",") if x.strip()}
+def _apps() -> dict[str, str]:
+    """Only a complete, unambiguous mapping can advertise or settle a pack."""
+    apps: dict[str, str] = {}
+    for entry in get_settings().plantao_packs_app_ids.split(","):
+        store, _, app_id = entry.strip().partition(":")
+        if (store not in ("APP_STORE", "PLAY_STORE") or store in apps
+                or not app_id or ":" in app_id or any(c.isspace() for c in app_id)
+                or app_id in apps.values()):
+            return {}
+        apps[store] = app_id
+    return apps if len(apps) == 2 else {}
 
 
 def _store_environment_matches() -> bool:
@@ -92,7 +102,7 @@ async def process_purchase(event: dict) -> bool:
     tx = event.get("transaction_id")
     timestamp = event.get("event_timestamp_ms")
     quantity = event.get("quantity", 1)
-    if not isinstance(app_id, str) or app_id not in _apps() or store not in ("APP_STORE", "PLAY_STORE"):
+    if not isinstance(app_id, str) or not isinstance(store, str) or _apps().get(store) != app_id:
         logger.warning("Plantão receipt from unconfigured app or store")
         raise _unavailable()
     # RevenueCat only documents refund reversals on the App Store.
@@ -141,10 +151,11 @@ async def wallet(user: AuthUser) -> dict:
     }
 
 
-def _deck() -> list[dict]:
+def _deck(target: str = "en") -> list[dict]:
     # The server grades a fresh, private deck. Existing trail results contain client-reported scores.
     questions = []
-    for item in _rng.sample(catalog()["A1"], 5):
+    bank = portuguese_cards() if target == "pt" else catalog()["A1"]
+    for item in _rng.sample(bank, 5):
         indices = _rng.sample(range(3), 3)
         questions.append({
             **item,
@@ -154,15 +165,18 @@ def _deck() -> list[dict]:
     return questions
 
 
-async def challenge(user: AuthUser, answer: ChallengeAnswer | None = None) -> dict:
+async def challenge(user: AuthUser, answer: ChallengeAnswer | None = None, *, target: str = "en") -> dict:
     if not plantao_wallet.enabled():
         raise _unavailable()
     params = {"p_user_id": user.id}
     if answer is None:
-        params["p_candidate"] = _deck()
+        params["p_candidate"] = _deck(target)
     else:
         params.update(p_id=str(answer.id), p_answers=answer.answers)
     result = await _call("plantao_wallet_challenge", params)
     if result.get("stale"):
         raise HTTPException(409, "Challenge no longer open")
+    if answer is None and result.get("questions"):
+        # Never relabel a review just because the account has switched courses.
+        result["targetLanguage"] = "pt" if result["questions"][0]["prompt"] in PORTUGUESE_PROMPTS else "en"
     return result

@@ -149,7 +149,7 @@ def test_without_a_person_key_the_plantao_button_goes_to_plans(client, mock_tran
         res = client.get("/api/plantao/context", headers=_as(email))
     assert res.status_code == 200
     assert res.json() == {"destination": "plans", "freeSecondsRemaining": 0, "monthSecondsRemaining": None,
-                          "lastLevel": None, "lastTopic": None, "lastTopics": []}
+                          "lastLevel": None, "lastTopic": None, "lastTopics": [], "targetLanguage": "en"}
     assert "free perks: no person key" in caplog.text
 
 

@@ -150,7 +150,11 @@ def setup_config(instructions: str, req: RealtimeSessionRequest) -> dict:
     if mode == "guided_lesson":
         config["tools"] = [{"functionDeclarations": [_guided_tool()]}]
     elif mode == "plantao":
-        config["systemInstruction"]["parts"].append({"text": PLANTAO_VOICE_NOTES[req.plantao.language]})
+        note = PLANTAO_VOICE_NOTES[req.plantao.language]
+        if req.plantao.targetLanguage == "pt":
+            note = ("Teach Brazilian Portuguese. Speak it naturally with a native Brazilian accent. "
+                    "Use English only for guidance as specified in the conversation rules.")
+        config["systemInstruction"]["parts"].append({"text": note})
     return config
 
 
@@ -166,7 +170,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     `balance_seconds`: what the session may still last (token_lifetime)."""
     settings = get_settings()
     # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
-    summaries = await plantao.memory(user.id) if req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id, req.plantao.targetLanguage) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
     now = clock.now()
     window = plantao_wallet.connection_window(req, balance_seconds)

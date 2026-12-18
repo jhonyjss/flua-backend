@@ -67,7 +67,7 @@ def test_history_is_private_read_only_newest_first_and_limited(client, auth_head
     assert [row["topic"] for row in rows] == [f"Assunto {i}" for i in range(31, 1, -1)]
     assert rows[0] == {
         "sessionId": store[30]["session_id"], "createdAt": "2026-12-31T10:00:00Z",
-        "topic": "Assunto 31", "level": "basic", "language": "en", "reached": "Parou no ponto 31.",
+        "targetLanguage": "en", "topic": "Assunto 31", "level": "basic", "language": "en", "reached": "Parou no ponto 31.",
         "correctionMode": None, "seconds": None, "learnerTurns": None, "counts": None,
         "nextTopics": ["Próximo 31"], "recurringErrors": ["Erro 31"],
     }

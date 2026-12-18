@@ -107,7 +107,7 @@ def build_tutor_instructions_from_request(
         return build_plantao_instructions(
             topic=req.plantao.topic, language=req.plantao.language, level=req.plantao.level,
             student_name=_resolve_student_name(req, user), summaries=plantao_summaries,
-            correction_mode=req.plantao.correctionMode,
+            correction_mode=req.plantao.correctionMode, target=req.plantao.targetLanguage,
         )
     return build_tutor_instructions(
         level=req.level,
@@ -183,6 +183,9 @@ def _transcription_prompt(req: RealtimeSessionRequest, user: AuthUser | None) ->
     other) — the learner mixes Portuguese and the target language, so we only
     hint the bilingual context + the student's name so it stops inventing words
     like "Budern" for "Podemos"."""
+    if req.language == "pt":
+        return ("An English speaker is practicing Brazilian Portuguese with Flua. Transcribe actual words "
+                "faithfully in Portuguese or English. Never translate, complete or correct their speech.")
     target = "espanhol" if req.language == "es" else "inglês"
     name = _resolve_student_name(req, user)
     first = name.split()[0] if name else ""
@@ -314,7 +317,7 @@ async def create_session(
     # reads its own summaries instead.
     with_memory = user and req.mode not in ("guided_lesson", "plantao")
     mistakes = await learner_memory.recent(user.id) if with_memory else []
-    summaries = await plantao.memory(user.id) if user and req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id, req.plantao.targetLanguage) if user and req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, mistakes, summaries)
 
     goal_tool = uses_goal_tool(req)

@@ -47,10 +47,12 @@ def _sessions_table(rows: list[dict], *, fails: bool = False):
             elif "merge-duplicates" in request.headers.get("prefer", ""):
                 row.update(sent)
             return httpx.Response(201, json=[])
-        if request.method == "PATCH":
+        if request.method in ("GET", "PATCH"):
             params = request.url.params
             matched = [r for r in rows if params.get("user_id") == f"eq.{r['user_id']}"
                        and params.get("session_id") == f"eq.{r['session_id']}"]
+            if request.method == "GET":
+                return httpx.Response(200, json=matched)
             for row in matched:
                 row.update(json.loads(request.content))
             return httpx.Response(200, json=matched)
@@ -98,7 +100,7 @@ def _row(**patch):
     to the reserve on OpenAI (ADR 0005)."""
     return {
         "user_id": USER_ID, "session_id": SESSION_ID, "started_at": STARTED, "provider": "openai",
-        "model": "gpt-realtime-2.1-mini", "language": "en", "level": "basic", "topic": "Viagem para Lisboa",
+        "model": "gpt-realtime-2.1-mini", "target_language": "en", "language": "en", "level": "basic", "topic": "Viagem para Lisboa",
         "seconds_used": 0, "last_heartbeat_at": None, "fallback_reason": None, **patch,
     }
 

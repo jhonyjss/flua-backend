@@ -85,7 +85,7 @@ def test_context_allows_extras_after_month_and_never_sends_internal_fields(walle
     res = client.get(CONTEXT, headers=auth_headers)
     assert res.status_code == 200 and res.headers["cache-control"] == "private, no-store"
     assert res.json() == {"destination": "form", "freeSecondsRemaining": 1524, "monthSecondsRemaining": 0,
-                          "lastLevel": None, "lastTopic": None, "lastTopics": []}
+                          "lastLevel": None, "lastTopic": None, "lastTopics": [], "targetLanguage": "en"}
     setup(mock_transport, balance={**BALANCE, "availableSeconds": 0})
     assert client.get(CONTEXT, headers=auth_headers).status_code == 503
 

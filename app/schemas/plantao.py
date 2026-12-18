@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, StrictBool, StringConstraints
 
+PlantaoTarget = Literal["en", "pt"]
 CorrectionMode = Literal["free", "teacher", "intensive", "review"]
 PlantaoLevel = Literal["starting", "basic", "intermediate", "advanced"]
 WalletVersion = Annotated[int, Field(strict=True, ge=1, le=1)]
@@ -11,6 +12,7 @@ WalletVersion = Annotated[int, Field(strict=True, ge=1, le=1)]
 class PlantaoContext(BaseModel):
     """What the app's central tab button opens, and what the Plantão form shows."""
 
+    targetLanguage: PlantaoTarget = "en"
     destination: Literal["form", "plans"]
     # Legacy: free minutes for non-subscribers. In wallet v1: all available time outside the monthly
     # allowance (including packs). The wallet endpoint provides the breakdown. None for admins.
@@ -50,6 +52,7 @@ class PlantaoSummaryRequest(BaseModel):
     sessionId: UUID
     topic: str = Field(min_length=1, max_length=120)
     language: Literal["en", "pt"]
+    targetLanguage: PlantaoTarget = "en"
     level: PlantaoLevel
     turns: list[PlantaoTurn] = Field(max_length=400)
     includeAssessment: StrictBool = False
@@ -92,7 +95,7 @@ class PlantaoAssessment(BaseModel):
 
 
 class PlantaoSummary(BaseModel):
-    """A Resumo do Plantão, in Portuguese: what was talked about, where it stopped, what comes next, and the
+    """A summary in the learner's support language: what was talked about, where it stopped, what comes next, and the
     errors that repeat."""
 
     topics: list[str]
@@ -119,6 +122,7 @@ class PlantaoHistoryItem(BaseModel):
     topic: str = Field(max_length=120)
     level: PlantaoLevel
     language: Literal["en", "pt"]
+    targetLanguage: PlantaoTarget = "en"
     correctionMode: CorrectionMode | None
     seconds: int | None
     learnerTurns: int | None

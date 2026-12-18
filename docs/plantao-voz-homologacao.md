@@ -25,7 +25,15 @@ OpenAI real com áudio sintético, conta fictícia, PostgreSQL 17.9 local e a no
 
 A confirmação de desligamento pode chegar após o limite. Estes testes medem o estado da conexão e o débito local. Não há conciliação com a fatura do provedor nem teste de compra na loja. Validar também em rede móvel, segundo plano, queda do aparelho e reconexão em homologação.
 
-**Gemini Live com o novo controle.** O ensaio com credencial de uso único e saudação sintética chegou à abertura do canal e à confirmação de configuração. O teste remoto de três segundos com relógio simulado terminou por tempo esgotado no executor da máquina. Não foi possível confirmar a entrega do áudio e o corte no prazo. Repetir com relógio do banco e aparelho em ambiente isolado.
+**Gemini Live com o novo controle.** O primeiro ensaio remoto ficou inconclusivo por tempo esgotado no executor. Repetimos com uma credencial efêmera de uso único por sessão, o canal WebSocket real do Gemini, a retransmissão da API local e o relógio do PostgreSQL descartável. Um cliente sintético pediu uma saudação curta. A medição começa após a configuração da sessão. Nos três casos houve áudio e o canal terminou fechado.
+
+| Reserva | Duração da retransmissão | Áudio recebido em bytes | Débito | Saldo |
+| --- | --- | --- | --- | --- |
+| 7 s | 6,997 s | 51.842 | 7 s | 0 s |
+| 19 s | 18,999 s | 46.082 | 19 s | 0 s |
+| 43 s com saída antecipada | 4,524 s | 51.842 | 5 s | 38 s |
+
+Nos casos de 19 e 43 segundos uma nova mensagem um segundo após o fechamento foi recusada no canal encerrado. A sessão de 43 segundos foi encerrada pelo comando de saída. Não houve verificação da duração na fatura, do conteúdo sonoro, do microfone em dispositivo ou de uma compra real. Os números descrevem o controle da mídia e o débito local. O ensaio de voz usou uma instrução curta de saudação, diferente da aula completa.
 
 ## Evidência anterior à correção
 

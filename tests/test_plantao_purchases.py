@@ -28,7 +28,7 @@ def wallet(monkeypatch):
     monkeypatch.setattr(cfg, "plantao_wallet_enabled", True)
     monkeypatch.setattr(cfg, "plantao_wallet_launch_at", "2020-01-01T00:00:00+00:00")
     monkeypatch.setattr(cfg, "plantao_packs_enabled", True)
-    monkeypatch.setattr(cfg, "plantao_packs_app_ids", "ios, android")
+    monkeypatch.setattr(cfg, "plantao_packs_app_ids", "APP_STORE:ios, PLAY_STORE:android")
     monkeypatch.setattr(cfg, "revenuecat_webhook_auth", KEY["Authorization"])
     rpc = AsyncMock(return_value={"status": "recorded"})
     monkeypatch.setattr(purchases.db, "rpc", rpc)
@@ -86,6 +86,34 @@ def test_deliveries_and_refunds_share_a_store_key_even_while_sales_off(wallet, c
     assert len({arg["p_transaction_hash"] for arg in params}) == 1
     assert EVENT["transaction_id"] not in str(params)
     assert all(call.args[0] == "plantao_receipt_event" for call in wallet.call_args_list)
+
+
+@pytest.mark.parametrize("store,app", [("APP_STORE", "android"), ("PLAY_STORE", "ios")])
+@pytest.mark.parametrize("kind", ["NON_RENEWING_PURCHASE", "CANCELLATION", "REFUND_REVERSED"])
+def test_webhook_rejects_crossed_app_and_store_before_ledger(wallet, client, store, app, kind):
+    event = {**EVENT, "app_id": app, "store": store, "type": kind}
+    response = client.post(HOOK, headers=KEY, json={"event": event})
+    assert response.status_code == 503
+    wallet.assert_not_called()
+
+
+@pytest.mark.parametrize("mapping", [
+    "ios,android", "APP_STORE:ios,PLAY_STORE:ios", "APP_STORE:ios,PLAY_STORE:",
+    "APP_STORE:ios,UNKNOWN:android", "APP_STORE:ios,android", "APP_STORE:ios",
+    "APP_STORE:ios,APP_STORE:other,PLAY_STORE:android",
+])
+def test_invalid_app_mapping_hides_new_sales_without_losing_existing_balance(
+    wallet, client, auth_headers, mapping,
+):
+    get_settings().plantao_packs_app_ids = mapping
+    wallet.return_value = BALANCE
+    state = client.get(PATH, headers=auth_headers).json()
+    assert state["products"] == []
+    assert state["paidSeconds"] == BALANCE["paidSeconds"]
+    wallet.reset_mock()
+    wallet.return_value = {"status": "recorded"}
+    assert client.post(HOOK, headers=KEY, json={"event": EVENT}).status_code == 503
+    wallet.assert_not_called()
 
 
 OTHER = "abcccccc-0000-0000-0000-000000000002"

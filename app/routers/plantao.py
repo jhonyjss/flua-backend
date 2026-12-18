@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.rate_limit import rate_limited
+from app.routers.private_voice import PrivateVoiceRoute
 from app.schemas.plantao import (
     PlantaoContext,
     PlantaoFinish,
@@ -19,6 +20,7 @@ from app.schemas.plantao import (
     PlantaoHistory,
     PlantaoSummaryRequest,
     PlantaoSummaryResponse,
+    PlantaoTarget,
     PlantaoTime,
 )
 from app.services import plantao, plantao_media, plantao_ticket, plantao_wallet
@@ -35,17 +37,19 @@ finish_guard = rate_limited("plantao_finish", max_requests=12, window_seconds=60
 
 @router.get("/context", response_model=PlantaoContext)
 async def context(
-    response: Response, walletVersion: Literal["1"] | None = None, user: AuthUser = Depends(get_current_user),
+    response: Response, walletVersion: Literal["1"] | None = None, targetLanguage: PlantaoTarget = "en",
+    user: AuthUser = Depends(get_current_user),
 ) -> PlantaoContext:
     """What the central tab button opens (the form or Planos) and what the form shows."""
     headers = {"Cache-Control": "private, no-store"}
     response.headers.update(headers)
     try:
-        ctx = await plantao_wallet.context(user) if walletVersion else await plantao.get_context(user.id, user.email)
+        ctx = (await plantao_wallet.context(user, targetLanguage) if walletVersion
+               else await plantao.get_context(user.id, user.email, targetLanguage))
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(503, plantao.UNAVAILABLE, headers=headers) from err
     return PlantaoContext(
-        destination=ctx.destination,
+        targetLanguage=targetLanguage, destination=ctx.destination,
         freeSecondsRemaining=ctx.free_seconds_remaining,
         monthSecondsRemaining=ctx.month_seconds_remaining,
         lastLevel=ctx.last_level,
@@ -55,12 +59,14 @@ async def context(
 
 
 @router.get("/history", response_model=PlantaoHistory)
-async def history(response: Response, user: AuthUser = Depends(history_guard)) -> PlantaoHistory:
+async def history(
+    response: Response, targetLanguage: PlantaoTarget = "en", user: AuthUser = Depends(history_guard),
+) -> PlantaoHistory:
     """The signed-in learner's last 30 summaries. Missing measurements are null, not zero."""
     headers = {"Cache-Control": "private, no-store"}
     response.headers.update(headers)
     try:
-        return await plantao.history(user.id)
+        return await plantao.history(user.id, targetLanguage)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(503, {"code": "plantao_history_unavailable"}, headers=headers) from err
 
@@ -192,25 +198,6 @@ class MediaOffer(BaseModel):
     sdpOffer: str = Field(min_length=6, max_length=65536, pattern=r"^v=0\r?\n", repr=False)
 
 
-class _MediaRoute(APIRoute):
-    """Never echo an invalid offer, session ticket, or validation input."""
-
-    def get_route_handler(self):
-        handler = super().get_route_handler()
-
-        async def private(request: Request):
-            try:
-                return await handler(request)
-            except RequestValidationError:
-                raise HTTPException(422, {"code": "invalid_request"}, headers=plantao_wallet.PRIVATE) from None
-            except HTTPException as exc:
-                exc.headers = {**(exc.headers or {}), **plantao_wallet.PRIVATE}
-                raise
-
-        return private
-
-
-
 async def connection(
     body: MediaOffer, response: Response,
     user: Annotated[AuthUser, Depends(rate_limited("plantao_connect", max_requests=12, window_seconds=60))],
@@ -223,7 +210,7 @@ async def connection(
     return {"sdpAnswer": answer}
 
 
-router.add_api_route("/connection", connection, methods=["POST"], route_class_override=_MediaRoute)
+router.add_api_route("/connection", connection, methods=["POST"], route_class_override=PrivateVoiceRoute)
 
 
 @router.websocket("/live")
