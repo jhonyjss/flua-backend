@@ -100,9 +100,8 @@ def exercise(client, conn, cfg, store, minutes):
     print(f"OK {store} {minutes} min: environment, pairing, duplicate, usage, refund, reversal, repurchase")
 
 
-def main():
-    app = FastAPI()
-    app.include_router(router)
+@contextmanager
+def sandbox():
     with local_database() as conn:
         async def rpc(name, values):
             queries = {
@@ -130,11 +129,18 @@ def main():
                             supabase_url="", supabase_service_key="", supabase_jwt_secret=secrets.token_hex(32),
                             revenuecat_webhook_auth=secrets.token_hex(32), plantao_packs_environment="SANDBOX",
                             plantao_packs_app_ids="APP_STORE:ios-test,PLAY_STORE:android-test"), \
-                patch.multiple(plantao_purchases.db, rpc=rpc, select_many=receipts), TestClient(app) as client:
-            assert client.get("/api/revenuecat/wallet").status_code == 401
-            for store in PAIRS:
-                for minutes in (20, 60):
-                    exercise(client, conn, cfg, store, minutes)
+                patch.multiple(plantao_purchases.db, rpc=rpc, select_many=receipts):
+            yield conn, cfg
+
+
+def main():
+    app = FastAPI()
+    app.include_router(router)
+    with sandbox() as (conn, cfg), TestClient(app) as client:
+        assert client.get("/api/revenuecat/wallet").status_code == 401
+        for store in PAIRS:
+            for minutes in (20, 60):
+                exercise(client, conn, cfg, store, minutes)
 
 
 if __name__ == "__main__":
