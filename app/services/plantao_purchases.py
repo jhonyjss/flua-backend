@@ -1,0 +1,148 @@
+"""Server-owned consumables, separate from RevenueCat subscription entitlements and analytics."""
+import hashlib
+import logging
+import random
+from typing import Annotated
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.auth import AuthUser
+from app.core.config import get_settings
+from app.services import plantao, plantao_wallet, revenuecat
+from app.services import supabase_admin as db
+from app.services.battle_catalog import catalog
+
+logger = logging.getLogger(__name__)
+PACKS = {"flueai_plantao_20": 1200, "flueai_plantao_60": 3600, "flueai_plantao_120": 7200}
+EVENTS = ("NON_RENEWING_PURCHASE", "CANCELLATION", "REFUND_REVERSED")
+_rng = random.SystemRandom()
+
+
+class ChallengeAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    answers: list[Annotated[int, Field(strict=True, ge=0, le=2)]] = Field(min_length=5, max_length=5)
+
+
+def _apps() -> set[str]:
+    return {x.strip() for x in get_settings().plantao_packs_app_ids.split(",") if x.strip()}
+
+
+def _unavailable() -> HTTPException:
+    # Never include a provider payload, account or PostgreSQL diagnostics in a public response.
+    return HTTPException(503, "Plantão wallet unavailable", headers={"Cache-Control": "private, no-store"})
+
+
+async def _call(name: str, params: dict) -> dict:
+    try:
+        result = await db.rpc(name, params)
+    except (HTTPException, httpx.HTTPError, ValueError) as exc:
+        raise _unavailable() from exc
+    if not isinstance(result, dict) or not result:
+        raise _unavailable()
+    return result
+
+
+async def process_purchase(event: dict) -> bool:
+    """After webhook authentication only. True means the notification is not a subscription.
+
+    Always reconcile previously sold SKUs, including late refunds, when new sales are paused.
+    Neither a restore nor an alias is an independent store transaction.
+    """
+    sku = event.get("product_id")
+    kind = event.get("type")
+    if not isinstance(sku, str) or not sku.startswith("flueai_plantao_"):
+        return False
+    if sku not in PACKS or kind not in EVENTS:
+        return True
+    cfg = get_settings()
+    env = cfg.plantao_packs_environment
+    if env == "SANDBOX" and cfg.app_env not in ("test", "staging"):
+        raise _unavailable()
+    if event.get("environment") != env or event.get("is_family_share"):
+        return True
+    app_id = event.get("app_id")
+    store = event.get("store")
+    tx = event.get("transaction_id")
+    owner = event.get("app_user_id")
+    timestamp = event.get("event_timestamp_ms")
+    quantity = event.get("quantity", 1)
+    if not isinstance(app_id, str) or app_id not in _apps() or store not in ("APP_STORE", "PLAY_STORE"):
+        logger.warning("Plantão receipt from unconfigured app or store")
+        raise _unavailable()
+    if not isinstance(owner, str) or not revenuecat.is_account_id(owner):
+        # Refunds reference the original transaction even after aliases or deletion.
+        if kind == "NON_RENEWING_PURCHASE":
+            logger.warning("Plantão purchase without an identified account")
+            raise _unavailable()
+        owner = None
+    if (not isinstance(tx, str) or not tx.strip() or len(tx) > 512 or tx != tx.strip()
+            or type(timestamp) is not int or not 0 < timestamp < 2**63
+            or type(quantity) is not int or quantity != 1):
+        raise _unavailable()
+    result = await _call("plantao_receipt_event", {
+        "p_user_id": owner, "p_product_id": sku, "p_type": kind, "p_store": store,
+        "p_transaction_hash": hashlib.sha256(f"{env}:{tx}".encode()).hexdigest(), "p_event_ms": timestamp,
+    })
+    if result.get("status") not in {"recorded", "updated", "duplicate", "no_account", "conflict"}:
+        raise _unavailable()
+    if result["status"] in ("conflict", "no_account"):
+        logger.warning("Plantão purchase not delivered: %s", result["status"])
+    return True
+
+
+async def wallet(user: AuthUser) -> dict:
+    if not plantao_wallet.enabled():
+        return {"enabled": False}
+    try:
+        state = await plantao_wallet.balance(user)
+        rows = await db.select_many(
+            "plantao_receipts", {"user_id": user.id, "refunded": "false"},
+            select="id,product_id", order="applied_at.desc,id.desc", limit=1,
+            op_filters={"applied_at": "not.is.null"},
+        )
+    except (plantao.PlantaoUnavailable, HTTPException, httpx.HTTPError, ValueError) as exc:
+        raise _unavailable() from exc
+    cfg = get_settings()
+    can_sell = (cfg.plantao_packs_enabled and _apps() and cfg.revenuecat_webhook_auth.strip()
+                and (cfg.plantao_packs_environment == "PRODUCTION" or cfg.app_env in ("test", "staging"))
+                and not state["unlimited"])
+    products = [
+        {"productId": sku, "seconds": seconds}
+        for sku, seconds in PACKS.items() if seconds != 7200 or cfg.plantao_packs_120_enabled
+    ] if can_sell else []
+    return {
+        "enabled": True, **state, "products": products, "bonusPercent": 5,
+        "lastPurchaseId": rows[0]["id"] if rows else None,
+        "lastPurchaseProductId": rows[0]["product_id"] if rows else None,
+    }
+
+
+def _deck() -> list[dict]:
+    # The server grades a fresh, private deck. Existing trail results contain client-reported scores.
+    questions = []
+    for item in _rng.sample(catalog()["A1"], 5):
+        indices = _rng.sample(range(3), 3)
+        questions.append({
+            **item,
+            "options": [item["options"][i] for i in indices],
+            "correct": indices.index(item["correct"]),
+        })
+    return questions
+
+
+async def challenge(user: AuthUser, answer: ChallengeAnswer | None = None) -> dict:
+    if not plantao_wallet.enabled():
+        raise _unavailable()
+    params = {"p_user_id": user.id}
+    if answer is None:
+        params["p_candidate"] = _deck()
+    else:
+        params.update(p_id=str(answer.id), p_answers=answer.answers)
+    result = await _call("plantao_wallet_challenge", params)
+    if result.get("stale"):
+        raise HTTPException(409, "Challenge no longer open")
+    return result

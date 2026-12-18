@@ -106,6 +106,16 @@ class Settings(BaseSettings):
     # The exact Authorization header value set on the RevenueCat webhook (e.g. "Bearer <random>").
     revenuecat_webhook_auth: str = ""
 
+    # Plantão wallet v1 and sales are separate rollouts. Keeping sales off must
+    # not block already purchased minutes or the delivery of refunds.
+    plantao_wallet_enabled: bool = False
+    plantao_wallet_launch_at: str = ""
+    plantao_packs_enabled: bool = False
+    plantao_packs_app_ids: str = ""
+    # SANDBOX is only for a separate staging/test backend and database.
+    plantao_packs_environment: Literal["PRODUCTION", "SANDBOX"] = "PRODUCTION"
+    plantao_packs_120_enabled: bool = False
+
     # The free perks' person key: HMAC of the normalized e-mail (services/free_perks.py). Empty: the free Plantão
     # minutes and the trial lessons fail closed (logged).
     perk_identity_secret: str = ""
@@ -118,7 +128,8 @@ class Settings(BaseSettings):
     ga4_property_id: str = ""
     ga4_service_account_json: str = ""
 
-    @field_validator("gemini_plantao_all", mode="before")
+    @field_validator("gemini_plantao_all", "plantao_wallet_enabled", "plantao_packs_enabled",
+                     "plantao_packs_120_enabled", mode="before")
     @classmethod
     def _empty_is_off(cls, value: object) -> object:
         """A blank GEMINI_PLANTAO_ALL (empty secret or .env line) is off, not a startup error."""

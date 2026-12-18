@@ -98,7 +98,9 @@ def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_f
 
 
 def _context(client, auth_headers):
-    return client.get("/api/plantao/context", headers=auth_headers)
+    res = client.get("/api/plantao/context", headers=auth_headers)
+    assert res.headers.get("cache-control") == "private, no-store"
+    return res
 
 
 EMPTY_HISTORY = {"lastLevel": None, "lastTopic": None, "lastTopics": []}

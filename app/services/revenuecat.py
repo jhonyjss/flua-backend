@@ -58,6 +58,9 @@ def state_from_subscriber(subscriber: dict) -> dict:
     """The row to keep for this customer: the best active entitlement, or none."""
     best: tuple[int, str, dict, datetime | None] | None = None
     for name, entitlement in (subscriber.get("entitlements") or {}).items():
+        # Even a misconfigured consumable in the dashboard cannot unlock guided lessons.
+        if str(entitlement.get("product_identifier") or "").startswith("flueai_plantao_"):
+            continue
         until = _live_until(entitlement)
         if until is False:
             continue
@@ -83,7 +86,7 @@ def state_from_subscriber(subscriber: dict) -> dict:
 
 def subscription_info(row: dict | None) -> SubscriptionInfo:
     """The row as SubscriptionInfo, the shape the site and the app already read."""
-    if not row or not row.get("entitlement"):
+    if not row or not row.get("entitlement") or str(row.get("product_id") or "").startswith("flueai_plantao_"):
         return SubscriptionInfo()
     expires = _parse(row.get("expires_at"))
     active = expires is None or expires > datetime.now(UTC)

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.schemas.plantao import CorrectionMode
+from app.schemas.plantao import CorrectionMode, WalletVersion
 
 RealtimeVoice = Literal[
     "alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse",
@@ -76,6 +76,8 @@ class PlantaoSession(BaseModel):
     # The app's own reserve (ADR 0004): its Gemini session did not connect, so it asks again for the same Plantão on
     # OpenAI only. The backend then never asks Google, and records the reserve as "client" (ADR 0005).
     openaiOnly: bool = False
+    walletVersion: WalletVersion | None = None
+    resume: bool = Field(False, strict=True)
     correctionMode: CorrectionMode = "teacher"
 
 

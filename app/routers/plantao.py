@@ -1,7 +1,7 @@
 """Plantão com a Flua (app only). The session itself is minted by POST /api/realtime/session."""
 import logging
 from collections.abc import Callable, Coroutine
-from typing import Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -13,13 +13,14 @@ from app.core.auth import AuthUser, get_current_user
 from app.core.rate_limit import rate_limited
 from app.schemas.plantao import (
     PlantaoContext,
+    PlantaoFinish,
     PlantaoHeartbeat,
     PlantaoHistory,
     PlantaoSummaryRequest,
     PlantaoSummaryResponse,
     PlantaoTime,
 )
-from app.services import plantao
+from app.services import plantao, plantao_wallet
 
 router = APIRouter(prefix="/api/plantao", tags=["plantao"])
 logger = logging.getLogger(__name__)
@@ -28,15 +29,20 @@ logger = logging.getLogger(__name__)
 summary_guard = rate_limited("plantao_summary", max_requests=6, window_seconds=60)
 history_guard = rate_limited("plantao_history", max_requests=30, window_seconds=60)
 heartbeat_guard = rate_limited("plantao_heartbeat", max_requests=12, window_seconds=60)
+finish_guard = rate_limited("plantao_finish", max_requests=12, window_seconds=60)
 
 
 @router.get("/context", response_model=PlantaoContext)
-async def context(user: AuthUser = Depends(get_current_user)) -> PlantaoContext:
+async def context(
+    response: Response, walletVersion: Literal["1"] | None = None, user: AuthUser = Depends(get_current_user),
+) -> PlantaoContext:
     """What the central tab button opens (the form or Planos) and what the form shows."""
+    headers = {"Cache-Control": "private, no-store"}
+    response.headers.update(headers)
     try:
-        ctx = await plantao.get_context(user.id, user.email)
+        ctx = await plantao_wallet.context(user) if walletVersion else await plantao.get_context(user.id, user.email)
     except plantao.PlantaoUnavailable as err:
-        raise HTTPException(503, plantao.UNAVAILABLE) from err
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=headers) from err
     return PlantaoContext(
         destination=ctx.destination,
         freeSecondsRemaining=ctx.free_seconds_remaining,
@@ -149,11 +155,28 @@ router.add_api_route(
 
 
 @router.post("/heartbeat", response_model=PlantaoTime)
-async def heartbeat(body: PlantaoHeartbeat, user: AuthUser = Depends(heartbeat_guard)) -> PlantaoTime:
+async def heartbeat(body: PlantaoHeartbeat, response: Response, user: AuthUser = Depends(heartbeat_guard)) -> PlantaoTime:
     """One beat of a Plantão (every ~15 s): spends the time and says what is left and why it ended.
     503 plantao_unavailable: the account's budget could not be read or spent, nothing counted; send it again."""
     try:
-        time = await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId)
+        if body.walletVersion:
+            response.headers.update(plantao_wallet.PRIVATE)
+            time = await plantao_wallet.time(user, str(body.sessionId), body)
+        else:
+            time = await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId)
     except plantao.PlantaoUnavailable as err:
-        raise HTTPException(503, plantao.UNAVAILABLE) from err
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
+    return PlantaoTime(**time)
+
+
+@router.post("/finish", response_model=PlantaoTime)
+async def finish(
+    body: PlantaoFinish, response: Response, user: Annotated[AuthUser, Depends(finish_guard)],
+) -> PlantaoTime:
+    """Close a wallet session once, returning unused time to its original buckets."""
+    response.headers.update(plantao_wallet.PRIVATE)
+    try:
+        time = await plantao_wallet.time(user, str(body.sessionId))
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
     return PlantaoTime(**time)

@@ -120,6 +120,12 @@ async def _budget_context(user_id: str, email: str | None) -> tuple[str, int | N
 
 async def get_context(user_id: str, email: str | None) -> Context:
     destination, free, month = await _budget_context(user_id, email)
+    return await context_with_history(user_id, destination, free, month)
+
+
+async def context_with_history(
+    user_id: str, destination: str, free: int | None, month: int | None,
+) -> Context:
     last = next(iter(await recent_summaries(user_id, limit=1)), None)
     if not last:
         return Context(destination, free, month)
@@ -141,10 +147,11 @@ class Budget:
     """What a Plantão session may spend, decided by the server when it opens.
     `seconds`: what the session may still last (None: admins, no limit). A free session (`kind` "free") is held
     by its reservation: the free seconds it took when it first opened; `resumed` when it already had one."""
-    kind: Literal["admin", "month", "free"]
+    kind: Literal["admin", "month", "free", "wallet"]
     seconds: int | None
     resumed: bool = False
     refused: Literal["month_spent", "free_spent"] | None = None
+    attempt_id: str | None = None
 
 
 async def _reservation(user_id: str, session_id: str) -> dict | None:

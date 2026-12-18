@@ -5,13 +5,15 @@ from pydantic import AwareDatetime, BaseModel, Field, StrictBool, StringConstrai
 
 CorrectionMode = Literal["free", "teacher", "intensive", "review"]
 PlantaoLevel = Literal["starting", "basic", "intermediate", "advanced"]
+WalletVersion = Annotated[int, Field(strict=True, ge=1, le=1)]
 
 
 class PlantaoContext(BaseModel):
     """What the app's central tab button opens, and what the Plantão form shows."""
 
     destination: Literal["form", "plans"]
-    # The one-time free minutes left, for accounts without a subscription; None for subscribers and admins.
+    # Legacy: free minutes for non-subscribers. In wallet v1: all available time outside the monthly
+    # allowance (including packs). The wallet endpoint provides the breakdown. None for admins.
     freeSecondsRemaining: int | None
     # The month's pool of Flua minutes left, for subscribers; None for everyone else.
     monthSecondsRemaining: int | None
@@ -27,6 +29,13 @@ class PlantaoHeartbeat(BaseModel):
     sessionId: UUID
     deltaSeconds: int = Field(ge=0, le=600)
     heartbeatId: str = Field(min_length=1, max_length=64)
+    walletVersion: WalletVersion | None = None
+    connected: StrictBool = False
+
+
+class PlantaoFinish(BaseModel):
+    sessionId: UUID
+    walletVersion: WalletVersion
 
 
 class PlantaoTurn(BaseModel):
