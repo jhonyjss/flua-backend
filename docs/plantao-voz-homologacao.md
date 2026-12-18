@@ -35,6 +35,8 @@ A confirmação de desligamento pode chegar após o limite. Estes testes medem o
 
 Nos casos de 19 e 43 segundos uma nova mensagem um segundo após o fechamento foi recusada no canal encerrado. A sessão de 43 segundos foi encerrada pelo comando de saída. Não houve verificação da duração na fatura, do conteúdo sonoro, do microfone em dispositivo ou de uma compra real. Os números descrevem o controle da mídia e o débito local. O ensaio de voz usou uma instrução curta de saudação, diferente da aula completa.
 
+**Perda de contato com o app.** Em PostgreSQL descartável, uma conta com 300 s reservou uma sessão e confirmou o início com o registro de chamada Gemini, sem conexão externa neste cenário. O relógio indicou 44,998 s até a expiração. A limpeza imediatamente após a abertura não encerrou a sessão. Após 60 s reais sem atualização, a execução manual de `settle_plantao_wallet_orphans()` liquidou uma reserva e uma segunda execução liquidou zero. A sessão ficou inativa e restaram 255 s. Este ensaio valida o prazo e o débito. A existência do agendamento periódico na base de destino ainda precisa ser confirmada.
+
 ## Evidência anterior à correção
 
 **OpenAI Realtime. O limite da credencial falhou como mecanismo de corte de áudio.** A API local em `47e561a` emitiu a credencial de Plantão com `walletVersion=1` e 19 s de saldo sintético. O teste isolado usou WebRTC com o modelo configurado, uma faixa de silêncio e uma única solicitação de voz, sem microfone, aluno ou transação de loja. Para reproduzir a perda de controle do aplicativo, o cliente de teste manteve a conexão aberta ao esgotar o saldo.
