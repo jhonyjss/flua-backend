@@ -13,7 +13,7 @@ from app.core import clock
 from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.schemas.plantao import PlantaoHeartbeat
-from app.schemas.realtime import PlantaoSession
+from app.schemas.realtime import PlantaoSession, RealtimeSessionRequest
 from app.services import free_perks, plantao
 from app.services import supabase_admin as db
 
@@ -36,6 +36,13 @@ def _launch() -> datetime | None:
 
 def enabled() -> bool:
     return get_settings().plantao_wallet_enabled and _launch() is not None
+
+
+def connection_window(req: RealtimeSessionRequest, balance_seconds: int | None) -> int | None:
+    """Allow 30 s at most to negotiate media, inside the 60 s ready lease. Admins have no hold."""
+    if req.mode == "plantao" and req.plantao.walletVersion == 1 and balance_seconds is not None:
+        return min(30, balance_seconds)
+    return None
 
 
 async def _rpc(user: AuthUser, *, action: str | None = None, **params) -> dict:

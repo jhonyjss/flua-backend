@@ -1,9 +1,11 @@
 """Wallet v1 contract with synthetic Supabase, voice and moderation transports."""
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
+from app.core import clock
 from app.core.config import get_settings
 from app.services import free_perks
 from tests.test_plantao import SESSION_ID, USER_ID
@@ -38,7 +40,7 @@ def setup(mock_transport, *, google_fails=False, both_fail=False, balance=None, 
         path = request.url.path
         if both_fail and "client_secrets" in path:
             calls.append(("openai", None))
-            return httpx.Response(400, json={})
+            return httpx.Response(400, json={"error": "private-provider-error"})
         if "/rpc/plantao_wallet_" not in path:
             return fallback(request)
         params = json.loads(request.content)
@@ -92,6 +94,46 @@ def test_legacy_client_never_spends_extras(wallet, client, auth_headers, mock_tr
     assert kinds(calls) == ["moderation", "google"]
 
 
+@pytest.mark.parametrize(("left", "opening"), [(600, 30), (43, 30), (19, 19), (1, 1)])
+def test_google_token_requests_exact_reservation_without_legacy_margin(
+    wallet, client, auth_headers, mock_transport, monkeypatch, left, opening,
+):
+    # Assert what is requested of Google. Closing an active socket still needs a live provider test.
+    now = datetime(2026, 12, 18, 12, 0, 0, 950000, tzinfo=UTC)
+    monkeypatch.setattr(clock, "now", lambda: now)
+    calls = setup(mock_transport, reserve={"status": "reserved", "seconds": left})
+    response = _start(client, auth_headers, plantao={**FORM, "resume": left != 600})
+    assert response.status_code == 200 and response.json()["provider"] == "gemini"
+    request = json.loads(dict(calls)["google"].content)
+    assert request["uses"] == 1
+    assert datetime.fromisoformat(request["newSessionExpireTime"]) == now + timedelta(seconds=opening)
+    assert datetime.fromisoformat(request["expireTime"]) == now + timedelta(seconds=left)
+
+
+@pytest.mark.parametrize(("left", "opening"), [(600, 30), (43, 30), (19, 19), (1, 10)])
+@pytest.mark.parametrize("route", ["direct", "upstream-fallback", "client-fallback"])
+def test_openai_new_call_window_is_short_on_every_wallet_path(
+    wallet, client, auth_headers, mock_transport, left, opening, route,
+):
+    calls = setup(mock_transport, google_fails=True, reserve={"status": "reserved", "seconds": left})
+    providers = ("openai", "gemini") if route == "upstream-fallback" else ("openai",)
+    form = {**FORM, "openaiOnly": route == "client-fallback"}
+    response = _start(client, auth_headers, providers=providers, plantao=form)
+    assert response.status_code == 200 and response.json()["provider"] == "openai"
+    assert ("google" in dict(calls)) == (route == "upstream-fallback")
+    assert dict(calls)["openai"]["expires_after"] == {"anchor": "created_at", "seconds": opening}
+
+
+def test_openai_credentials_unchanged_without_wallet_hold(wallet, client, auth_headers, mock_transport):
+    calls = setup(mock_transport)
+    assert _start(client, auth_headers, providers=("openai",)).status_code == 200
+    assert "expires_after" not in dict(calls)["openai"]
+    calls = setup(mock_transport, balance={**BALANCE, "unlimited": True})
+    assert _start(client, auth_headers, providers=("openai",), plantao=FORM).status_code == 200
+    assert "reserve" not in dict(calls)
+    assert "expires_after" not in dict(calls)["openai"]
+
+
 def test_wallet_moderation_and_pipeline_precede_reservation(wallet, client, auth_headers, mock_transport):
     calls = setup(mock_transport, refused=True)
     assert _start(client, auth_headers, plantao=FORM, pipelineMode=True).status_code == 422
@@ -122,9 +164,10 @@ def test_fallback_uses_one_hold_and_reconnect_reuses_session(wallet, client, aut
     assert calls[2][1]["p_resume"] is True
 
 
-def test_no_secret_on_failure_and_provider_failure_releases_hold(wallet, client, auth_headers, mock_transport):
+def test_no_secret_on_failure_and_provider_failure_releases_hold(wallet, client, auth_headers, mock_transport, caplog):
     calls = setup(mock_transport, both_fail=True)
     assert _start(client, auth_headers, plantao=FORM).status_code == 502
+    assert "private-provider-error" not in caplog.text
     assert kinds(calls) == ["balance", "moderation", "reserve", "google", "openai", "cancel"]
     setup(mock_transport, issue=None)
     res = _start(client, auth_headers, plantao=FORM)

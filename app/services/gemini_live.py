@@ -16,7 +16,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
-from app.services import plantao
+from app.services import plantao, plantao_wallet
 from app.services.realtime import (
     GUIDED_LESSON_TOOL,
     UNAVAILABLE,
@@ -49,10 +49,8 @@ PLANTAO_VOICE_NOTES = {
         "pronounce them with an American accent."
     ),
 }
-# The token's life when the session has no balance to end it (admins). Otherwise the route passes the session's
-# balance and the token ends TOKEN_MARGIN after it (spec 2026-12-11-seguranca-voz-e-contas): resumptions reuse the
-# token (Google's docs), so none can carry the session past its time. Whether Google also closes a session that is
-# open when the token expires is not in its docs; the owner's test checks it.
+# Legacy sessions have a setup margin. Wallet sessions use the reservation without that margin.
+# Google's CreateAuthTokenConfig rejects further messages at expiry. Immediate socket closure is optional.
 TOKEN_LIFETIME = timedelta(minutes=30)
 TOKEN_MARGIN = timedelta(seconds=30)
 # The app must open its session this soon after the mint, and never after the token ends.
@@ -113,8 +111,8 @@ def _refusal_reason(res: httpx.Response) -> str:
     return "upstream"
 
 
-def _rfc3339(moment: datetime) -> str:
-    return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+def _rfc3339(moment: datetime, *, precise: bool = False) -> str:
+    return moment.astimezone(UTC).isoformat(timespec="auto" if precise else "seconds").replace("+00:00", "Z")
 
 
 def _guided_tool() -> dict:
@@ -171,11 +169,19 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     summaries = await plantao.memory(user.id) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
     now = clock.now()
-    expire = now + token_lifetime(balance_seconds)
+    window = plantao_wallet.connection_window(req, balance_seconds)
+    if window is not None and balance_seconds is not None:
+        # Preserve sub-second precision for the final second of a hold.
+        expires = _rfc3339(now + timedelta(seconds=balance_seconds), precise=True)
+        connect_by = _rfc3339(now + timedelta(seconds=window), precise=True)
+    else:
+        expire = now + token_lifetime(balance_seconds)
+        expires = _rfc3339(expire)
+        connect_by = _rfc3339(min(now + NEW_SESSION_WINDOW, expire))
     body = {
         "uses": 1,
-        "expireTime": _rfc3339(expire),
-        "newSessionExpireTime": _rfc3339(min(now + NEW_SESSION_WINDOW, expire)),
+        "expireTime": expires,
+        "newSessionExpireTime": connect_by,
         "bidiGenerateContentSetup": setup_config(instructions, req),
         "fieldMask": LOCKED_SETUP_FIELDS,
     }

@@ -8,7 +8,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
-from app.services import learner_memory, plantao
+from app.services import learner_memory, plantao, plantao_wallet
 from app.services.ai.prompt_safety import prompt_first_name
 from app.services.tutor_instructions import (
     build_plantao_instructions,
@@ -304,7 +304,9 @@ def session_config(
     return config
 
 
-async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False) -> dict:
+async def create_session(
+    req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False, balance_seconds: int | None = None,
+) -> dict:
     """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}.
     `mini`: the mini model whatever the level (model_for)."""
     settings = get_settings()
@@ -327,6 +329,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
         raise HTTPException(500, "OPENAI_API_KEY not configured")
 
     config = session_config(req, user, instructions, mini=mini)
+    payload = {"session": config}
+    window = plantao_wallet.connection_window(req, balance_seconds)
+    if window is not None:
+        # OpenAI's minimum is 10 s. Expiry blocks new calls only. Active WebRTC needs a separate hangup.
+        payload["expires_after"] = {"anchor": "created_at", "seconds": max(10, window)}
     model = config["model"]
     logger.info(
         "[Realtime] session provider=openai model=%s language=%s mode=%s goalTool=%s turnMode=%s vad=%s",
@@ -339,11 +346,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
             async with http_client(timeout=SESSION_TIMEOUT_S) as client:
                 res = await client.post(
                     "https://api.openai.com/v1/realtime/client_secrets",
-                    json={"session": config},
+                    json=payload,
                     headers={"Authorization": f"Bearer {settings.openai_api_key}"},
                 )
         except Exception as err:  # timeout / network
-            last_error = str(err)
+            last_error = type(err).__name__
             if attempt < MAX_RETRIES:
                 await asyncio.sleep(0.5 * (attempt + 1))
                 continue
@@ -351,11 +358,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
             raise HTTPException(504, UNAVAILABLE) from err
 
         if res.status_code >= 500 and attempt < MAX_RETRIES:
-            last_error = res.text[:200]
+            last_error = f"HTTP {res.status_code}"
             await asyncio.sleep(0.5 * (attempt + 1))
             continue
         if res.status_code != 200:
-            logger.warning("realtime upstream error %s: %s", res.status_code, res.text[:200])
+            logger.warning("realtime upstream error %s", res.status_code)
             raise HTTPException(502, UPSTREAM_ERROR)
 
         data = res.json()

@@ -31,6 +31,13 @@ def _apps() -> set[str]:
     return {x.strip() for x in get_settings().plantao_packs_app_ids.split(",") if x.strip()}
 
 
+def _store_environment_matches() -> bool:
+    cfg = get_settings()
+    return cfg.app_env == "test" or (cfg.app_env, cfg.plantao_packs_environment) in {
+        ("staging", "SANDBOX"), ("production", "PRODUCTION"),
+    }
+
+
 def _unavailable() -> HTTPException:
     # Never include a provider payload, account or PostgreSQL diagnostics in a public response.
     return HTTPException(503, "Plantão wallet unavailable", headers={"Cache-Control": "private, no-store"})
@@ -44,6 +51,22 @@ async def _call(name: str, params: dict) -> dict:
     if not isinstance(result, dict) or not result:
         raise _unavailable()
     return result
+
+
+def _purchase_owner(event: dict) -> str:
+    """RevenueCat's last active ID may be anonymous. Only one distinct account may own a grant."""
+    aliases = event.get("aliases", [])
+    if not isinstance(aliases, list) or any(not isinstance(value, str) for value in aliases):
+        raise _unavailable()
+    ids = (event.get("app_user_id"), event.get("original_app_user_id"), *aliases)
+    if any(value is not None and not isinstance(value, str) for value in ids):
+        raise _unavailable()
+    owners = {value.lower() for value in ids if value and len(value) == 36 and revenuecat.is_account_id(value)}
+    if len(owners) != 1:
+        # Withhold credit and request redelivery while the store identity is reconciled.
+        logger.warning("Plantão purchase requires reconciliation: %s", "ambiguous" if owners else "unidentified")
+        raise _unavailable()
+    return owners.pop()
 
 
 async def process_purchase(event: dict) -> bool:
@@ -60,25 +83,23 @@ async def process_purchase(event: dict) -> bool:
         return True
     cfg = get_settings()
     env = cfg.plantao_packs_environment
-    if env == "SANDBOX" and cfg.app_env not in ("test", "staging"):
+    if not _store_environment_matches():
         raise _unavailable()
     if event.get("environment") != env or event.get("is_family_share"):
         return True
     app_id = event.get("app_id")
     store = event.get("store")
     tx = event.get("transaction_id")
-    owner = event.get("app_user_id")
     timestamp = event.get("event_timestamp_ms")
     quantity = event.get("quantity", 1)
     if not isinstance(app_id, str) or app_id not in _apps() or store not in ("APP_STORE", "PLAY_STORE"):
         logger.warning("Plantão receipt from unconfigured app or store")
         raise _unavailable()
-    if not isinstance(owner, str) or not revenuecat.is_account_id(owner):
-        # Refunds reference the original transaction even after aliases or deletion.
-        if kind == "NON_RENEWING_PURCHASE":
-            logger.warning("Plantão purchase without an identified account")
-            raise _unavailable()
-        owner = None
+    # RevenueCat only documents refund reversals on the App Store.
+    if kind == "REFUND_REVERSED" and store != "APP_STORE":
+        return True
+    # Refunds and reversals follow the original transaction even after aliases or deletion.
+    owner = _purchase_owner(event) if kind == "NON_RENEWING_PURCHASE" else None
     if (not isinstance(tx, str) or not tx.strip() or len(tx) > 512 or tx != tx.strip()
             or type(timestamp) is not int or not 0 < timestamp < 2**63
             or type(quantity) is not int or quantity != 1):
@@ -108,8 +129,7 @@ async def wallet(user: AuthUser) -> dict:
         raise _unavailable() from exc
     cfg = get_settings()
     can_sell = (cfg.plantao_packs_enabled and _apps() and cfg.revenuecat_webhook_auth.strip()
-                and (cfg.plantao_packs_environment == "PRODUCTION" or cfg.app_env in ("test", "staging"))
-                and not state["unlimited"])
+                and _store_environment_matches() and not state["unlimited"])
     products = [
         {"productId": sku, "seconds": seconds}
         for sku, seconds in PACKS.items() if seconds != 7200 or cfg.plantao_packs_120_enabled

@@ -74,10 +74,71 @@ def test_deliveries_and_refunds_share_a_store_key_even_while_sales_off(wallet, c
         data = {**EVENT, "app_id": app, "store": store, "type": kind, "id": kind}
         assert client.post(HOOK, headers=KEY, json={"event": data}).status_code == 200
     params = [call.args[1] for call in wallet.call_args_list]
-    assert len(params) == 3 and {arg["p_user_id"] for arg in params} == {USER}
+    # A reversal is only defined for the App Store. Refunds use the transaction owner.
+    expected_types = ["NON_RENEWING_PURCHASE", "CANCELLATION"]
+    if store == "APP_STORE":
+        expected_types.append("REFUND_REVERSED")
+    assert [arg["p_type"] for arg in params] == expected_types
+    assert params[0]["p_user_id"] == USER
+    assert all(arg["p_user_id"] is None for arg in params[1:])
     assert len({arg["p_transaction_hash"] for arg in params}) == 1
     assert EVENT["transaction_id"] not in str(params)
     assert all(call.args[0] == "plantao_receipt_event" for call in wallet.call_args_list)
+
+
+OTHER = "abcccccc-0000-0000-0000-000000000002"
+ANON = "$RCAnonymousID:0"
+
+
+@pytest.mark.parametrize("identity", [
+    {"app_user_id": ANON, "original_app_user_id": OTHER, "aliases": [ANON]},
+    {"app_user_id": ANON, "original_app_user_id": ANON, "aliases": [OTHER, OTHER.upper()]},
+    {"app_user_id": OTHER.upper(), "original_app_user_id": OTHER, "aliases": [OTHER, ANON]},
+])
+def test_one_account_in_revenuecat_history_owns_purchase(wallet, client, identity):
+    data = {**EVENT, **identity}
+    assert client.post(HOOK, headers=KEY, json={"event": data}).status_code == 200
+    wallet.assert_called_once()
+    assert wallet.call_args.args[1]["p_user_id"] == OTHER
+
+
+@pytest.mark.parametrize("change", [
+    {"aliases": [ANON, OTHER]}, {"original_app_user_id": OTHER},
+    {"app_user_id": ANON, "aliases": [OTHER, USER]}, {"aliases": OTHER},
+    {"aliases": [None]}, {"aliases": [42]}, {"original_app_user_id": {}},
+    {"app_user_id": USER + "\n"},
+])
+def test_unresolved_or_malformed_purchase_identity_does_not_credit(wallet, client, change, caplog):
+    response = client.post(HOOK, headers=KEY, json={"event": {**EVENT, **change}})
+    assert response.status_code == 503
+    wallet.assert_not_called()
+    for private in (USER, OTHER, ANON, EVENT["transaction_id"]):
+        assert private not in response.text + caplog.text
+
+
+@pytest.mark.parametrize("kind", ["CANCELLATION", "REFUND_REVERSED"])
+def test_refund_ignores_conflicting_user_ids(wallet, client, kind):
+    data = {**EVENT, "type": kind, "app_user_id": OTHER, "original_app_user_id": USER, "aliases": [ANON, OTHER]}
+    assert client.post(HOOK, headers=KEY, json={"event": data}).status_code == 200
+    wallet.assert_called_once()
+    assert wallet.call_args.args[1]["p_user_id"] is None
+
+
+@pytest.mark.parametrize("sku", ["flueai_plantao_20", "flueai_plantao_60", "flueai_plantao_120"])
+def test_google_play_uses_exact_one_time_product_id(wallet, client, auth_headers, sku):
+    get_settings().plantao_packs_120_enabled = True
+    wallet.return_value = BALANCE
+    products = client.get(PATH, headers=auth_headers).json()["products"]
+    assert sku in {item["productId"] for item in products}
+    wallet.reset_mock()
+    wallet.return_value = {"status": "recorded"}
+    data = {**EVENT, "store": "PLAY_STORE", "app_id": "android", "product_id": sku}
+    subscription = {**data, "product_id": f"{sku}:base-plan"}
+    assert client.post(HOOK, headers=KEY, json={"event": subscription}).status_code == 200
+    wallet.assert_not_called()
+    assert client.post(HOOK, headers=KEY, json={"event": data}).status_code == 200
+    wallet.assert_called_once()
+    assert wallet.call_args.args[1]["p_product_id"] == sku
 
 
 @pytest.mark.parametrize("change", [
@@ -99,6 +160,31 @@ def test_sandbox_only_in_isolated_environment(wallet, client):
     get_settings().app_env = "staging"
     assert client.post(HOOK, headers=KEY, json=data).status_code == 200
     wallet.assert_called_once()
+
+
+@pytest.mark.parametrize(("app_env", "store_env", "accept"), [
+    ("staging", "PRODUCTION", False),
+    ("staging", "SANDBOX", True),
+    ("production", "SANDBOX", False),
+    ("production", "PRODUCTION", True),
+    ("development", "PRODUCTION", False),
+    ("unknown", "PRODUCTION", False),
+])
+def test_sales_and_receipts_require_matching_environments(
+    wallet, client, auth_headers, app_env, store_env, accept,
+):
+    cfg = get_settings()
+    cfg.app_env = app_env
+    cfg.plantao_packs_environment = store_env
+    wallet.return_value = BALANCE
+    state = client.get(PATH, headers=auth_headers).json()
+    assert bool(state["products"]) is accept
+    assert state["paidSeconds"] == BALANCE["paidSeconds"]
+    wallet.reset_mock()
+    wallet.return_value = {"status": "recorded"}
+    res = client.post(HOOK, headers=KEY, json={"event": {**EVENT, "environment": store_env}})
+    assert res.status_code == (200 if accept else 503)
+    assert wallet.call_count == int(accept)
 
 
 def test_consumable_cannot_become_a_subscription():

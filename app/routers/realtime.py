@@ -199,7 +199,7 @@ async def create_session(
                     "expired": status.get("expired"),
                 },
             )
-    # What the session may still last, when something limits it: Gemini's token ends with it.
+    # The server's remaining time also bounds credential validity where the provider supports it.
     balance: int | None = None
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
@@ -246,7 +246,7 @@ async def _mint_voice(
         if realtime.choose_provider(_with_gemini(body), user) == "gemini":
             fallback_reason = "client"
             _log_reserve(fallback_reason, None)
-        result = await realtime.create_session(body, user=user)
+        result = await realtime.create_session(body, user=user, balance_seconds=balance)
     elif realtime.choose_provider(body, user) == "gemini":
         try:
             result = await gemini_live.create_session(body, user, balance)
@@ -256,9 +256,9 @@ async def _mint_voice(
             # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
             fallback_reason = getattr(err, "reason", "upstream")
             _log_reserve(fallback_reason, getattr(err, "google_status", None))
-            result = await realtime.create_session(body, user=user)
+            result = await realtime.create_session(body, user=user, balance_seconds=balance)
     else:
-        result = await realtime.create_session(body, user=user, mini=free_lesson)
+        result = await realtime.create_session(body, user=user, mini=free_lesson, balance_seconds=balance)
     return result, fallback_reason
 
 
