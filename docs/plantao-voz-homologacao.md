@@ -11,6 +11,21 @@
 
 A validade começa na emissão. A cobrança depende da conexão confirmada. Com poucos segundos restantes, o Gemini pode expirar durante a negociação da mídia. Verificar que uma falha antes de conectar devolve toda a reserva. Sem confirmação de encerramento, os provedores podem continuar processando mídia mesmo após a devolução do saldo.
 
+## Medição em 18 de dezembro de 2026
+
+**OpenAI Realtime. O limite da credencial falhou como mecanismo de corte de áudio.** A API local em `47e561a` emitiu a credencial de Plantão com `walletVersion=1` e 19 s de saldo sintético. O teste isolado usou WebRTC com o modelo configurado, uma faixa de silêncio e uma única solicitação de voz, sem microfone, aluno ou transação de loja. Para reproduzir a perda de controle do aplicativo, o cliente de teste manteve a conexão aberta ao esgotar o saldo.
+
+| Etapa | Medição |
+| --- | --- |
+| Abertura do canal | 14,43 s depois de receber a credencial |
+| Pedido de voz | 20 s após abrir o canal, 1 s além do saldo |
+| Resposta | O provedor iniciou a resposta 35,29 s depois da credencial e a completou em 38,53 s. A conexão recebeu áudio. O uso informado incluiu 14 tokens de áudio de saída. |
+| Encerramento | O teste chamou o [desligamento do provedor](https://developers.openai.com/api/reference/resources/realtime/subresources/calls/methods/hangup/) e confirmou HTTP 200 e canal fechado. O Plantão ainda não executa esse controle no servidor. |
+
+O ensaio demonstra geração de áudio depois do prazo mesmo contando os 19 s somente a partir da conexão. Não mede valor faturado nem débito de uma conta real. Uma tentativa anterior sem áudio não comprovou o corte. Antes de liberar, repetir com desligamento controlado pelo servidor, inclusive no encerramento antecipado, na perda das atualizações e na troca de provedor. Comparar o tempo de reserva e os relatórios do provedor.
+
+**Gemini Live. Resultado inconclusivo.** A rotina de ensaio usou a configuração de voz do serviço, a validade da carteira e dados sintéticos. O serviço de credenciais retornou HTTP 200. A tentativa curta terminou por tempo esgotado. Em outra tentativa com o prazo de conexão do aplicativo, o canal de diagnóstico perdeu comunicação após a resposta da emissão. A conexão de diagnóstico foi encerrada após o limite do ensaio. Não foi possível medir o último áudio nem obter evidência de que o provedor rejeitou mensagens após a expiração. Repetir em rede estável e com a versão candidata.
+
 ## Verificação local sem consumo externo
 
 Com dependências já instaladas ou disponíveis no cache, rodar na raiz do backend.
