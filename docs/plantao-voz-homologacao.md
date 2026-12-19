@@ -80,3 +80,18 @@ Os transportes simulam voz, moderação, lojas e Supabase. Para validar o banco 
 2. Com áudio sintético, repetir em cada provedor com reservas de 1, 19 e 43 segundos. Testar também retomada e troca do Gemini para a OpenAI com o mesmo `sessionId`. Medir a demora até conectar e comparar a duração da conexão com o débito do banco.
 3. Testar encerramento antecipado, esgotamento, segundo plano, perda de conexão, perda apenas do canal de atualização de saldo e encerramento inesperado do app. Conferir a liberação da reserva após a rotina de limpeza. Uma sessão conectada pode consumir até 45 s após a última atualização válida, limitada ao saldo reservado.
 4. Guardar apenas provedor, cenário, tempos relativos de conexão, última atualização, fechamento, último áudio e consumo reportado pelo provedor. Omitir tokens, SDP, áudio, transcrições, tópicos e dados pessoais. Tratar áudio gerado depois do encerramento, cobrança além da reserva ou evidência insuficiente como impedimentos à ativação.
+
+## Reteste de 19 de dezembro de 2026
+
+A prática de português brasileiro com orientação em inglês usou as instruções completas do Plantão, identidade fictícia, banco PostgreSQL local, servidor de mídia da versão candidata e conexão real ao Gemini Live. Um cliente sintético enviou um pedido de saudação em texto e mediu os quadros de áudio em memória. A emissão remota usou a configuração do servidor e uma credencial de uso único, sem exportar a chave do projeto.
+
+O ensaio inicial de 19 s fechou após 17,574 s desde a confirmação da conexão, com 18 s de débito. O prazo de validade do provedor já corria durante a negociação. Com a correção, só a credencial interna da retransmissão pode durar a reserva mais a janela de abertura (até 30 s). O início permitido continua limitado à janela original e o banco encerra a retransmissão ao acabar o saldo. A credencial de uso único permanece protegida pelo ticket da API.
+
+| Cenário | Resultado do reteste | Débito na primeira e segunda finalização |
+| --- | --- | --- |
+| 19 s | 572.642 bytes de áudio, último quadro aos 11,384 s. Fechamento concluído aos 19,124 s, incluindo encerramento da conexão. | 19 s em ambas |
+| 43 s, saída aos 4,5 s | 240.000 bytes, último quadro aos 4,301 s. Fechamento concluído aos 4,632 s. Sobra de 38 s. | 5 s em ambas |
+| 1 s | A conexão não terminou de abrir. A retransmissão devolveu código 1011, sem áudio. O segundo foi preservado. | 0 s em ambas |
+| 43 s, retomada na mesma sessão | Duas conexões com áudio, de 4,636 e 4,742 s. A segunda reserva indicou 38 s. Do primeiro início à saída final decorreram 12,92 s incluindo a reconexão. | 13 s em ambas |
+
+O relógio continua correndo ao retomar a mesma sessão. Encerrar o Plantão libera a sobra. Este ensaio não mede o valor da fatura do Google, o microfone do aparelho, uma troca real de Gemini para OpenAI ou a emissão de recibos pelas lojas. A troca de provedor foi coberta com dados de teste no PostgreSQL. A saída antecipada não atesta o instante exato do último processamento no provedor.

@@ -27,17 +27,27 @@ async def webhook(request: Request, authorization: str = Header(default="")) -> 
     if await plantao_purchases.process_purchase(event):
         return {"ok": True}
     # A failure reading RevenueCat raises 502, and RevenueCat retries the delivery later.
+    failure = None
     for user_id in revenuecat.event_user_ids(event):
-        await revenuecat.sync(user_id, event_id=event.get("id"))
+        former = event.get("type") == "TRANSFER" and user_id not in (event.get("transferred_to") or [])
+        try:
+            await revenuecat.sync(user_id, event_id=event.get("id"), former_owner=former)
+        except HTTPException as error:
+            # A former owner with ambiguous subscriptions must not block the recipient.
+            failure = error
+    if failure is not None:
+        raise failure
     return {"ok": True}
 
 
 @router.post("/sync", response_model=SubscriptionInfo)
 async def sync_after_purchase(
+    response: Response,
     user: AuthUser = Depends(rate_limited("revenuecat_sync", max_requests=10, window_seconds=60)),
 ) -> SubscriptionInfo:
     """Called by the app right after a purchase or a restore, so the plan unlocks without waiting for
     the webhook (which can take up to a minute)."""
+    response.headers["Cache-Control"] = "private, no-store"
     return await revenuecat.sync(user.id)
 
 

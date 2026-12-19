@@ -214,8 +214,9 @@ async def create_session(
         balance = budget.seconds
     record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
     try:
-        result, fallback_reason = await _mint_voice(body, user, balance, free_lesson)
-        if budget and budget.kind == "wallet":
+        relay = budget is not None and budget.kind == "wallet"
+        result, fallback_reason = await _mint_voice(body, user, balance, free_lesson, relay=relay)
+        if relay:
             if not result.get("clientSecret") or not budget.attempt_id:
                 raise HTTPException(502, plantao.UNAVAILABLE)
             result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
@@ -258,7 +259,7 @@ async def _record_session(user: AuthUser, body: RealtimeSessionRequest, result: 
 
 
 async def _mint_voice(
-    body: RealtimeSessionRequest, user: AuthUser, balance: int | None, free_lesson: bool,
+    body: RealtimeSessionRequest, user: AuthUser, balance: int | None, free_lesson: bool, *, relay: bool,
 ) -> tuple[dict, str | None]:
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     # Why a Plantão opens on OpenAI instead of Gemini (ADR 0005); None when it was no reserve.
@@ -273,7 +274,7 @@ async def _mint_voice(
         result = await realtime.create_session(body, user=user, balance_seconds=balance)
     elif realtime.choose_provider(body, user) == "gemini":
         try:
-            result = await gemini_live.create_session(body, user, balance)
+            result = await gemini_live.create_session(body, user, balance, relay=relay)
         except HTTPException as err:
             if body.mode != "plantao":  # the guided lesson has no reserve (ADR 0002)
                 raise

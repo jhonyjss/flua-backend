@@ -176,7 +176,7 @@ def map_subscription(row: dict | None) -> SubscriptionInfo:
     )
 
 
-async def get_subscription(user_id: str) -> SubscriptionInfo:
+async def get_subscription(user_id: str, *, require_status: bool = False) -> SubscriptionInfo:
     # A user can have multiple rows (an old/canceled sub + the current one).
     # select_one returns an arbitrary row — which could be the canceled one,
     # wrongly marking a paying user as unsubscribed. Pick the active sub (else
@@ -190,7 +190,7 @@ async def get_subscription(user_id: str) -> SubscriptionInfo:
         stripe = map_subscription(chosen).model_copy(update={"source": "stripe"})
     # A plan bought in the app (App Store / Google Play, through RevenueCat) counts too; with both
     # active, the higher plan wins.
-    store = await revenuecat.stored(user_id)
+    store = await revenuecat.stored(user_id, require_status=require_status and not stripe.isSubscribed)
     if store.isSubscribed and (not stripe.isSubscribed or _rank(store) > _rank(stripe)):
         return store
     return stripe

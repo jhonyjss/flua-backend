@@ -15,6 +15,7 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import quote
 
+import httpx
 from fastapi import HTTPException
 
 from app.core.config import get_settings
@@ -32,47 +33,89 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 def is_account_id(app_user_id: str | None) -> bool:
     """Our users are Supabase UUIDs; RevenueCat's anonymous ids ($RCAnonymousID:…) are not ours."""
-    return bool(app_user_id and _UUID.match(app_user_id))
+    return isinstance(app_user_id, str) and _UUID.fullmatch(app_user_id) is not None
 
 
 def _parse(value: str | None) -> datetime | None:
-    if not value:
+    if value is None:
         return None
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return None
+        result = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        raise _unverified() from None
+    if result.tzinfo is None:
+        raise _unverified()
+    return result
 
 
 def _live_until(entitlement: dict) -> datetime | None | bool:
     """When access ends: a date, None for lifetime, or False when it already ended."""
-    expires = _parse(entitlement.get("expires_date"))
+    if "expires_date" not in entitlement:
+        raise _unverified()
+    expires = _parse(entitlement["expires_date"])
     grace = _parse(entitlement.get("grace_period_expires_date"))
-    if entitlement.get("expires_date") is None:
+    if expires is None:
         return None
-    end = max(d for d in (expires, grace) if d) if (expires or grace) else None
-    return end if end and end > datetime.now(UTC) else False
+    end = max(expires, grace) if grace else expires
+    return end if end > datetime.now(UTC) else False
 
 
-def state_from_subscriber(subscriber: dict) -> dict:
-    """The row to keep for this customer: the best active entitlement, or none."""
+def _sandbox() -> bool:
+    # Do not infer the subscription environment from the optional pack sales switches.
+    return get_settings().app_env != "production"
+
+
+def _unverified() -> HTTPException:
+    return HTTPException(502, "Subscription state unavailable", headers={"Cache-Control": "private, no-store"})
+
+
+def state_from_subscriber(subscriber: dict, *, for_sync: bool = False) -> dict:
+    """Rank only subscriptions from this environment, even for a mixed RevenueCat customer."""
     best: tuple[int, str, dict, datetime | None] | None = None
-    for name, entitlement in (subscriber.get("entitlements") or {}).items():
-        # Even a misconfigured consumable in the dashboard cannot unlock guided lessons.
-        if str(entitlement.get("product_identifier") or "").startswith("flueai_plantao_"):
+    entitlements = subscriber.get("entitlements")
+    subscriptions = subscriber.get("subscriptions")
+    if not isinstance(entitlements, dict) or (for_sync and not isinstance(subscriptions, dict)):
+        raise _unverified()
+    if not isinstance(subscriptions, dict):
+        subscriptions = {}
+    ambiguous = False
+    for name, entitlement in (entitlements or {}).items():
+        if name not in PLAN_RANK:
+            continue
+        if not isinstance(entitlement, dict):
+            raise _unverified()
+        product = entitlement.get("product_identifier")
+        if not isinstance(product, str) or not product:
+            raise _unverified()
+        if product.startswith("flueai_plantao_"):
             continue
         until = _live_until(entitlement)
         if until is False:
             continue
-        rank = PLAN_RANK.get(name, 0)
+        sub = subscriptions.get(product)
+        if not isinstance(sub, dict) or sub.get("is_sandbox") is not _sandbox():
+            ambiguous = True
+            continue
+        if sub.get("refunded_at"):
+            continue
+        # A stale entitlement must never extend a shorter or expired store period.
+        store_until = _live_until(sub)
+        if store_until is False or (store_until is None) != (until is None):
+            raise _unverified()
+        if store_until is not None and until is not None:
+            until = min(until, store_until)
+        rank = PLAN_RANK[name]
         if best is None or rank > best[0]:
             best = (rank, name, entitlement, until)
+    # A foreign or unverified active plan alone is not proof that the stored plan expired.
+    if for_sync and best is None and ambiguous:
+        raise _unverified()
     if best is None:
         return {"entitlement": None, "product_id": None, "store": None, "period_type": None,
                 "expires_at": None, "will_renew": False, "billing_issue": False}
     _, name, entitlement, until = best
     product = entitlement.get("product_identifier")
-    sub = (subscriber.get("subscriptions") or {}).get(product) or {}
+    sub = subscriptions[product]
     return {
         "entitlement": name,
         "product_id": product,
@@ -118,23 +161,39 @@ async def fetch_subscriber(user_id: str) -> dict:
     # 201: the lookup created the customer (an account that never opened the app); same body.
     if res.status_code not in (200, 201):
         raise HTTPException(502, f"RevenueCat error {res.status_code}")
-    return res.json().get("subscriber") or {}
+    try:
+        body = res.json()
+    except ValueError:
+        raise _unverified() from None
+    if not isinstance(body, dict) or not isinstance(body.get("subscriber"), dict):
+        raise _unverified()
+    return body["subscriber"]
 
 
-async def sync(user_id: str, event_id: str | None = None) -> SubscriptionInfo:
+async def sync(user_id: str, event_id: str | None = None, *, former_owner: bool = False) -> SubscriptionInfo:
     """Reads the customer's state from RevenueCat and keeps it; idempotent."""
-    state = state_from_subscriber(await fetch_subscriber(user_id))
-    row = {"user_id": user_id, **state, "last_event_id": event_id, "updated_at": datetime.now(UTC).isoformat()}
-    await db.upsert(TABLE, row, on_conflict="user_id")
-    return subscription_info(row)
+    try:
+        state = state_from_subscriber(await fetch_subscriber(user_id), for_sync=True)
+        row = {"user_id": user_id, **state, "last_event_id": event_id, "updated_at": datetime.now(UTC).isoformat()}
+        info = subscription_info(row)
+        if former_owner:
+            # A transfer may mention an old, deleted account. Never create a new row for it.
+            await db.update(TABLE, {"user_id": user_id}, row)
+        else:
+            await db.upsert(TABLE, row, on_conflict="user_id")
+        return info
+    except (HTTPException, httpx.HTTPError, ValueError):
+        raise _unverified() from None
 
 
-async def stored(user_id: str) -> SubscriptionInfo:
+async def stored(user_id: str, *, require_status: bool = False) -> SubscriptionInfo:
     """The kept state; an unreadable table counts as no store purchase, so Stripe still answers."""
     try:
         return subscription_info(await db.select_one(TABLE, {"user_id": user_id}))
-    except HTTPException:
-        logger.warning("app_store_subscriptions unreadable for %s", user_id)
+    except (HTTPException, httpx.HTTPError, ValueError):
+        if require_status:
+            raise
+        logger.warning("app_store_subscriptions unreadable")
         return SubscriptionInfo()
 
 
@@ -151,8 +210,19 @@ async def delete_customer(user_id: str) -> None:
 
 
 def event_user_ids(event: dict) -> list[str]:
-    """Which of our accounts an event is about: the receiver of a transfer, else the buyer."""
+    """Refresh both sides of transfers. The provider decides who still holds a plan."""
     if event.get("type") == "TEST":
         return []
-    ids = event.get("transferred_to") if event.get("type") == "TRANSFER" else [event.get("app_user_id")]
-    return [i for i in (ids or []) if is_account_id(i)]
+    transfer = event.get("type") == "TRANSFER"
+    # Some transfers omit environment. Only refresh authoritative per-customer data.
+    if not (transfer and "environment" not in event):
+        if event.get("environment") != ("SANDBOX" if _sandbox() else "PRODUCTION"):
+            return []
+    if transfer:
+        before, after = event.get("transferred_from"), event.get("transferred_to")
+        if not isinstance(before, list) or not isinstance(after, list):
+            raise HTTPException(400, "Invalid transfer")
+        ids = [*before, *after]
+    else:
+        ids = [event.get("app_user_id")]
+    return list(dict.fromkeys(i for i in ids if is_account_id(i)))

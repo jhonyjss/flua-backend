@@ -97,7 +97,7 @@ def test_legacy_client_never_spends_extras(wallet, client, auth_headers, mock_tr
 
 
 @pytest.mark.parametrize(("left", "opening"), [(600, 30), (43, 30), (19, 19), (1, 1)])
-def test_google_token_requests_exact_reservation_without_legacy_margin(
+def test_google_server_relay_allows_setup_before_the_exact_voice_budget(
     wallet, client, auth_headers, mock_transport, monkeypatch, left, opening,
 ):
     # Assert what is requested of Google. Closing an active socket still needs a live provider test.
@@ -109,7 +109,9 @@ def test_google_token_requests_exact_reservation_without_legacy_margin(
     request = json.loads(dict(calls)["google"].content)
     assert request["uses"] == 1
     assert datetime.fromisoformat(request["newSessionExpireTime"]) == now + timedelta(seconds=opening)
-    assert datetime.fromisoformat(request["expireTime"]) == now + timedelta(seconds=left)
+    assert datetime.fromisoformat(request["expireTime"]) == now + timedelta(seconds=left + opening)
+    assert response.json()["mediaRelay"] is True
+    assert response.json()["clientSecret"].startswith("pm1.")
 
 
 @pytest.mark.parametrize(("left", "opening"), [(600, 30), (43, 30), (19, 19), (1, 10)])

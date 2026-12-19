@@ -49,7 +49,7 @@ PLANTAO_VOICE_NOTES = {
         "pronounce them with an American accent."
     ),
 }
-# Legacy sessions have a setup margin. Wallet sessions use the reservation without that margin.
+# Legacy sessions have a fixed setup margin. Relay credentials use only the bounded opening window.
 # Google's CreateAuthTokenConfig rejects further messages at expiry. Immediate socket closure is optional.
 TOKEN_LIFETIME = timedelta(minutes=30)
 TOKEN_MARGIN = timedelta(seconds=30)
@@ -165,7 +165,15 @@ def token_lifetime(balance_seconds: int | None) -> timedelta:
     return timedelta(seconds=max(0, balance_seconds)) + TOKEN_MARGIN
 
 
-async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_seconds: int | None = None) -> dict:
+def relay_lifetime(balance_seconds: int, opening_seconds: int) -> timedelta:
+    # Only the server sees this one-use credential. Its clock starts at mint, whereas the
+    # wallet starts at setupComplete. The relay still stops on the database deadline.
+    return timedelta(seconds=balance_seconds + opening_seconds)
+
+
+async def create_session(
+    req: RealtimeSessionRequest, user: AuthUser, balance_seconds: int | None = None, *, relay: bool = False,
+) -> dict:
     """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini".
     `balance_seconds`: what the session may still last (token_lifetime)."""
     settings = get_settings()
@@ -176,7 +184,8 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser, balance_se
     window = plantao_wallet.connection_window(req, balance_seconds)
     if window is not None and balance_seconds is not None:
         # Preserve sub-second precision for the final second of a hold.
-        expires = _rfc3339(now + timedelta(seconds=balance_seconds), precise=True)
+        lifetime = relay_lifetime(balance_seconds, window) if relay else timedelta(seconds=balance_seconds)
+        expires = _rfc3339(now + lifetime, precise=True)
         connect_by = _rfc3339(now + timedelta(seconds=window), precise=True)
     else:
         expire = now + token_lifetime(balance_seconds)
