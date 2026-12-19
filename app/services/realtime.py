@@ -8,7 +8,7 @@ from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.http import http_client
 from app.schemas.realtime import RealtimeSessionRequest
-from app.services import learner_memory, plantao
+from app.services import learner_memory, plantao, plantao_wallet
 from app.services.ai.prompt_safety import prompt_first_name
 from app.services.tutor_instructions import (
     build_plantao_instructions,
@@ -107,7 +107,7 @@ def build_tutor_instructions_from_request(
         return build_plantao_instructions(
             topic=req.plantao.topic, language=req.plantao.language, level=req.plantao.level,
             student_name=_resolve_student_name(req, user), summaries=plantao_summaries,
-            correction_mode=req.plantao.correctionMode,
+            correction_mode=req.plantao.correctionMode, target=req.plantao.targetLanguage,
         )
     return build_tutor_instructions(
         level=req.level,
@@ -183,6 +183,9 @@ def _transcription_prompt(req: RealtimeSessionRequest, user: AuthUser | None) ->
     other) — the learner mixes Portuguese and the target language, so we only
     hint the bilingual context + the student's name so it stops inventing words
     like "Budern" for "Podemos"."""
+    if req.language == "pt":
+        return ("An English speaker is practicing Brazilian Portuguese with Flua. Transcribe actual words "
+                "faithfully in Portuguese or English. Never translate, complete or correct their speech.")
     target = "espanhol" if req.language == "es" else "inglês"
     name = _resolve_student_name(req, user)
     first = name.split()[0] if name else ""
@@ -304,7 +307,9 @@ def session_config(
     return config
 
 
-async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False) -> dict:
+async def create_session(
+    req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False, balance_seconds: int | None = None,
+) -> dict:
     """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}.
     `mini`: the mini model whatever the level (model_for)."""
     settings = get_settings()
@@ -312,7 +317,7 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
     # reads its own summaries instead.
     with_memory = user and req.mode not in ("guided_lesson", "plantao")
     mistakes = await learner_memory.recent(user.id) if with_memory else []
-    summaries = await plantao.memory(user.id) if user and req.mode == "plantao" else []
+    summaries = await plantao.memory(user.id, req.plantao.targetLanguage) if user and req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, mistakes, summaries)
 
     goal_tool = uses_goal_tool(req)
@@ -327,6 +332,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
         raise HTTPException(500, "OPENAI_API_KEY not configured")
 
     config = session_config(req, user, instructions, mini=mini)
+    payload = {"session": config}
+    window = plantao_wallet.connection_window(req, balance_seconds)
+    if window is not None:
+        # OpenAI's minimum is 10 s. Expiry blocks new calls only. Active WebRTC needs a separate hangup.
+        payload["expires_after"] = {"anchor": "created_at", "seconds": max(10, window)}
     model = config["model"]
     logger.info(
         "[Realtime] session provider=openai model=%s language=%s mode=%s goalTool=%s turnMode=%s vad=%s",
@@ -339,11 +349,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
             async with http_client(timeout=SESSION_TIMEOUT_S) as client:
                 res = await client.post(
                     "https://api.openai.com/v1/realtime/client_secrets",
-                    json={"session": config},
+                    json=payload,
                     headers={"Authorization": f"Bearer {settings.openai_api_key}"},
                 )
         except Exception as err:  # timeout / network
-            last_error = str(err)
+            last_error = type(err).__name__
             if attempt < MAX_RETRIES:
                 await asyncio.sleep(0.5 * (attempt + 1))
                 continue
@@ -351,11 +361,11 @@ async def create_session(req: RealtimeSessionRequest, user: AuthUser | None = No
             raise HTTPException(504, UNAVAILABLE) from err
 
         if res.status_code >= 500 and attempt < MAX_RETRIES:
-            last_error = res.text[:200]
+            last_error = f"HTTP {res.status_code}"
             await asyncio.sleep(0.5 * (attempt + 1))
             continue
         if res.status_code != 200:
-            logger.warning("realtime upstream error %s: %s", res.status_code, res.text[:200])
+            logger.warning("realtime upstream error %s", res.status_code)
             raise HTTPException(502, UPSTREAM_ERROR)
 
         data = res.json()

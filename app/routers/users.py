@@ -1,4 +1,5 @@
 """User-data endpoints consumed by the Nuxt service layer (TanStack Query)."""
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.core.auth import AuthUser, get_current_user
@@ -86,8 +87,14 @@ async def sessions(
 
 
 @router.get("/subscription", response_model=SubscriptionInfo)
-async def subscription(user: AuthUser = Depends(get_current_user)) -> SubscriptionInfo:
-    return await user_data.get_subscription(user.id)
+async def subscription(response: Response, user: AuthUser = Depends(get_current_user)) -> SubscriptionInfo:
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await user_data.get_subscription(user.id, require_status=True)
+    except (HTTPException, httpx.HTTPError, ValueError):
+        # A failed lookup cannot safely invite the customer to pay again.
+        raise HTTPException(503, "Subscription state unavailable",
+                            headers={"Cache-Control": "private, no-store"}) from None
 
 
 @router.delete("", status_code=204)

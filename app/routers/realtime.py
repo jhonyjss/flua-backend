@@ -2,11 +2,12 @@
 /learner-transcript — the Transcrição de conferência of a Gemini turn (flueai-app ADR 0003)."""
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.core.auth import AuthUser
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
+from app.routers.private_voice import PrivateVoiceRoute
 from app.schemas.learning import OkResponse
 from app.schemas.realtime import (
     LearnerTranscriptResponse,
@@ -21,6 +22,8 @@ from app.services import (
     learner_transcript,
     lesson_timer,
     plantao,
+    plantao_ticket,
+    plantao_wallet,
     realtime,
     site_lessons,
     voice_metrics,
@@ -129,11 +132,27 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     CVV); any other flagged topic 422 topic_refused. Every refusal here comes before the free reservation and the
     Plantão's trace row, so neither is written."""
     try:
-        budget = await plantao.open_budget(user.id, str(body.plantao.sessionId), user.email)
+        if body.plantao.walletVersion:
+            if body.pipelineMode:
+                raise HTTPException(422, {"code": "invalid_request"})
+            wallet = await plantao_wallet.balance(user)
+            if wallet["unlimited"]:
+                budget = plantao.Budget("admin", None)
+            elif not wallet["availableSeconds"] and not wallet["activeSession"]:
+                detail = plantao_wallet.MONTH_SPENT if wallet["monthlyLimit"] else plantao_wallet.SPENT
+                raise HTTPException(403, detail, headers=plantao_wallet.PRIVATE)
+            else:
+                budget = plantao.Budget("wallet", None)
+        else:
+            budget = await plantao.open_budget(user.id, str(body.plantao.sessionId), user.email)
         if budget.refused == "month_spent":
             raise HTTPException(status_code=403, detail=MONTH_SPENT)
         if budget.refused == "free_spent":
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
+        form = body.plantao
+        check_target = form.walletVersion or form.resume or form.openaiOnly or "targetLanguage" in form.model_fields_set
+        if check_target and not await plantao.matches_target(user.id, form):
+            raise HTTPException(422, {"code": "plantao_target_mismatch"})
         verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
@@ -141,6 +160,11 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
         raise HTTPException(status_code=422, detail=plantao.TOPIC_NEEDS_CARE)
     if verdict == "refused":
         raise HTTPException(status_code=422, detail=plantao.TOPIC_REFUSED)
+    if budget.kind == "wallet":
+        try:
+            return await plantao_wallet.reserve(user, body.plantao)
+        except plantao.PlantaoUnavailable as err:
+            raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
     return budget
 
 
@@ -157,11 +181,13 @@ async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget:
         raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
 
 
-@router.post("/session", response_model=RealtimeSessionResponse)
 async def create_session(
     body: RealtimeSessionRequest,
+    response: Response,
     user: AuthUser = Depends(rate_limited("realtime", max_requests=20, window_seconds=60)),
 ) -> RealtimeSessionResponse:
+    # Every supported provider can return an ephemeral credential.
+    response.headers.update(plantao_wallet.PRIVATE)
     # Free conversation was removed from every plan (2026-11-12): only admins still get it, and the
     # check lives here so a client can't mint OpenAI sessions past the plan by calling the API
     # directly. Lessons spend the month's pool of Flua minutes (voice_minutes); guided lessons also
@@ -178,7 +204,7 @@ async def create_session(
                     "expired": status.get("expired"),
                 },
             )
-    # What the session may still last, when something limits it: Gemini's token ends with it.
+    # The server's remaining time also bounds credential validity where the provider supports it.
     balance: int | None = None
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
@@ -186,6 +212,55 @@ async def create_session(
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds
+    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
+    try:
+        relay = budget is not None and budget.kind == "wallet"
+        result, fallback_reason = await _mint_voice(body, user, balance, free_lesson, relay=relay)
+        if relay:
+            if not result.get("clientSecret") or not budget.attempt_id:
+                raise HTTPException(502, plantao.UNAVAILABLE)
+            result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
+        # Portuguese reviews require a trace. Fail before issuing the reservation,
+        # so the existing cancellation path can release it on a failed write.
+        if record_before_issue and result.get("clientSecret"):
+            await _record_session(user, body, result, fallback_reason)
+    except Exception:
+        if budget and budget.kind == "wallet":
+            try:
+                await plantao_wallet.complete_mint(user, body.plantao, budget, success=False)
+            except plantao.PlantaoUnavailable:
+                logger.warning("Wallet reservation will expire after a failed mint")
+        raise
+    if budget and budget.kind == "wallet":
+        try:
+            await plantao_wallet.complete_mint(user, body.plantao, budget, success=True)
+        except plantao.PlantaoUnavailable as err:
+            raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
+    elif budget:
+        await _reserve_plantao(body, user, budget)
+    if body.mode == "plantao" and not record_before_issue and result.get("clientSecret"):
+        await _record_session(user, body, result, fallback_reason)
+    return RealtimeSessionResponse(success=True, **result)
+
+
+router.add_api_route(
+    "/session", create_session, methods=["POST"], response_model=RealtimeSessionResponse,
+    route_class_override=PrivateVoiceRoute,
+)
+
+
+async def _record_session(user: AuthUser, body: RealtimeSessionRequest, result: dict, reason: str | None):
+    try:
+        await plantao.trace_session(
+            user.id, body.plantao, result.get("provider", "openai"), result["model"], reason,
+        )
+    except plantao.PlantaoUnavailable as err:
+        raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
+
+
+async def _mint_voice(
+    body: RealtimeSessionRequest, user: AuthUser, balance: int | None, free_lesson: bool, *, relay: bool,
+) -> tuple[dict, str | None]:
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     # Why a Plantão opens on OpenAI instead of Gemini (ADR 0005); None when it was no reserve.
     fallback_reason: str | None = None
@@ -196,27 +271,20 @@ async def create_session(
         if realtime.choose_provider(_with_gemini(body), user) == "gemini":
             fallback_reason = "client"
             _log_reserve(fallback_reason, None)
-        result = await realtime.create_session(body, user=user)
+        result = await realtime.create_session(body, user=user, balance_seconds=balance)
     elif realtime.choose_provider(body, user) == "gemini":
         try:
-            result = await gemini_live.create_session(body, user, balance)
+            result = await gemini_live.create_session(body, user, balance, relay=relay)
         except HTTPException as err:
             if body.mode != "plantao":  # the guided lesson has no reserve (ADR 0002)
                 raise
             # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
             fallback_reason = getattr(err, "reason", "upstream")
             _log_reserve(fallback_reason, getattr(err, "google_status", None))
-            result = await realtime.create_session(body, user=user)
+            result = await realtime.create_session(body, user=user, balance_seconds=balance)
     else:
-        result = await realtime.create_session(body, user=user, mini=free_lesson)
-    if budget:
-        await _reserve_plantao(body, user, budget)
-    # The trace row comes after the reservation: a session that lost its free minutes never opened.
-    if body.mode == "plantao" and result.get("clientSecret"):
-        await plantao.trace_session(
-            user.id, body.plantao, result.get("provider", "openai"), result["model"], fallback_reason,
-        )
-    return RealtimeSessionResponse(success=True, **result)
+        result = await realtime.create_session(body, user=user, mini=free_lesson, balance_seconds=balance)
+    return result, fallback_reason
 
 
 def _with_gemini(body: RealtimeSessionRequest) -> RealtimeSessionRequest:

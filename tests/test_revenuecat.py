@@ -1,6 +1,7 @@
 """In-app purchases through RevenueCat: the webhook, the state read from RevenueCat's API, and how it
 joins Stripe in get_subscription (so the plan is the same on the site and in the app)."""
 import json
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -16,6 +17,7 @@ SECRET = "Bearer rc-webhook-secret"
 def revenuecat_env(monkeypatch):
     from app.core.config import get_settings
 
+    monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("REVENUECAT_SECRET_KEY", "sk_rc_test")
     monkeypatch.setenv("REVENUECAT_WEBHOOK_AUTH", SECRET)
     get_settings.cache_clear()
@@ -34,7 +36,7 @@ def subscriber(entitlements: dict, subscriptions: dict) -> dict:
 PRO_MONTHLY = subscriber(
     {"pro": {"expires_date": _iso(20), "product_identifier": "flueai_pro_monthly", "purchase_date": _iso(-10)}},
     {"flueai_pro_monthly": {
-        "store": "app_store", "period_type": "normal", "expires_date": _iso(20),
+        "is_sandbox": False, "store": "app_store", "period_type": "normal", "expires_date": _iso(20),
         "unsubscribe_detected_at": None, "billing_issues_detected_at": None,
     }},
 )
@@ -64,7 +66,7 @@ def test_pro_wins_over_starter_and_yearly_products_say_so():
             "starter": {"expires_date": _iso(5), "product_identifier": "flueai_starter_monthly"},
             "pro": {"expires_date": _iso(300), "product_identifier": "flueai_pro_yearly"},
         },
-        {"flueai_pro_yearly": {"store": "play_store", "period_type": "trial", "expires_date": _iso(300),
+        {"flueai_pro_yearly": {"is_sandbox": False, "store": "play_store", "period_type": "trial", "expires_date": _iso(300),
                                "unsubscribe_detected_at": _iso(-1), "billing_issues_detected_at": None}},
     )
     state = revenuecat.state_from_subscriber(sub["subscriber"])
@@ -86,8 +88,8 @@ def test_grace_period_keeps_the_plan_and_reports_the_billing_issue():
     sub = subscriber(
         {"starter": {"expires_date": _iso(-1), "grace_period_expires_date": _iso(3),
                      "product_identifier": "flueai_starter_monthly"}},
-        {"flueai_starter_monthly": {"store": "app_store", "period_type": "normal", "expires_date": _iso(-1),
-                                    "unsubscribe_detected_at": None, "billing_issues_detected_at": _iso(-1)}},
+        {"flueai_starter_monthly": {"is_sandbox": False, "store": "app_store", "period_type": "normal", "expires_date": _iso(-1),
+                                    "grace_period_expires_date": _iso(3), "unsubscribe_detected_at": None, "billing_issues_detected_at": _iso(-1)}},
     )
     info = revenuecat.subscription_info(revenuecat.state_from_subscriber(sub["subscriber"]))
     assert info.isSubscribed is True
@@ -109,7 +111,7 @@ def _rc_backend(answer=PRO_MONTHLY, status=200, calls=None, stripe_rows=()):
         path = request.url.path
         if path.endswith("/app_store_subscriptions"):
             log.append(("upsert", request.method, json.loads(request.content) if request.content else None))
-            return httpx.Response(201, json=[])
+            return httpx.Response(200 if request.method == "PATCH" else 201, json=[])
         if path.endswith("/stripe_subscriptions"):
             return httpx.Response(200, json=list(stripe_rows))
         return httpx.Response(200, json=[])
@@ -118,7 +120,7 @@ def _rc_backend(answer=PRO_MONTHLY, status=200, calls=None, stripe_rows=()):
 
 
 def _event(**patch):
-    return {"api_version": "1.0", "event": {"id": "evt_1", "type": "INITIAL_PURCHASE", "app_user_id": USER, **patch}}
+    return {"api_version": "1.0", "event": {"id": "evt_1", "environment": "PRODUCTION", "type": "INITIAL_PURCHASE", "app_user_id": USER, **patch}}
 
 
 def test_webhook_refuses_a_wrong_secret(client, mock_transport):
@@ -143,13 +145,14 @@ def test_webhook_refreshes_the_buyer_from_revenuecat(client, mock_transport):
     assert saved["last_event_id"] == "evt_1"
 
 
-def test_webhook_transfer_refreshes_the_receiving_account(client, mock_transport):
+def test_webhook_transfer_refreshes_both_accounts(client, mock_transport):
     calls = []
     mock_transport(_rc_backend(calls=calls))
     other = "00000000-0000-0000-0000-000000000002"
     body = _event(type="TRANSFER", app_user_id="$RCAnonymousID:abc", transferred_from=[USER], transferred_to=[other])
     assert client.post("/api/revenuecat/webhook", json=body, headers={"Authorization": SECRET}).status_code == 200
-    assert [c[2].rsplit("/", 1)[-1] for c in calls if c[0] == "rc"] == [other]
+    assert [c[2].rsplit("/", 1)[-1] for c in calls if c[0] == "rc"] == [USER, other]
+    assert [c[1] for c in calls if c[0] == "upsert"] == ["PATCH", "POST"]
 
 
 def test_webhook_ignores_anonymous_buyers_and_test_events(client, mock_transport):
@@ -259,3 +262,73 @@ def test_an_unreadable_store_table_leaves_the_stripe_plan(client, auth_headers, 
     res = client.get("/api/users/me/subscription", headers=auth_headers)
     assert res.status_code == 200
     assert res.json()["planLevel"] == "starter_monthly"
+
+
+@pytest.mark.parametrize("env,foreign", [("production", True), ("staging", False)])
+def test_wrong_environment_cannot_grant_or_clear_a_plan(client, auth_headers, mock_transport, monkeypatch, env, foreign):
+    monkeypatch.setattr(revenuecat.get_settings(), "app_env", env)
+    answer = deepcopy(PRO_MONTHLY)
+    answer["subscriber"]["subscriptions"]["flueai_pro_monthly"]["is_sandbox"] = foreign
+    calls = []
+    mock_transport(_rc_backend(answer=answer, calls=calls))
+    event = _event(environment="SANDBOX" if foreign else "PRODUCTION")
+    assert client.post("/api/revenuecat/webhook", json=event, headers={"Authorization": SECRET}).status_code == 200
+    assert not calls
+    res = client.post("/api/revenuecat/sync", headers=auth_headers)
+    assert res.status_code == 502
+    assert "no-store" in res.headers["cache-control"]
+    assert [c[0] for c in calls] == ["rc"]
+
+
+@pytest.mark.parametrize("change", [
+    {"is_sandbox": None}, {"is_sandbox": 0}, {"expires_date": _iso(-2)},
+    {"expires_date": "2030-05-01"}, {"expires_date": None}, {"expires_date": []},
+])
+def test_ambiguous_subscription_keeps_stored_state(client, auth_headers, mock_transport, change):
+    answer = deepcopy(PRO_MONTHLY)
+    answer["subscriber"]["subscriptions"]["flueai_pro_monthly"].update(change)
+    calls = []
+    mock_transport(_rc_backend(answer=answer, calls=calls))
+    assert client.post("/api/revenuecat/sync", headers=auth_headers).status_code == 502
+    assert not any(c[0] == "upsert" for c in calls)
+
+
+def test_mixed_customer_only_grants_the_confirmed_plan():
+    answer = deepcopy(PRO_MONTHLY)["subscriber"]
+    answer["subscriptions"]["flueai_pro_monthly"]["is_sandbox"] = True
+    answer["entitlements"]["starter"] = {"product_identifier": "starter", "expires_date": _iso(15)}
+    answer["subscriptions"]["starter"] = {"is_sandbox": False, "store": "play_store", "expires_date": _iso(5)}
+    state = revenuecat.state_from_subscriber(answer, for_sync=True)
+    assert state["entitlement"] == "starter"
+    assert datetime.fromisoformat(state["expires_at"]) == datetime.fromisoformat(answer["subscriptions"]["starter"]["expires_date"])
+
+
+def test_transfer_retries_without_blocking_recipient(client, mock_transport):
+    other = "00000000-0000-0000-0000-000000000002"
+    calls = []
+    success = _rc_backend(calls=calls)
+
+    def respond(req):
+        if req.url.path.endswith(USER):
+            return httpx.Response(503)
+        return success(req)
+
+    mock_transport(respond)
+    body = _event(type="TRANSFER", transferred_from=[USER], transferred_to=[other, other])
+    del body["event"]["environment"]
+    res = client.post("/api/revenuecat/webhook", json=body, headers={"Authorization": SECRET})
+    assert res.status_code == 502
+    assert [c[2]["user_id"] for c in calls if c[0] == "upsert"] == [other]
+
+
+def test_database_diagnostic_never_reaches_the_buyer(client, auth_headers, mock_transport):
+    def handler(req):
+        if req.url.path.endswith("/app_store_subscriptions"):
+            return httpx.Response(500, json={"message": "confidential database diagnostic"})
+        return _rc_backend()(req)
+
+    mock_transport(handler)
+    for endpoint, expected in [("/api/revenuecat/sync", 502), ("/api/users/me/subscription", 503)]:
+        res = client.request("POST" if endpoint.endswith("sync") else "GET", endpoint, headers=auth_headers)
+        assert res.status_code == expected and "confidential" not in res.text
+        assert "no-store" in res.headers["cache-control"]
