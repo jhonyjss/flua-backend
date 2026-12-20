@@ -1,5 +1,7 @@
 """Run only as python -m scripts.wallet_device. Disposable learner, no real login or external webhook."""
 
+import argparse
+import os
 import secrets
 import socket
 import time
@@ -20,12 +22,19 @@ from app.routers import revenuecat, users
 from app.schemas.users import SubscriptionInfo
 from app.services import user_data
 from scripts.wallet_sandbox import sandbox
+from scripts.wallet_test_store import check_key, refresh_test_store
 
 EMAIL = "learner@example.test"
 LOCAL = "127.0.0.1"
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--test-store", action="store_true")
+    args = parser.parse_args()
+    key = os.getenv("FLUA_TEST_STORE_KEY", "") if args.test_store else ""
+    if args.test_store:
+        check_key(key)
     with sandbox() as (conn, cfg), socket.socket() as auth, socket.socket() as api:
         auth.bind((LOCAL, 54441))
         api.bind((LOCAL, 54442))
@@ -78,7 +87,14 @@ def main():
         # Allow only the actual profile and wallet handlers. No sync, store, AI or admin routes.
         app.get("/api/users/me/profile")(users.get_profile)
         app.patch("/api/users/me/profile")(users.update_profile)
-        app.get("/api/revenuecat/wallet")(revenuecat.wallet)
+
+        @app.get("/api/revenuecat/wallet")
+        async def wallet(user: Annotated[AuthUser, Depends(get_current_user)]):
+            if user.id != owner:
+                raise HTTPException(403, "Wrong learner")
+            if key:
+                await refresh_test_store(cfg, owner, key)
+            return await revenuecat.wallet(user)
 
         @app.get("/api/users/me/summary")
         async def summary(user: Annotated[AuthUser, Depends(get_current_user)]):

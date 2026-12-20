@@ -28,3 +28,17 @@ Escolha **Learn Portuguese in English** e use **Sign in**. A conta fictícia ace
 ## Limites
 
 Este teste não emite recibos da Apple ou do Google. A execução local não recebe webhooks externos. Não aponte a integração de produção para esta instância. O próximo ensaio exige uma versão nativa assinada com compras, usuários de teste e um destino de sandbox HTTPS isolado para o RevenueCat. Os pares de lojas e IDs válidos do projeto estão documentados no app. O ambiente de testes deve usar valores próprios de autenticação, chave de mídia e identidade. Para testar o fluxo completo, confira a notificação da loja, o evento autenticado, um único lote e o saldo após gasto, estorno e recompra. Evite registrar recibos, segredos ou dados do aluno.
+
+## Integração opcional com o Test Store do RevenueCat
+
+Use apenas uma conta descartável. Os produtos consumíveis `flueai_plantao_20` e `flueai_plantao_60` devem existir no Test Store. No zsh, informe a chave pública do SDK desse app quando solicitado. Use a mesma chave no Metro conforme o documento da carteira no app.
+
+```sh
+read -rs 'FLUA_TEST_STORE_KEY?Chave pública do Test Store: '
+FLUA_TEST_STORE_KEY="$FLUA_TEST_STORE_KEY" uv run --python 3.12 --with-requirements requirements-dev.txt --with 'psycopg[binary]' python -m scripts.wallet_device --test-store
+unset FLUA_TEST_STORE_KEY
+```
+
+A cada consulta autenticada de saldo, o script consulta o assinante fictício pela API do RevenueCat. A resposta deve corresponder ao UUID gerado localmente. Aceita somente compras unitárias do Test Store marcadas como sandbox. Se a consulta falhar, a carteira sinaliza indisponibilidade. Uma compra ausente na resposta não implica estorno.
+
+O adaptador cria eventos sintéticos com o prefixo `TEST_STORE:` e usa o par fictício `APP_STORE/ios-test` do banco temporário. A tabela local admite apenas dois tipos de loja. Esse mapeamento não comprova compra Apple. A repetição das consultas exercita a deduplicação no banco. Os dados de teste podem continuar no painel do RevenueCat após a exclusão do banco local. Nenhum webhook público ou credencial de produção é necessário. O script sem a opção continua funcionando sem acesso ao RevenueCat.
