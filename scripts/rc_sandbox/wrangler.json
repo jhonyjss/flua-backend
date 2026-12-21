@@ -1,0 +1,25 @@
+{
+  "name": "flua-rc-sandbox",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "triggers": {
+    "crons": [
+      "17 4 * * *"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flua-rc-sandbox",
+      "database_id": "3fb795c6-09cd-47f0-af60-7946312627ef"
+    }
+  ]
+}
