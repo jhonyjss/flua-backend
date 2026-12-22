@@ -221,9 +221,13 @@ def event_user_ids(event: dict) -> list[str]:
         return []
     transfer = event.get("type") == "TRANSFER"
     # Some transfers omit environment. Only refresh authoritative per-customer data.
+    review_only = False
     if not (transfer and "environment" not in event):
         if event.get("environment") != ("SANDBOX" if _sandbox() else "PRODUCTION"):
-            return []
+            if event.get("environment") != "SANDBOX":
+                return []
+            # The stores review the production app with sandbox purchases, whose months last minutes.
+            review_only = True
     if transfer:
         before, after = event.get("transferred_from"), event.get("transferred_to")
         if not isinstance(before, list) or not isinstance(after, list):
@@ -231,4 +235,5 @@ def event_user_ids(event: dict) -> list[str]:
         ids = [*before, *after]
     else:
         ids = [event.get("app_user_id")]
-    return list(dict.fromkeys(i for i in ids if is_account_id(i)))
+    exempt = get_settings().perk_exempt_users
+    return list(dict.fromkeys(i for i in ids if is_account_id(i) and (not review_only or i.lower() in exempt)))

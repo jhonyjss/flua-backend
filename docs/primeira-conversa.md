@@ -19,7 +19,7 @@ A API abre um Plantão curto com a voz configurada em `GEMINI_LIVE_VOICE` e o mo
 
 ## Limites
 
-O identificador de instalação não comprova identidade. Os limites entre réplicas são aplicados pelo PostgreSQL antes da chamada ao provedor. Uma instalação pode ativar uma conversa em 30 dias, com até três emissões em 24 horas para cobrir falhas de conexão. Cada IP ou prefixo IPv6 /64 admite até dez emissões em 24 horas. Uma rede compartilhada pode atingir esse teto. O teto global protege a operação mesmo se forem usados novos identificadores. Ele conta só as conversas iniciadas e as emissões do último minuto ainda abertas: um código sem uso não gasta a vez dos outros. Cada rede tem também até dez pedidos por minuto, na emissão e na conexão. Reinstalar, mudar de rede ou não vincular a conversa pode impedir correlação por pessoa. Considerar atestado nativo do dispositivo antes de ampliar o volume.
+O identificador de instalação não comprova identidade. Os limites entre réplicas são aplicados pelo PostgreSQL antes da chamada ao provedor. Uma instalação pode ativar uma conversa em 30 dias, com até três emissões em 24 horas para cobrir falhas de conexão. Cada IP ou prefixo IPv6 /64 admite até dez emissões em 24 horas. Uma rede compartilhada pode atingir esse teto. O teto global protege a operação mesmo se forem usados novos identificadores. Ele conta só as conversas iniciadas e as emissões dos últimos 90 segundos ainda abertas: um código sem uso não gasta a vez dos outros. Cada rede tem também até dez pedidos por minuto, na emissão e na conexão. Reinstalar, mudar de rede ou não vincular a conversa pode impedir correlação por pessoa. Considerar atestado nativo do dispositivo antes de ampliar o volume.
 
 A tabela temporária guarda os identificadores de rede e instalação em forma de HMAC, resumos criptográficos dos tokens, cenário, versão de consentimento, marcas temporais e, quando houver, o vínculo com a conta. A admissão seguinte remove linhas com mais de 30 dias. Ao desligar por prazo longo, agendar a limpeza administrativa de linhas vencidas. Excluir a conta remove o vínculo, o histórico e o uso individual. O registro agregado de benefícios continua sujeito à política de retenção existente.
 
@@ -36,3 +36,8 @@ psql -Xv ON_ERROR_STOP=1 -f tests/fixtures/plantao_wallet.sql \
   -f tests/first_conversation.test.sql
 python3 tests/first_conversation.concurrent.py
 ```
+
+## Antes de ampliar o piloto
+
+- Limitar também por prefixo IPv6 maior (/56 ou /48): um só assinante tem centenas de redes /64.
+- Tirar da memória as chaves vencidas do limitador (`app/core/rate_limit.py`), que hoje só crescem.
