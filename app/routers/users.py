@@ -2,7 +2,7 @@
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from app.core.auth import AuthUser, get_current_user
+from app.core.auth import AuthUser, get_account, get_current_user
 from app.core.rate_limit import rate_limited
 from app.schemas.users import (
     CompletedLessons,
@@ -87,7 +87,7 @@ async def sessions(
 
 
 @router.get("/subscription", response_model=SubscriptionInfo)
-async def subscription(response: Response, user: AuthUser = Depends(get_current_user)) -> SubscriptionInfo:
+async def subscription(response: Response, user: AuthUser = Depends(get_account)) -> SubscriptionInfo:
     response.headers["Cache-Control"] = "private, no-store"
     try:
         return await user_data.get_subscription(user.id, require_status=True)
@@ -99,7 +99,7 @@ async def subscription(response: Response, user: AuthUser = Depends(get_current_
 
 @router.delete("", status_code=204)
 async def delete_me(
-    user: AuthUser = Depends(rate_limited("delete_account", max_requests=3, window_seconds=3600)),
+    user: AuthUser = Depends(rate_limited("delete_account", max_requests=3, window_seconds=3600, allow_blocked=True)),
 ) -> None:
     """Deletes the whole Flue.AI account (app and web): subscription, files, progress, login."""
     await account.delete_account(user.id)

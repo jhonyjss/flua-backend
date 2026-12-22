@@ -5,7 +5,7 @@ Writes run their multi-step logic server-side (atomic).
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.auth import AuthUser, get_current_user
+from app.core.auth import AuthUser, get_account, get_current_user
 from app.schemas.learning import (
     AchievementIds,
     AwardXpRequest,
@@ -64,9 +64,14 @@ async def lesson_time(lesson_id: str, user: AuthUser = Depends(get_current_user)
 
 @router.post("/lessons/{lesson_id}/time/heartbeat", response_model=LessonTimeStatus)
 async def lesson_time_heartbeat(
-    lesson_id: str, body: HeartbeatRequest, user: AuthUser = Depends(get_current_user),
+    lesson_id: str, body: HeartbeatRequest, user: AuthUser = Depends(get_account),
 ) -> LessonTimeStatus:
-    return LessonTimeStatus(**await lesson_timer.add_time(user.id, lesson_id, body.deltaSeconds, body.heartbeatId))
+    """A blocked account's beat counts and answers "time is over": the clients keep a refused beat and let
+    the lesson go on, so a 403 here would not end it."""
+    time = await lesson_timer.add_time(user.id, lesson_id, body.deltaSeconds, body.heartbeatId)
+    if user.blocked:
+        time |= {"remainingSeconds": 0, "expired": True, "expiredReason": "lesson", "isUnlimited": False}
+    return LessonTimeStatus(**time)
 
 
 @router.post("/lessons/{lesson_id}/activity", response_model=LessonActivity)

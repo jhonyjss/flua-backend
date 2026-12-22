@@ -9,7 +9,7 @@ Two verification paths (the project migrated to "JWT Signing Keys"):
   project's public JWKS (`{SUPABASE_URL}/auth/v1/.well-known/jwks.json`),
   cached by PyJWKClient — no shared secret needed.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -17,6 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 
 from app.core.config import get_settings
+from app.services import account_block
 
 _bearer = HTTPBearer(auto_error=False)
 _jwks_client: PyJWKClient | None = None
@@ -30,6 +31,11 @@ class AuthUser:
     email: str | None = None
     role: str | None = None
     name: str | None = None
+    # The owner blocked it. Only the routes on `get_account` ever see True.
+    blocked: bool = False
+
+
+ACCOUNT_BLOCKED = {"code": "account_blocked", "message": "Conta suspensa. Fale com suporte@flueai.io"}
 
 
 def _extract_name(claims: dict) -> str | None:
@@ -93,10 +99,7 @@ def _decode(token: str) -> dict:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token") from err
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-) -> AuthUser:
-    """FastAPI dependency: resolve the authenticated Supabase user or 401."""
+def _signed_in(credentials: HTTPAuthorizationCredentials | None) -> AuthUser:
     if credentials is None or not credentials.credentials:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing bearer token")
     claims = _decode(credentials.credentials)
@@ -109,3 +112,22 @@ async def get_current_user(
         role=claims.get("role") or claims.get("user_role"),
         name=_extract_name(claims),
     )
+
+
+async def get_account(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> AuthUser:
+    """The signed-in account, blocked or not, or 401. Only for what a blocked account may still do: delete
+    itself, read and stop its subscription, and close an open session (`blocked` says which it is)."""
+    user = _signed_in(credentials)
+    return replace(user, blocked=await account_block.is_blocked(user.id))
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> AuthUser:
+    """FastAPI dependency: the authenticated Supabase user, 401 without a session, 403 when blocked."""
+    user = await get_account(credentials)
+    if user.blocked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_BLOCKED)
+    return user

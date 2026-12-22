@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import app.core.http as http_mod
 from app.core.config import get_settings
 from app.core.rate_limit import reset_rate_limits
+from app.services import account_block
 
 JWT_SECRET = "test-jwt-secret"
 
@@ -40,6 +41,7 @@ def settings_env(monkeypatch):
         monkeypatch.setenv(key, value)
     get_settings.cache_clear()
     reset_rate_limits()
+    account_block.reset()
     yield
     get_settings.cache_clear()
 
@@ -69,11 +71,21 @@ def mock_transport(monkeypatch):
     """Install an httpx.MockTransport for all outbound provider calls.
 
     Usage: mock_transport(handler) where handler(request) -> httpx.Response.
+
+    Every signed-in request also reads whether the account is blocked. That read is answered here (not
+    blocked) and never reaches the handler, so a test sees only the calls of its own route.
+    `block_reads=True` hands it to the handler too (tests/test_account_block.py).
     """
     import httpx
 
-    def installer(handler):
-        transport = httpx.MockTransport(handler)
+    def installer(handler, *, block_reads=False):
+        def answer(request: httpx.Request) -> httpx.Response:
+            is_block_read = request.url.params.get("select") == "is_blocked,is_active"
+            if is_block_read and not block_reads:
+                return httpx.Response(200, json=[{"is_blocked": False, "is_active": True}])
+            return handler(request)
+
+        transport = httpx.MockTransport(answer)
         monkeypatch.setattr(http_mod, "transport_factory", lambda: transport)
         return transport
 
