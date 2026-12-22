@@ -20,7 +20,7 @@ async def _role(user_id: str) -> str | None:
         logger.warning("role of %s unreadable: %s", user_id, getattr(err, "detail", err))
         raise HTTPException(503, {
             "code": "accounts_unavailable", "message": "Não conseguimos ler a conta agora. Nada foi feito."}) from err
-    return (row or {}).get("role") if row else None
+    return row.get("role") if row else None
 
 
 async def require_admin(user: AuthUser = Depends(get_current_user)) -> AuthUser:

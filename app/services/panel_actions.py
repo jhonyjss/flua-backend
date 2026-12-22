@@ -4,8 +4,9 @@ The site writes the other actions (server/utils/panelActions.ts there); this bac
 The line holds ids only, so it does not keep the e-mail or the name of a deleted student.
 """
 import logging
-from collections.abc import Awaitable
+from collections.abc import Coroutine
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -14,7 +15,7 @@ from app.services import supabase_admin as db
 logger = logging.getLogger(__name__)
 
 
-async def record(actor_id: str, action: str, student_id: str, act: Awaitable[None]) -> None:
+async def record(actor_id: str, action: str, student_id: str, act: Coroutine[Any, Any, None]) -> None:
     """Runs `act` with a line on record from before it starts. No line, no action."""
     try:
         line = await db.insert("panel_actions", {"actor_id": actor_id, "action": action, "student_id": student_id})

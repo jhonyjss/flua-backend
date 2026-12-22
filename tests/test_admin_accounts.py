@@ -145,5 +145,6 @@ def test_an_account_that_does_not_exist(client, panel, stripe_account):
 
 def test_an_unreadable_role_deletes_nothing(client, panel, stripe_account):
     panel.profiles = "down"
-    assert delete(client).status_code >= 500
+    res = delete(client)
+    assert (res.status_code, res.json()["detail"]["code"]) == (503, "accounts_unavailable")
     assert (stripe_account.requests, panel.lines, panel.login) == ([], [], True)

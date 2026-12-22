@@ -23,20 +23,20 @@ _kept: dict[str, tuple[bool, datetime]] = {}
 
 
 async def is_blocked(user_id: str) -> bool:
-    """Same rule as the site's guard: blocked, or deactivated. An unreadable profile keeps the last answer
-    known here and otherwise lets the account in: a database failure must not lock everyone out."""
+    """Same rule as the site's guard: blocked, or deactivated. An unreadable profile lets the account in:
+    a database failure must not lock everyone out, nor keep out who was unblocked since the last answer."""
     now = clock.now()
-    blocked, until = _kept.get(user_id, (False, now))
-    if now < until:
-        return blocked
+    kept = _kept.get(user_id)
+    if kept and now < kept[1]:
+        return kept[0]
     try:
         async with asyncio.timeout(READ_BUDGET_S):
             rows = await db.select_many("profiles", {"id": user_id}, select="is_blocked,is_active", limit=1)
         row = rows[0] if rows else {}
         blocked, keep = row.get("is_blocked") is True or row.get("is_active") is False, KEPT_FOR
     except Exception as err:  # noqa: BLE001 — see the docstring: never a reason to refuse
-        logger.error("account block unreadable for %s, blocked=%s: %s", user_id, blocked, type(err).__name__)
-        keep = RETRY_AFTER
+        logger.error("account block unreadable for %s: %s", user_id, type(err).__name__)
+        blocked, keep = False, RETRY_AFTER
     if len(_kept) >= MAX_KEPT:
         for key in [key for key, (_, end) in _kept.items() if end <= now]:
             del _kept[key]

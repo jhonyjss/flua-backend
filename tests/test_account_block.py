@@ -12,6 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.core import clock
 from app.services import plantao_calls
 from tests.conftest import make_token
+from tests.test_account import CUSTOMER, stripe_account  # noqa: F401 — one is a fixture
 from tests.test_plantao import _beat, _time_backend
 from tests.test_plantao_media import LIVE, enabled, google, sealed  # noqa: F401 — two are fixtures
 from tests.test_plantao_wallet import HELD, TIME, kinds, setup, wallet  # noqa: F401 — `wallet` is a fixture
@@ -89,6 +90,15 @@ def test_a_blocked_account_reads_and_stops_its_subscription(client, auth_headers
         assert client.post(f"/api/stripe/{path}", json={}, headers=auth_headers).status_code == 404
 
 
+def test_a_blocked_account_cancels_its_stripe_plan(client, auth_headers, transport, profile, stripe_account):  # noqa: F811
+    transport(lambda request: httpx.Response(
+        200, json=[{"stripe_customer_id": CUSTOMER}] if request.url.path.endswith("/stripe_customers") else []))
+    profile["is_blocked"] = True
+    res = client.post("/api/stripe/cancel-subscription", json={"immediately": True}, headers=auth_headers)
+    assert res.status_code == 200
+    assert stripe_account.subscriptions == {"sub_1": "canceled"}
+
+
 def test_the_next_beat_ends_a_lesson_of_a_blocked_account(client, auth_headers, transport, profile):
     """200, not 403: the app keeps a refused beat and lets the lesson go on. The seconds still count."""
     state = {}
@@ -162,15 +172,16 @@ def test_an_unreadable_profile_lets_the_account_in_and_is_logged(client, auth_he
     assert f"account block unreadable for {USER}" in caplog.text
 
 
-def test_a_blocked_account_stays_out_while_the_profile_is_unreadable(
+def test_an_unreadable_profile_lets_in_even_an_account_last_seen_as_blocked(
     client, auth_headers, supabase, profile, monkeypatch,
 ):
+    """The owner may have unblocked it since: after its minute, an old answer refuses nobody."""
     start = clock.now()
     profile["is_blocked"] = True
     assert client.get("/api/users/me/streak", headers=auth_headers).status_code == 403
     profile["status"] = 500
     monkeypatch.setattr(clock, "now", lambda: start + timedelta(seconds=90))
-    assert client.get("/api/users/me/streak", headers=auth_headers).status_code == 403
+    assert client.get("/api/users/me/streak", headers=auth_headers).status_code == 200
 
 
 def test_a_block_is_of_one_account(client, mock_transport):
