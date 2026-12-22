@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.telegram import notify_telegram
 from app.routers import (
+    admin_accounts,
     ai,
     app_progress,
     avatar,
@@ -142,6 +143,7 @@ def create_app() -> FastAPI:
         await close_http_clients()
 
     app.include_router(health.router)
+    app.include_router(admin_accounts.router)
     app.include_router(ai.router)
     app.include_router(avatar.router)
     app.include_router(battle_invite.router)

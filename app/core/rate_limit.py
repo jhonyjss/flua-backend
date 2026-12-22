@@ -7,7 +7,7 @@ from collections import defaultdict
 
 from fastapi import Depends, HTTPException, status
 
-from app.core.auth import AuthUser, get_current_user
+from app.core.auth import AuthUser, get_account, get_current_user
 
 _store: dict[str, list[float]] = defaultdict(list)
 
@@ -29,10 +29,10 @@ def reset_rate_limits() -> None:
     _store.clear()
 
 
-def rate_limited(name: str, max_requests: int, window_seconds: float):
-    """Dependency factory: per-user rate limit for a route group."""
+def rate_limited(name: str, max_requests: int, window_seconds: float, *, allow_blocked: bool = False):
+    """Dependency factory: per-user rate limit for a route group. `allow_blocked`: see get_account."""
 
-    async def dependency(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    async def dependency(user: AuthUser = Depends(get_account if allow_blocked else get_current_user)) -> AuthUser:
         if not check_rate_limit(f"{name}:{user.id}", max_requests, window_seconds):
             raise HTTPException(
                 status.HTTP_429_TOO_MANY_REQUESTS,

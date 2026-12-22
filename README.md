@@ -25,6 +25,8 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | Endpoint | Status |
 |---|---|
 | `GET /health` | ✅ |
+| **Painel** | |
+| `DELETE /api/admin/users/{id}` | ✅ (só admin; a mesma exclusão de `DELETE /api/users/me`, com uma linha em `panel_actions` escrita antes, migração `20261222000200` do `flueai`) |
 | **AI** | |
 | `POST /api/ai/grammar-analysis` | ✅ |
 | `POST /api/ai/conversation-response` | ✅ (cenários, lessonContext, teacherMode) |

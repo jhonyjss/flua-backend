@@ -31,8 +31,9 @@ logger = logging.getLogger(__name__)
 # A summary per finished Plantão (each one a model call); a beat every 15 s, plus status reads and resends.
 summary_guard = rate_limited("plantao_summary", max_requests=6, window_seconds=60)
 history_guard = rate_limited("plantao_history", max_requests=30, window_seconds=60)
-heartbeat_guard = rate_limited("plantao_heartbeat", max_requests=12, window_seconds=60)
-finish_guard = rate_limited("plantao_finish", max_requests=12, window_seconds=60)
+# These two also serve a blocked account: the beat ends its Plantão, and finish returns the unused time.
+heartbeat_guard = rate_limited("plantao_heartbeat", max_requests=12, window_seconds=60, allow_blocked=True)
+finish_guard = rate_limited("plantao_finish", max_requests=12, window_seconds=60, allow_blocked=True)
 
 
 @router.get("/context", response_model=PlantaoContext)
@@ -165,17 +166,23 @@ router.add_api_route(
 @router.post("/heartbeat", response_model=PlantaoTime)
 async def heartbeat(body: PlantaoHeartbeat, response: Response, user: AuthUser = Depends(heartbeat_guard)) -> PlantaoTime:
     """One beat of a Plantão (every ~15 s): spends the time and says what is left and why it ended.
-    503 plantao_unavailable: the account's budget could not be read or spent, nothing counted; send it again."""
+    503 plantao_unavailable: the account's budget could not be read or spent, nothing counted; send it again.
+    A blocked account's beat counts and answers "time is over" (a 403 would leave the Plantão running)."""
     try:
         if body.walletVersion:
             response.headers.update(plantao_wallet.PRIVATE)
             time = await plantao_wallet.time(user, str(body.sessionId), body)
-            if time["expired"]:
+            if user.blocked and not time["expired"]:
+                time = await plantao_wallet.time(user, str(body.sessionId))
+            if user.blocked or time["expired"]:
                 await plantao_media.close_session(user.id, str(body.sessionId))
         else:
             time = await plantao.add_time(user.id, str(body.sessionId), body.deltaSeconds, body.heartbeatId)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(503, plantao.UNAVAILABLE, headers=plantao_wallet.PRIVATE) from err
+    if user.blocked:
+        time |= {"remainingSeconds": 0, "limitedBy": "session", "expired": True, "expiredReason": "session",
+                 "isUnlimited": False}
     return PlantaoTime(**time)
 
 

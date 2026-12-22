@@ -7,7 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.core.auth import AuthUser, get_current_user
+from app.core.auth import AuthUser, get_account, get_current_user
 from app.core.config import get_settings
 from app.schemas.billing import (
     CancelRequest,
@@ -63,7 +63,7 @@ async def create_checkout_session(
 
 
 @router.post("/create-portal-session", response_model=PortalResponse)
-async def create_portal_session(user: AuthUser = Depends(get_current_user)) -> PortalResponse:
+async def create_portal_session(user: AuthUser = Depends(get_account)) -> PortalResponse:
     settings = get_settings()
     row = await supabase_admin.select_one("stripe_customers", {"user_id": user.id})
     customer_id = (row or {}).get("stripe_customer_id")
@@ -75,7 +75,7 @@ async def create_portal_session(user: AuthUser = Depends(get_current_user)) -> P
 
 @router.post("/cancel-subscription", response_model=CancelResponse)
 async def cancel_subscription(
-    body: CancelRequest, user: AuthUser = Depends(get_current_user),
+    body: CancelRequest, user: AuthUser = Depends(get_account),
 ) -> CancelResponse:
     row = await supabase_admin.select_one("stripe_customers", {"user_id": user.id})
     customer_id = (row or {}).get("stripe_customer_id")
