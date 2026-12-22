@@ -69,8 +69,12 @@ def _unverified() -> HTTPException:
     return HTTPException(502, "Subscription state unavailable", headers={"Cache-Control": "private, no-store"})
 
 
-def state_from_subscriber(subscriber: dict, *, for_sync: bool = False) -> dict:
-    """Rank only subscriptions from this environment, even for a mixed RevenueCat customer."""
+def state_from_subscriber(subscriber: dict, *, for_sync: bool = False, reviewer: bool = False) -> dict:
+    """Rank only subscriptions from this environment, even for a mixed RevenueCat customer.
+
+    `reviewer`: one of the stores' review accounts. Apple and Google review the production app with sandbox
+    purchases, so there a sandbox subscription counts too. A missing or odd flag still counts for no one.
+    """
     best: tuple[int, str, dict, datetime | None] | None = None
     entitlements = subscriber.get("entitlements")
     subscriptions = subscriber.get("subscriptions")
@@ -93,7 +97,8 @@ def state_from_subscriber(subscriber: dict, *, for_sync: bool = False) -> dict:
         if until is False:
             continue
         sub = subscriptions.get(product)
-        if not isinstance(sub, dict) or sub.get("is_sandbox") is not _sandbox():
+        if not isinstance(sub, dict) or not (
+                sub.get("is_sandbox") is _sandbox() or (reviewer and sub.get("is_sandbox") is True)):
             ambiguous = True
             continue
         if sub.get("refunded_at"):
@@ -173,7 +178,8 @@ async def fetch_subscriber(user_id: str) -> dict:
 async def sync(user_id: str, event_id: str | None = None, *, former_owner: bool = False) -> SubscriptionInfo:
     """Reads the customer's state from RevenueCat and keeps it; idempotent."""
     try:
-        state = state_from_subscriber(await fetch_subscriber(user_id), for_sync=True)
+        reviewer = user_id.lower() in get_settings().perk_exempt_users
+        state = state_from_subscriber(await fetch_subscriber(user_id), for_sync=True, reviewer=reviewer)
         row = {"user_id": user_id, **state, "last_event_id": event_id, "updated_at": datetime.now(UTC).isoformat()}
         info = subscription_info(row)
         if former_owner:

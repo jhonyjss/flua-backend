@@ -122,7 +122,7 @@ def test_invalid_ticket_or_reuse_does_not_open_google(ready, client, monkeypatch
     monkeypatch.setattr(guest.gemini_live, "first_conversation", spy)
     ready.return_value = {"status": "invalid"}
     for ticket in ("pm1.invalid", TICKET):
-        with client.websocket_connect(LIVE) as ws, pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(LIVE, headers=IP) as ws, pytest.raises(WebSocketDisconnect):
             ws.send_json({"ticket": ticket})
             ws.send_json({"setup": {}})
             ws.receive_json()
@@ -151,7 +151,7 @@ def test_locked_voice_setup_and_hard_deadline(client, ready, monkeypatch, mock_t
 
     monkeypatch.setattr(guest.websockets, "connect", connect)
     monkeypatch.setattr(guest, "SECONDS", 0.12)
-    with client.websocket_connect(LIVE) as ws:
+    with client.websocket_connect(LIVE, headers=IP) as ws:
         ws.send_json({"ticket": TICKET})
         ws.send_json({"setup": {"sessionResumption": {}, "model": "wrong"}})
         assert ws.receive_json() == {"setupComplete": {}}
@@ -202,3 +202,27 @@ async def test_tiny_guest_frames_share_a_finite_budget():
     with pytest.raises(ValueError):
         await guest.plantao_media._to_google(device, Google(), guest_command=guest._commands("Hi!"))
     assert 600 < device.calls <= 1000
+
+
+def test_one_network_cannot_spend_the_admissions_of_everyone(client, ready):
+    """Ten requests a minute from one address, then only that address waits."""
+    codes = [client.post(SESSION, json=BODY, headers=IP).status_code for _ in range(12)]
+    assert codes == [200] * 10 + [429] * 2
+    assert client.post(SESSION, json=BODY, headers={"Fly-Client-IP": "192.0.2.42"}).status_code == 200
+
+
+def test_garbage_sockets_from_one_network_do_not_close_the_door_to_others(client, ready):
+    for _ in range(120):
+        with client.websocket_connect(LIVE, headers=IP) as ws:
+            with pytest.raises(WebSocketDisconnect):
+                ws.send_json({"ticket": "nope"})
+                ws.receive_json()
+    ready.assert_not_called()
+    ready.return_value = {"status": "invalid"}
+    with client.websocket_connect(LIVE, headers={"Fly-Client-IP": "192.0.2.42"}) as ws:
+        ws.send_json({"ticket": TICKET})
+        ws.send_json({"setup": {}})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    # The other learner's ticket reached the database.
+    assert ready.await_count == 1

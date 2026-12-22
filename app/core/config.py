@@ -124,6 +124,7 @@ class Settings(BaseSettings):
     perk_identity_secret: str = ""
     # Accounts that are each their own person for the free perks (comma-separated ids, empty = none): the stores'
     # review accounts, "+" addresses of the owner's Gmail, which would otherwise share his free minutes and trials.
+    # Their sandbox subscriptions also count in production (revenuecat.py): it is how the stores review a purchase.
     perk_exempt_user_ids: str = ""
 
     # Google Analytics 4: the account deletion also asks GA4 to delete that User-ID's events.

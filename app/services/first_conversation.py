@@ -55,7 +55,7 @@ def _digest(purpose: str, value: str) -> str:
     return hmac.new(secret.encode(), f"first-conversation:v1:{purpose}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
-def _network(request: Request) -> str:
+def _network(request: Request | WebSocket) -> str:
     # Production must only be reachable through Fly Proxy. Never rely on X-Forwarded-For.
     cfg = get_settings()
     if cfg.app_env == "production" or cfg.fly_image_ref:
@@ -85,13 +85,15 @@ async def _call(name: str, **params) -> dict:
 async def issue(request: Request, installation: str, goal: str, consent: str) -> dict:
     if not _configured():
         raise unavailable()
-    if not check_rate_limit("first_issue", 100, 60):
+    # By network first: one address must not use up the turn of everyone else.
+    network = _network(request)
+    if not check_rate_limit(f"first_issue:{network}", 10, 60) or not check_rate_limit("first_issue", 100, 60):
         raise HTTPException(429, {"code": "first_conversation_limited"})
     cfg = get_settings()
     session = str(uuid4())
     ticket, token = "fc1." + secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     data = await _call("issue", p_session=session, p_device=_digest("device", installation),
-                       p_network=_network(request), p_ticket=_digest("ticket", ticket),
+                       p_network=network, p_ticket=_digest("ticket", ticket),
                        p_claim=_digest("claim", token), p_goal=goal, p_consent=consent,
                        p_daily_cap=cfg.first_conversation_daily_cap)
     if data["status"] == "used":
@@ -183,12 +185,15 @@ async def relay(ws: WebSocket):
     await ws.accept()
     code, connected = 1008, False
     try:
-        if not _configured() or not check_rate_limit("first_live", 100, 60):
+        if not _configured() or not check_rate_limit(f"first_live:{_network(ws)}", 10, 60):
             return
         async with asyncio.timeout(10):
             hello = await plantao_media._read(ws, 256)
             value = hello.get("ticket")
             if len(hello) != 1 or not isinstance(value, str) or not re.fullmatch(r"fc1\.[A-Za-z0-9_-]{43}", value):
+                return
+            # Counted only for a well-formed ticket: garbage must not close the door to a real one.
+            if not check_rate_limit("first_live", 100, 60):
                 return
             ticket_hash = _digest("ticket", value)
             setup = await plantao_media._read(ws, 2048)
