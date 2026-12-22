@@ -56,6 +56,7 @@ class PlantaoSummaryRequest(BaseModel):
     level: PlantaoLevel
     turns: list[PlantaoTurn] = Field(max_length=400)
     includeAssessment: StrictBool = False
+    firstConversation: StrictBool = False
     correctionMode: CorrectionMode = "teacher"
 
 

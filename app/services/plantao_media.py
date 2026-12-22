@@ -187,17 +187,24 @@ def _input_size(message: dict) -> int:
     raise ValueError
 
 
-async def _to_google(ws: WebSocket, upstream):
+async def _to_google(ws: WebSocket, upstream, *, guest_command=None):
     # 16 kHz mono PCM16 uses 32 KB/s. Allow speech bursts and control messages.
     loop = asyncio.get_running_loop()
     allowance, updated = 192000, loop.time()
     while True:
         message = await _read(ws, 256 * 1024)
         now = loop.time()
-        allowance = min(192000, allowance + (now - updated) * 40000) - _input_size(message)
+        cost = _input_size(message)
+        # Anonymous clients must also pay a floor per frame. Otherwise one PCM
+        # sample at a time could exhaust the provider long before the byte cap.
+        if guest_command is not None:
+            cost = max(cost, 320)
+        allowance = min(192000, allowance + (now - updated) * 40000) - cost
         updated = now
         if allowance < 0:
             raise ValueError
+        if guest_command is not None and "clientContent" in message:
+            message = guest_command(message)
         await upstream.send(json.dumps(message))
 
 

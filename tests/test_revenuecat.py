@@ -280,6 +280,40 @@ def test_wrong_environment_cannot_grant_or_clear_a_plan(client, auth_headers, mo
     assert [c[0] for c in calls] == ["rc"]
 
 
+@pytest.mark.parametrize("reviewer", [True, False])
+def test_store_review_purchase_grants_the_plan_only_to_the_review_accounts(
+        client, auth_headers, mock_transport, monkeypatch, reviewer):
+    """Apple and Google review the production app with sandbox purchases, on the accounts we gave them."""
+    monkeypatch.setattr(revenuecat.get_settings(), "perk_exempt_user_ids", "00000000-0000-0000-0000-000000000001" if reviewer else "someone-else")
+    answer = deepcopy(PRO_MONTHLY)
+    answer["subscriber"]["subscriptions"]["flueai_pro_monthly"]["is_sandbox"] = True
+    calls = []
+    mock_transport(_rc_backend(answer=answer, calls=calls))
+    res = client.post("/api/revenuecat/sync", headers=auth_headers)
+    if reviewer:
+        assert res.status_code == 200
+        assert res.json()["planLevel"] == "pro_monthly"
+    else:
+        assert res.status_code == 502
+        assert not any(c[0] == "upsert" for c in calls)
+
+
+def test_sandbox_renewal_keeps_only_the_review_accounts_up_to_date(client, mock_transport, monkeypatch):
+    """A sandbox month lasts minutes: without the renewals the reviewer would lose the plan while testing."""
+    answer = deepcopy(PRO_MONTHLY)
+    answer["subscriber"]["subscriptions"]["flueai_pro_monthly"]["is_sandbox"] = True
+    calls = []
+    mock_transport(_rc_backend(answer=answer, calls=calls))
+    event = _event(type="RENEWAL", environment="SANDBOX")
+    user = event["event"]["app_user_id"]
+    monkeypatch.setattr(revenuecat.get_settings(), "perk_exempt_user_ids", "someone-else")
+    assert client.post("/api/revenuecat/webhook", json=event, headers={"Authorization": SECRET}).status_code == 200
+    assert not calls
+    monkeypatch.setattr(revenuecat.get_settings(), "perk_exempt_user_ids", user)
+    assert client.post("/api/revenuecat/webhook", json=event, headers={"Authorization": SECRET}).status_code == 200
+    assert [c[0] for c in calls] == ["rc", "upsert"]
+
+
 @pytest.mark.parametrize("change", [
     {"is_sandbox": None}, {"is_sandbox": 0}, {"expires_date": _iso(-2)},
     {"expires_date": "2030-05-01"}, {"expires_date": None}, {"expires_date": []},
