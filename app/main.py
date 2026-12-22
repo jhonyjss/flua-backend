@@ -18,6 +18,8 @@ from app.routers import (
     billing,
     classroom,
     events,
+    first_conversation,
+    first_greeting,
     health,
     learning,
     learning_intel,
@@ -149,6 +151,8 @@ def create_app() -> FastAPI:
     app.include_router(classroom.router)
     app.include_router(billing.router)
     app.include_router(events.router)
+    app.include_router(first_conversation.router)
+    app.include_router(first_greeting.router)
     app.include_router(revenuecat.router)
     app.include_router(users.router)
     app.include_router(learning.router)

@@ -176,10 +176,19 @@ async def create_session(
 ) -> dict:
     """Mint the one-use token; returns the same fields as the OpenAI session, with provider "gemini".
     `balance_seconds`: what the session may still last (token_lifetime)."""
-    settings = get_settings()
     # As on OpenAI: neither mode reads Flua's memory of mistakes, and the Plantão reads its own summaries.
     summaries = await plantao.memory(user.id, req.plantao.targetLanguage) if req.mode == "plantao" else []
     instructions = build_tutor_instructions_from_request(req, user, plantao_summaries=summaries)
+    return await _mint(req, instructions, balance_seconds, relay)
+
+
+async def first_conversation(req: RealtimeSessionRequest, instructions: str, seconds: int) -> dict:
+    """An isolated, fixed Plantão with no account, history or provider credential on the device."""
+    return await _mint(req, instructions, seconds, True)
+
+
+async def _mint(req: RealtimeSessionRequest, instructions: str, balance_seconds: int | None, relay: bool) -> dict:
+    settings = get_settings()
     now = clock.now()
     window = plantao_wallet.connection_window(req, balance_seconds)
     if window is not None and balance_seconds is not None:

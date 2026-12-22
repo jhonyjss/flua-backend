@@ -126,7 +126,8 @@ class _SummaryRoute(APIRoute):
 
 async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summary_guard)):
     """The Resumo do Plantão of a finished session. 204 when the learner said less than two lines; the same
-    session again returns the kept summary. 422 unknown_session: this account spent no time in that Plantão;
+    session again returns the kept summary. Claimed firstConversation sessions need just one learner turn.
+    422 unknown_session: this account spent no time in that Plantão;
     422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again.
     includeAssessment adds a transient practice card when there is enough evidence. A retry for the same
     topic, language and level may regenerate that card twice within 30 minutes of the summary being saved.
