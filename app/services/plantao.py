@@ -646,7 +646,14 @@ def _allow_assessment_retry(kept: dict, user_id: str, session_id: str) -> bool:
 
 async def summarize(user_id: str, req: PlantaoSummaryRequest) -> dict | None:
     if learner_turns(req) < MIN_LEARNER_TURNS:
-        return None
+        if not req.firstConversation or learner_turns(req) != 1:
+            return None
+        try:
+            trace = await db.select_one(SESSIONS_TABLE, {"user_id": user_id, "session_id": str(req.sessionId)})
+        except Exception as exc:
+            raise SummaryUnavailable from exc
+        if not trace or trace.get("first_conversation") is not True:
+            return None
     lock = _summary_locks.setdefault((user_id, str(req.sessionId)), asyncio.Lock())
     async with lock:
         return await _summary(user_id, req)

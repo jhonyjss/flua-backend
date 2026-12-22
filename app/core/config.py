@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     gemini_live_user_ids: str = ""
     # The Plantão on Gemini for every account whose app can drive it, not only the list. Never the guided lesson.
     gemini_plantao_all: bool = False
+    first_conversation_enabled: bool = False
+    first_conversation_daily_cap: int = Field(100, ge=1, le=5000)
     gemini_live_model: str = "gemini-4-live"
     gemini_plantao_tts_model: str = "gemini-3.8-flash-lite-tts"
     # Provisional until the owner's listening test (rollout step 3): a female prebuilt voice and Brazilian
@@ -129,7 +131,7 @@ class Settings(BaseSettings):
     ga4_property_id: str = ""
     ga4_service_account_json: str = ""
 
-    @field_validator("gemini_plantao_all", "plantao_wallet_enabled", "plantao_packs_enabled",
+    @field_validator("first_conversation_enabled", "gemini_plantao_all", "plantao_wallet_enabled", "plantao_packs_enabled",
                      "plantao_packs_120_enabled", mode="before")
     @classmethod
     def _empty_is_off(cls, value: object) -> object:
