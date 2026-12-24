@@ -55,7 +55,7 @@ from app.services.openai_client import extract_response_text
 from app.services.tutor_instructions import pending_question, quoted_topic
 from app.services.user_data import get_subscription
 
-FREE_SECONDS = 2 * 60
+FREE_SECONDS = 5 * 60
 MODERATION_MODEL = "omni-moderation-latest"
 MODERATION_TIMEOUT_S = 5.0
 

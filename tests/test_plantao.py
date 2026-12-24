@@ -9,7 +9,7 @@ from app.core import clock
 
 USER_ID = "00000000-0000-0000-0000-000000000001"  # conftest.make_token's default subject
 # Another account's free minutes, in the same table: a read that does not filter by account sees them.
-OTHER_ACCOUNT_FREE = {"user_id": "00000000-0000-0000-0000-000000000002", "consumed_seconds": 120}
+OTHER_ACCOUNT_FREE = {"user_id": "00000000-0000-0000-0000-000000000002", "consumed_seconds": 300}
 
 
 def _reservation_rpc(body: dict, held: dict, free: dict, people: dict) -> dict:
@@ -131,22 +131,31 @@ def test_admin_opens_the_form_without_limits(client, auth_headers, mock_transpor
     }
 
 
-def test_new_account_has_the_two_free_minutes(client, auth_headers, mock_transport):
+def test_new_account_has_the_five_free_minutes(client, auth_headers, mock_transport):
     mock_transport(_backend())
     assert _context(client, auth_headers).json() == {
-        "destination": "form", "freeSecondsRemaining": 120, "monthSecondsRemaining": None, **EMPTY_HISTORY,
+        "destination": "form", "freeSecondsRemaining": 300, "monthSecondsRemaining": None, **EMPTY_HISTORY,
     }
 
 
 def test_account_with_free_seconds_left_opens_the_form(client, auth_headers, mock_transport):
     mock_transport(_backend(free_consumed=75))
     assert _context(client, auth_headers).json() == {
-        "destination": "form", "freeSecondsRemaining": 45, "monthSecondsRemaining": None, **EMPTY_HISTORY,
+        "destination": "form", "freeSecondsRemaining": 225, "monthSecondsRemaining": None, **EMPTY_HISTORY,
     }
 
 
+def test_account_that_spent_the_old_two_minutes_has_the_other_three(client, auth_headers, mock_transport):
+    # The limit went from 2 to 5 minutes (flueai-app spec 2026-12-24-remover-aulas-guiadas-e-rotas-previa).
+    held = {}
+    mock_transport(_session_backend(free_consumed=120, reservations=held))
+    assert _context(client, auth_headers).json()["freeSecondsRemaining"] == 180
+    assert _start(client, auth_headers).status_code == 200
+    assert [kept["seconds"] for kept in held.values()] == [180]
+
+
 def test_account_that_spent_the_free_minutes_goes_to_plans(client, auth_headers, mock_transport):
-    mock_transport(_backend(free_consumed=120))
+    mock_transport(_backend(free_consumed=300))
     assert _context(client, auth_headers).json() == {
         "destination": "plans", "freeSecondsRemaining": 0, "monthSecondsRemaining": None, **EMPTY_HISTORY,
     }
@@ -154,7 +163,7 @@ def test_account_that_spent_the_free_minutes_goes_to_plans(client, auth_headers,
 
 def test_unreadable_subscription_is_an_error_not_a_guess(client, auth_headers, mock_transport):
     # Owner's decision (2026-12-09): fail CLOSED. "form" could hand free time to an account without it.
-    mock_transport(_backend(stripe_fails=True, free_consumed=120))
+    mock_transport(_backend(stripe_fails=True, free_consumed=300))
     res = _context(client, auth_headers)
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"
@@ -237,14 +246,14 @@ def test_subscriber_starts_a_plantao(client, auth_headers, mock_transport):
 
 def test_account_with_free_minutes_starts_a_plantao(client, auth_headers, mock_transport):
     calls = []
-    mock_transport(_session_backend(free_consumed=30, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, calls=calls))
     assert _start(client, auth_headers).status_code == 200
     assert _kinds(calls) == ["moderation", "openai"]
 
 
 def test_account_without_free_minutes_is_refused_before_any_openai_call(client, auth_headers, mock_transport):
     calls = []
-    mock_transport(_session_backend(free_consumed=120, calls=calls))
+    mock_transport(_session_backend(free_consumed=300, calls=calls))
     res = _start(client, auth_headers)
     assert res.status_code == 403
     assert res.json()["detail"]["code"] == "plantao_free_minutes_exhausted"
@@ -261,7 +270,7 @@ def test_subscriber_with_the_month_spent_is_refused_like_the_lesson(client, auth
 
 
 def test_admin_starts_without_limits(client, auth_headers, mock_transport):
-    mock_transport(_session_backend(role="admin", free_consumed=120))
+    mock_transport(_session_backend(role="admin", free_consumed=300))
     assert _start(client, auth_headers).status_code == 200
 
 
@@ -333,7 +342,7 @@ def test_an_unreachable_moderation_opens_no_session(client, auth_headers, mock_t
 
 def test_unreadable_subscription_opens_no_session(client, auth_headers, mock_transport):
     calls = []
-    mock_transport(_session_backend(stripe_fails=True, free_consumed=120, calls=calls))
+    mock_transport(_session_backend(stripe_fails=True, free_consumed=300, calls=calls))
     res = _start(client, auth_headers)
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"
@@ -556,7 +565,7 @@ def test_the_month_running_out_ends_the_plantao(client, auth_headers, mock_trans
 
 def test_a_free_beat_counts_against_the_reservation_not_the_free_minutes(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=120, reserved=20))
+    mock_transport(_time_backend(state, free_consumed=300, reserved=20))
     res = _beat(client, auth_headers, "b1").json()
     # 20 s reserved when the session opened, 15 counted → 5 left, fewer than the Plantão's 585.
     assert (res["remainingSeconds"], res["limitedBy"], res["expired"], res["expiredReason"]) == (5, "free", False, None)
@@ -566,7 +575,7 @@ def test_a_free_beat_counts_against_the_reservation_not_the_free_minutes(client,
 
 def test_the_reservation_running_out_ends_the_plantao(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=120, reserved=10))
+    mock_transport(_time_backend(state, free_consumed=300, reserved=10))
     res = _beat(client, auth_headers, "b1").json()
     assert (res["remainingSeconds"], res["expired"], res["expiredReason"]) == (0, True, "free")
     assert state["free_added"] == []
@@ -574,7 +583,7 @@ def test_the_reservation_running_out_ends_the_plantao(client, auth_headers, mock
 
 def test_a_resent_free_beat_counts_once(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=120, reserved=120))
+    mock_transport(_time_backend(state, free_consumed=300, reserved=120))
     _beat(client, auth_headers, "b1")
     again = _beat(client, auth_headers, "b1").json()
     assert (again["consumedSeconds"], again["remainingSeconds"]) == (15, 105)
@@ -607,9 +616,9 @@ def test_passing_two_minutes_marks_the_study_day_once(client, auth_headers, mock
 
 
 def test_a_free_account_without_free_minutes_marks_no_study_day(client, auth_headers, mock_transport):
-    # The 2 free minutes are spent: 90 + 90 s of beats take the Plantão past 120 s, but it had no balance.
+    # The 5 free minutes are spent: 90 + 90 s of beats take the Plantão past 120 s, but it had no balance.
     state = {}
-    mock_transport(_time_backend(state, free_consumed=120))
+    mock_transport(_time_backend(state, free_consumed=300))
     first = _beat(client, auth_headers, "b1", delta=90).json()
     second = _beat(client, auth_headers, "b2", delta=90).json()
     assert second["consumedSeconds"] == 180
@@ -628,7 +637,7 @@ def test_a_subscriber_without_month_minutes_marks_no_study_day(client, auth_head
 def test_the_free_beat_that_passes_two_minutes_with_balance_marks_the_day(client, auth_headers, mock_transport):
     # 15 reserved seconds were left before the beat: the session had balance.
     state = {"rows": {f"plantao:{SESSION}": {"consumed": 105, "last": "b7"}}}
-    mock_transport(_time_backend(state, free_consumed=120, reserved=120))
+    mock_transport(_time_backend(state, free_consumed=300, reserved=120))
     res = _beat(client, auth_headers, "b8", delta=30).json()  # 105 → 135
     assert (res["streak"], res["expiredReason"]) == (5, "free")
     assert len(state["practice"]) == 1
@@ -646,7 +655,7 @@ def test_an_unreadable_reservation_does_not_count_the_beat(client, auth_headers,
     # Fail closed (owner, 2026-12-09): the beat is refused, and the app sends it again with the same id.
     # Spec change (A1): what cannot be read is the session's reservation, no longer the free minutes.
     state = {}
-    mock_transport(_time_backend(state, free_consumed=120, reserved=120, reservation_fails=1))
+    mock_transport(_time_backend(state, free_consumed=300, reserved=120, reservation_fails=1))
     failed = _beat(client, auth_headers, "b1")
     assert failed.status_code == 503
     assert failed.json()["detail"]["code"] == "plantao_unavailable"
@@ -660,7 +669,7 @@ def test_an_unreadable_reservation_does_not_count_the_beat(client, auth_headers,
 
 def test_an_unreadable_reservation_answers_no_status(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, free_consumed=30, reserved=90, reservation_fails=1))
+    mock_transport(_time_backend(state, free_consumed=210, reserved=90, reservation_fails=1))
     res = _beat(client, auth_headers, "status", delta=0)
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"
@@ -668,7 +677,7 @@ def test_an_unreadable_reservation_answers_no_status(client, auth_headers, mock_
 
 def test_unreadable_subscription_counts_no_beat(client, auth_headers, mock_transport):
     state = {}
-    mock_transport(_time_backend(state, stripe_fails=True, free_consumed=120))
+    mock_transport(_time_backend(state, stripe_fails=True, free_consumed=300))
     res = _beat(client, auth_headers, "b1")
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"

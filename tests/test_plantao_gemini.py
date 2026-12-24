@@ -143,7 +143,7 @@ def test_the_plantao_setting_reaches_no_other_mode(client, auth_headers, mock_tr
 @pytest.mark.parametrize(
     ("account", "status", "code", "kinds"),
     [
-        ({"plan_level": None, "free_consumed": 120}, 403, "plantao_free_minutes_exhausted", []),
+        ({"plan_level": None, "free_consumed": 300}, 403, "plantao_free_minutes_exhausted", []),
         ({"plan_level": "starter_monthly", "month_consumed": 60 * 60}, 403, "voice_minutes_exhausted", []),
         ({"flagged": True}, 422, "topic_refused", ["moderation"]),
         ({"flagged_as": ("self-harm/intent",)}, 422, "topic_needs_care", ["moderation"]),

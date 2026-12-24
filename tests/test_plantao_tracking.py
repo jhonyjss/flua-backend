@@ -166,7 +166,7 @@ def test_another_accounts_plantao_with_the_same_id_is_left_alone(client, auth_he
 
 @pytest.mark.parametrize(
     ("account", "status"),
-    [({"free_consumed": 120}, 403), ({"plan_level": "pro_monthly", "flagged": True}, 422),
+    [({"free_consumed": 300}, 403), ({"plan_level": "pro_monthly", "flagged": True}, 422),
      ({"plan_level": "pro_monthly", "flagged_as": ("self-harm",)}, 422),
      ({"plan_level": "pro_monthly", "moderation_fails": True}, 503)],
     ids=["free-spent", "topic-refused", "topic-needs-care", "moderation-down"],
@@ -275,7 +275,7 @@ def test_an_admins_beats_count_in_the_row_too(client, auth_headers, mock_transpo
 
 def test_a_beat_refused_for_an_unreadable_budget_leaves_the_row_as_it_was(client, auth_headers, mock_transport):
     rows = _beat_rows(seconds_used=30, last_heartbeat_at="2026-12-11T13:00:30+00:00")
-    mock_transport(_with_table(rows, _time_backend({}, stripe_fails=True, free_consumed=120)))
+    mock_transport(_with_table(rows, _time_backend({}, stripe_fails=True, free_consumed=300)))
     assert _beat(client, auth_headers, "b3").status_code == 503
     assert rows == _beat_rows(seconds_used=30, last_heartbeat_at="2026-12-11T13:00:30+00:00")
 

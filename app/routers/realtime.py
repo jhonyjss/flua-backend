@@ -85,7 +85,7 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
 
 PLANTAO_FREE_SPENT = {
     "code": "plantao_free_minutes_exhausted",
-    "message": "Seus 2 minutos grátis do Plantão acabaram.",
+    "message": "Seus minutos grátis do Plantão acabaram.",
 }
 
 LESSON_FOR_SUBSCRIBERS = {

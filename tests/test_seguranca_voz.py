@@ -81,18 +81,18 @@ def _iso(seconds: int) -> str:
 
 def test_a_free_plantao_spends_the_free_minutes_when_it_opens(client, auth_headers, mock_transport, at):
     held, calls = {}, []
-    mock_transport(_session_backend(free_consumed=30, reservations=held, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, reservations=held, calls=calls))
     res = _start(client, auth_headers)
     assert res.status_code == 200
     assert _kinds(calls) == ["moderation", "openai"]
-    # 120 - 30 = 90 free seconds left, all reserved for this session and spent at once, before any beat.
+    # 300 - 210 = 90 free seconds left, all reserved for this session and spent at once, before any beat.
     assert held == {SESSION_ID: {"seconds": 90, "reserved_at": NOW.isoformat()}}
     assert _context(client, auth_headers)["freeSecondsRemaining"] == 0
 
 
 def test_a_retomada_reserves_nothing_more_and_still_opens(client, auth_headers, mock_transport, at):
     held, calls = {}, []
-    mock_transport(_session_backend(free_consumed=30, reservations=held, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, reservations=held, calls=calls))
     assert _start(client, auth_headers).status_code == 200
     at(89)  # 1 s of the 90 reserved is left
     again = _start(client, auth_headers)
@@ -104,7 +104,7 @@ def test_a_retomada_reserves_nothing_more_and_still_opens(client, auth_headers, 
 
 def test_a_new_session_after_the_reservation_is_refused(client, auth_headers, mock_transport, at):
     held, calls = {}, []
-    mock_transport(_session_backend(free_consumed=30, reservations=held, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, reservations=held, calls=calls))
     assert _start(client, auth_headers).status_code == 200
     other = _start(client, auth_headers, session=OTHER_SESSION)
     assert other.status_code == 403
@@ -115,7 +115,7 @@ def test_a_new_session_after_the_reservation_is_refused(client, auth_headers, mo
 
 def test_a_retomada_after_the_reserved_time_is_refused(client, auth_headers, mock_transport, at):
     held, calls = {}, []
-    mock_transport(_session_backend(free_consumed=30, reservations=held, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, reservations=held, calls=calls))
     assert _start(client, auth_headers).status_code == 200
     at(90)  # the 90 reserved seconds are over
     late = _start(client, auth_headers)
@@ -126,7 +126,7 @@ def test_a_retomada_after_the_reserved_time_is_refused(client, auth_headers, moc
 
 def test_a_failed_mint_keeps_the_free_minutes(client, auth_headers, mock_transport, at):
     held = {}
-    rest = _session_backend(free_consumed=30, reservations=held)
+    rest = _session_backend(free_consumed=210, reservations=held)
 
     def handler(request):
         if "client_secrets" in request.url.path:
@@ -141,7 +141,7 @@ def test_a_failed_mint_keeps_the_free_minutes(client, auth_headers, mock_transpo
 
 def test_an_unreadable_reservation_opens_nothing(client, auth_headers, mock_transport, at):
     calls = []
-    mock_transport(_session_backend(free_consumed=30, reservation_fails=True, calls=calls))
+    mock_transport(_session_backend(free_consumed=210, reservation_fails=True, calls=calls))
     res = _start(client, auth_headers)
     assert res.status_code == 503
     assert res.json()["detail"]["code"] == "plantao_unavailable"
@@ -150,7 +150,7 @@ def test_an_unreadable_reservation_opens_nothing(client, auth_headers, mock_tran
 
 def test_a_reservation_that_cannot_be_kept_opens_nothing(client, auth_headers, mock_transport, at):
     held = {}
-    rest = _session_backend(free_consumed=30, reservations=held)
+    rest = _session_backend(free_consumed=210, reservations=held)
 
     def handler(request):
         if request.url.path.endswith("/rpc/reserve_plantao_free_seconds"):
@@ -167,7 +167,7 @@ def test_a_reservation_that_cannot_be_kept_opens_nothing(client, auth_headers, m
 def test_free_minutes_taken_by_another_session_meanwhile_open_nothing(client, auth_headers, mock_transport, at):
     # Read 90 s left, but another session of the account reserved them before this one wrote.
     held = {}
-    mock_transport(_session_backend(free_consumed=30, reservations=held, rival_takes=90))
+    mock_transport(_session_backend(free_consumed=210, reservations=held, rival_takes=90))
     res = _start(client, auth_headers)
     assert res.status_code == 403
     assert res.json()["detail"]["code"] == "plantao_free_minutes_exhausted"
@@ -178,7 +178,7 @@ def test_free_minutes_taken_by_another_session_meanwhile_open_nothing(client, au
 def test_subscribers_and_admins_reserve_nothing(client, auth_headers, mock_transport, at):
     for account in ({"plan_level": "pro_monthly"}, {"role": "admin"}):
         held = {}
-        mock_transport(_session_backend(free_consumed=30, reservations=held, **account))
+        mock_transport(_session_backend(free_consumed=210, reservations=held, **account))
         assert _start(client, auth_headers).status_code == 200
         assert held == {}
 
@@ -188,7 +188,7 @@ def test_subscribers_and_admins_reserve_nothing(client, auth_headers, mock_trans
 
 def test_a_free_plantao_token_ends_30_s_after_the_reserved_seconds(client, auth_headers, mock_transport, at, gemini):
     calls = []
-    mock_transport(_with_google(_session_backend(free_consumed=30, reservations={}, calls=calls), calls))
+    mock_transport(_with_google(_session_backend(free_consumed=210, reservations={}, calls=calls), calls))
     res = _start(client, auth_headers, providers=("openai", "gemini"))
     assert res.json()["provider"] == "gemini"
     token = _token(calls)
@@ -198,7 +198,7 @@ def test_a_free_plantao_token_ends_30_s_after_the_reserved_seconds(client, auth_
 
 def test_a_short_balance_also_shortens_the_window_to_open(client, auth_headers, mock_transport, at, gemini):
     calls = []
-    mock_transport(_with_google(_session_backend(free_consumed=100, reservations={}, calls=calls), calls))
+    mock_transport(_with_google(_session_backend(free_consumed=280, reservations={}, calls=calls), calls))
     _start(client, auth_headers, providers=("openai", "gemini"))
     token = _token(calls)
     assert token["expireTime"] == _iso(20 + 30)
@@ -207,7 +207,7 @@ def test_a_short_balance_also_shortens_the_window_to_open(client, auth_headers, 
 
 def test_a_retomada_token_ends_with_what_is_left_of_the_reservation(client, auth_headers, mock_transport, at, gemini):
     calls, held = [], {}
-    mock_transport(_with_google(_session_backend(free_consumed=30, reservations=held, calls=calls), calls))
+    mock_transport(_with_google(_session_backend(free_consumed=210, reservations=held, calls=calls), calls))
     _start(client, auth_headers, providers=("openai", "gemini"))
     at(60)
     _start(client, auth_headers, providers=("openai", "gemini"))
@@ -232,7 +232,7 @@ def test_a_subscriber_plantao_token_ends_with_the_smaller_balance(
 def test_a_google_failure_reserves_once_on_the_openai_reserve(client, auth_headers, mock_transport, at, gemini):
     calls, held = [], {}
     google = lambda request: httpx.Response(500, json={"error": {"message": "down"}})
-    mock_transport(_with_google(_session_backend(free_consumed=30, reservations=held, calls=calls), calls, google=google))
+    mock_transport(_with_google(_session_backend(free_consumed=210, reservations=held, calls=calls), calls, google=google))
     res = _start(client, auth_headers, providers=("openai", "gemini"))
     assert res.json()["provider"] == "openai"
     assert held == {SESSION_ID: {"seconds": 90, "reserved_at": NOW.isoformat()}}
