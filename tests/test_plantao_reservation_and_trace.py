@@ -187,7 +187,7 @@ def test_an_admin_without_a_person_key_opens_a_traced_plantao_and_keeps_its_summ
     monkeypatch.setenv("PERK_IDENTITY_SECRET", "")
     get_settings.cache_clear()
     rows, store, held, registry, reserves = [], [], {}, [], []
-    backend = _summary_backend(store, played={}, role="admin", free_consumed=2100, reservations=held)
+    backend = _summary_backend(store, played={}, role="admin", free_consumed=300, reservations=held)
     backend = _counting(_counting(backend, registry, "free_perks_by_person"), reserves, RESERVE_RPC)
     mock_transport(_with_table(rows, backend))
     assert _start(client, auth_headers).status_code == 200

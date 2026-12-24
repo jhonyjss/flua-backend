@@ -98,7 +98,7 @@ def test_a_recreated_account_sees_the_person_s_spent_minutes(client, mock_transp
 def test_an_account_s_own_old_spending_still_counts(client, mock_transport):
     # Spent before the registry existed: on the account's row only.
     calls = []
-    mock_transport(_session_backend(people={}, free_consumed=2100, calls=calls))
+    mock_transport(_session_backend(people={}, free_consumed=300, calls=calls))
     res = _start(client, _as("ana@gmail.com"))
     assert res.status_code == 403
     assert calls == []
