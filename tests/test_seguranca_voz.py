@@ -196,6 +196,13 @@ def test_a_free_plantao_token_ends_30_s_after_the_reserved_seconds(client, auth_
     assert token["newSessionExpireTime"] == _iso(60)
 
 
+def test_a_new_account_s_token_lasts_the_five_free_minutes(client, auth_headers, mock_transport, at, gemini):
+    calls = []
+    mock_transport(_with_google(_session_backend(reservations={}, calls=calls), calls))
+    _start(client, auth_headers, providers=("openai", "gemini"))
+    assert _token(calls)["expireTime"] == _iso(300 + 30)
+
+
 def test_a_short_balance_also_shortens_the_window_to_open(client, auth_headers, mock_transport, at, gemini):
     calls = []
     mock_transport(_with_google(_session_backend(free_consumed=280, reservations={}, calls=calls), calls))
