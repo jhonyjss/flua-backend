@@ -170,14 +170,20 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
 
 async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget: plantao.Budget) -> None:
     """A free session's first opening spends its free minutes now, after the provider answered: a provider
-    failure costs none. Lost to another session meanwhile: 403, and the minted secret is never handed out."""
-    if budget.kind != "free" or budget.resumed:
+    failure costs none. Any other opening of it (a Retomada, or the reserve on OpenAI) takes one of the
+    reservation's credentials. Minutes lost to another session meanwhile, or no credential left: 403, and the
+    minted secret is never handed out."""
+    if budget.kind != "free":
         return
+    session_id = str(body.plantao.sessionId)
     try:
-        reserved = await plantao.reserve_free(user.id, str(body.plantao.sessionId), budget.seconds or 0, user.email)
+        held = budget if budget.resumed else await plantao.reserve_free(
+            user.id, session_id, budget.seconds or 0, user.email,
+        )
+        granted = held is not None and (not held.resumed or await plantao.take_free_credential(user.id, session_id))
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
-    if reserved is None:
+    if not granted:
         raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
 
 

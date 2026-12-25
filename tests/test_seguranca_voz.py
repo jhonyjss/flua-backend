@@ -124,6 +124,54 @@ def test_a_retomada_after_the_reserved_time_is_refused(client, auth_headers, moc
     assert _kinds(calls) == ["moderation", "openai"]
 
 
+def test_a_free_plantao_hands_out_ten_credentials_at_most(client, auth_headers, mock_transport, at):
+    # Owner's decision (2026-12-25): the opening and nine more (Retomadas, or the reserve on OpenAI).
+    held = {}
+    mock_transport(_session_backend(free_consumed=210, reservations=held))
+    assert [_start(client, auth_headers).status_code for _ in range(10)] == [200] * 10
+    over = _start(client, auth_headers)
+    assert over.status_code == 403
+    # The code every published app already ends the Plantão on.
+    assert over.json()["detail"]["code"] == "plantao_free_minutes_exhausted"
+    assert held == {SESSION_ID: {"seconds": 90, "reserved_at": NOW.isoformat()}}
+
+
+def test_two_first_openings_of_one_session_share_its_ten_credentials(client, auth_headers, mock_transport, at):
+    # Both read "no reservation"; the other one reserved first and the session's ten credentials are out.
+    held = {SESSION_ID: {"seconds": 90, "reserved_at": NOW.isoformat()}}
+    rest = _session_backend(free_consumed=210, reservations=held, credentials={SESSION_ID: 10})
+
+    def handler(request):
+        if request.url.path.endswith("/plantao_free_reservations"):
+            return httpx.Response(200, json=[])
+        return rest(request)
+
+    mock_transport(handler)
+    res = _start(client, auth_headers)
+    assert res.status_code == 403
+    assert res.json()["detail"]["code"] == "plantao_free_minutes_exhausted"
+
+
+def test_a_credential_that_cannot_be_counted_is_not_handed_out(client, auth_headers, mock_transport, at):
+    rest = _session_backend(free_consumed=210, reservations={})
+
+    def handler(request):
+        if request.url.path.endswith("/rpc/take_plantao_free_credential"):
+            return httpx.Response(500, json={"message": "down"})
+        return rest(request)
+
+    mock_transport(handler)
+    assert _start(client, auth_headers).status_code == 200
+    again = _start(client, auth_headers)
+    assert again.status_code == 503
+    assert again.json()["detail"]["code"] == "plantao_unavailable"
+
+
+def test_a_subscriber_reconnects_more_than_ten_times(client, auth_headers, mock_transport, at):
+    mock_transport(_session_backend(plan_level="pro_monthly"))
+    assert [_start(client, auth_headers).status_code for _ in range(12)] == [200] * 12
+
+
 def test_a_failed_mint_keeps_the_free_minutes(client, auth_headers, mock_transport, at):
     held = {}
     rest = _session_backend(free_consumed=210, reservations=held)

@@ -50,14 +50,16 @@ def _reservations_read(request: httpx.Request, held: dict) -> httpx.Response:
 
 def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_fails=False,
              month_consumed=0, stripe_fails=False, reservations=None, reservation_fails=False, rival_takes=0,
-             people=None):
+             people=None, credentials=None):
     """Supabase as seen from the backend. `free_consumed` is the account's spent free Plantão seconds
     (None = no row yet); `month_consumed` the month's pool of Flua minutes. `reservations` holds the free
     Plantão reservations by session id ({"seconds", "reserved_at"}), shared with the test; `rival_takes`
     free seconds another session of the account reserves just before this one writes (a race). `people`:
-    the free perks by person ({person key: {"seconds", "lessons"}}), shared with the test."""
+    the free perks by person ({person key: {"seconds", "lessons"}}), shared with the test. `credentials`: how many
+    voice credentials each reservation handed out ({session id: n}, 1 when it was made), shared with the test."""
     held = reservations if reservations is not None else {}
     persons = people if people is not None else {}
+    issued = credentials if credentials is not None else {}
     free = {"consumed": free_consumed, "rival": rival_takes}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -68,6 +70,16 @@ def _backend(*, plan_level=None, role="student", free_consumed=None, free_read_f
             if free["rival"]:
                 free["consumed"], free["rival"] = (free["consumed"] or 0) + free["rival"], 0
             return httpx.Response(200, json=_reservation_rpc(json.loads(request.content), held, free, persons))
+        if path.endswith("/rpc/take_plantao_free_credential"):
+            if reservation_fails:
+                return httpx.Response(500, json={"message": "down"})
+            body = json.loads(request.content)
+            session = body["p_session_id"]
+            taken = issued.get(session, 1)
+            granted = body["p_user_id"] == USER_ID and session in held and taken < body["p_limit"]
+            if granted:
+                issued[session] = taken + 1
+            return httpx.Response(200, json=granted)
         if "free_perks_by_person" in path:
             return _people_read(request, persons)
         if "plantao_free_reservations" in path:
