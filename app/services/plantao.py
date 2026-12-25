@@ -55,7 +55,7 @@ from app.services.openai_client import extract_response_text
 from app.services.tutor_instructions import pending_question, quoted_topic
 from app.services.user_data import get_subscription
 
-FREE_SECONDS = 2 * 60
+FREE_SECONDS = 5 * 60
 MODERATION_MODEL = "omni-moderation-latest"
 MODERATION_TIMEOUT_S = 5.0
 
@@ -140,6 +140,12 @@ async def context_with_history(
 
 _RESERVATIONS = "plantao_free_reservations"
 _RESERVE_FN = "reserve_plantao_free_seconds"
+_CREDENTIAL_FN = "take_plantao_free_credential"
+# Voice credentials one free reservation hands out, its first opening included (owner's decision, 2026-12-25), and how
+# long one of them opens sessions on OpenAI: its secret is not single-use, as Gemini's token is, and the server cannot
+# cut a session opened with it. Together they narrow the abuse; only the media relay (plantao_media) ends it.
+FREE_CREDENTIALS = 10
+FREE_CONNECT_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -217,6 +223,20 @@ async def reserve_free(user_id: str, session_id: str, seconds: int, email: str |
         logger.warning("plantao: %ss of free minutes not reserved (%s)", seconds, type(err).__name__)
         raise PlantaoUnavailable from err
     return None
+
+
+async def take_free_credential(user_id: str, session_id: str) -> bool:
+    """Count one more voice credential of a reservation that already handed out its first: False when its
+    FREE_CREDENTIALS are out. Counted in the database (flueai migration 20261225000100_plantao_free_credentials), so
+    every machine sees the same number. Raises PlantaoUnavailable, and the credential is not handed out."""
+    try:
+        granted = await db.rpc(_CREDENTIAL_FN, {
+            "p_user_id": user_id, "p_session_id": session_id, "p_limit": FREE_CREDENTIALS,
+        })
+    except Exception as err:
+        logger.warning("plantao: free credential not counted (%s)", type(err).__name__)
+        raise PlantaoUnavailable from err
+    return granted is True
 
 
 # ── Time (the app's heartbeats) ───────────────────────────────────────────────────────────────────────

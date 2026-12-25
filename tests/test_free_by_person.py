@@ -54,7 +54,7 @@ SAME_PERSON = ["ana@gmail.com", "Ana@Gmail.com", "ana+plantao@gmail.com", "a.n.a
 @pytest.mark.parametrize("email", SAME_PERSON)
 def test_another_account_of_the_same_person_gets_no_free_plantao(client, mock_transport, email):
     calls = []
-    people = {_key("ana@gmail.com"): {"seconds": 120, "lessons": []}}
+    people = {_key("ana@gmail.com"): {"seconds": 300, "lessons": []}}
     mock_transport(_session_backend(people=people, calls=calls))
     res = _start(client, _as(email))
     assert res.status_code == 403
@@ -70,17 +70,17 @@ def test_another_account_of_the_same_person_gets_no_free_plantao(client, mock_tr
 def test_another_person_keeps_the_free_minutes(client, mock_transport, email, spent_by):
     # Dots count outside Gmail: a.na@outlook.com is not ana@outlook.com.
     calls = []
-    mock_transport(_session_backend(people={_key(spent_by): {"seconds": 120, "lessons": []}}, calls=calls))
+    mock_transport(_session_backend(people={_key(spent_by): {"seconds": 300, "lessons": []}}, calls=calls))
     assert _start(client, _as(email)).status_code == 200
     assert _kinds(calls) == ["moderation", "openai"]
 
 
 def test_the_free_minutes_spent_count_for_the_person(client, mock_transport):
     people = {}
-    mock_transport(_session_backend(people=people, free_consumed=30))
+    mock_transport(_session_backend(people=people, free_consumed=210))
     assert _start(client, _as("ana+um@gmail.com")).status_code == 200
-    # 90 s left on that account were reserved, and the person has now spent the whole 120.
-    assert people == {_key("ana@gmail.com"): {"seconds": 120, "lessons": []}}
+    # 90 s left on that account were reserved, and the person has now spent the whole 300.
+    assert people == {_key("ana@gmail.com"): {"seconds": 300, "lessons": []}}
     # Another account of the person, with no free seconds spent on it.
     mock_transport(_session_backend(people=people))
     other = client.get("/api/plantao/context", headers=_as("a.n.a@gmail.com"))
@@ -92,13 +92,13 @@ def test_a_recreated_account_sees_the_person_s_spent_minutes(client, mock_transp
     # The deleted account's rows went with it; the person's row has no link to any account and stays.
     mock_transport(_session_backend(people={_key("ana@gmail.com"): {"seconds": 75, "lessons": []}}))
     ctx = client.get("/api/plantao/context", headers=_as("ana@gmail.com"))
-    assert ctx.json()["freeSecondsRemaining"] == 45
+    assert ctx.json()["freeSecondsRemaining"] == 225
 
 
 def test_an_account_s_own_old_spending_still_counts(client, mock_transport):
     # Spent before the registry existed: on the account's row only.
     calls = []
-    mock_transport(_session_backend(people={}, free_consumed=120, calls=calls))
+    mock_transport(_session_backend(people={}, free_consumed=300, calls=calls))
     res = _start(client, _as("ana@gmail.com"))
     assert res.status_code == 403
     assert calls == []
@@ -164,19 +164,19 @@ def _exempt(monkeypatch, ids: str):
 def test_an_exempt_account_is_its_own_person_for_the_plantao(client, mock_transport, monkeypatch):
     # The review accounts are "+" addresses of the owner's Gmail: without the exemption they share his free minutes.
     _exempt(monkeypatch, f" other-id , {USER_ID.upper()} ")
-    people = {_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []}}
+    people = {_key("jhonyjss@gmail.com"): {"seconds": 300, "lessons": []}}
     calls = []
     mock_transport(_session_backend(people=people, calls=calls))
     assert _start(client, _as("jhony.jss+appreview2@gmail.com")).status_code == 200
     assert _kinds(calls) == ["moderation", "openai"]
-    assert people == {_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []},
-                      _account_key(USER_ID): {"seconds": 120, "lessons": []}}
+    assert people == {_key("jhonyjss@gmail.com"): {"seconds": 300, "lessons": []},
+                      _account_key(USER_ID): {"seconds": 300, "lessons": []}}
 
 
 def test_an_account_off_the_exemption_list_still_shares_the_person(client, mock_transport, monkeypatch):
     _exempt(monkeypatch, "00000000-0000-0000-0000-0000000000aa")
     calls = []
-    mock_transport(_session_backend(people={_key("jhonyjss@gmail.com"): {"seconds": 120, "lessons": []}}, calls=calls))
+    mock_transport(_session_backend(people={_key("jhonyjss@gmail.com"): {"seconds": 300, "lessons": []}}, calls=calls))
     res = _start(client, _as("jhony.jss+appreview2@gmail.com"))
     assert res.status_code == 403
     assert calls == []

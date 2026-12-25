@@ -28,7 +28,7 @@ from tests.test_plantao_tracking import _row, _start, _with_table
 
 NOW = datetime(2026, 12, 11, 15, 0, 0, tzinfo=UTC)
 RESERVE_RPC = "/rpc/reserve_plantao_free_seconds"
-# The free account of these tests has spent 30 of its 120 free seconds: its Plantão reserves the 90 left.
+# The free account of these tests has spent 210 of its 300 free seconds: its Plantão reserves the 90 left.
 RESERVED = {SESSION_ID: {"seconds": 90, "reserved_at": NOW.isoformat()}}
 
 
@@ -72,7 +72,7 @@ def _free_left(client, headers) -> int:
 
 def test_a_free_plantao_reserves_its_minutes_and_leaves_its_row(client, auth_headers, mock_transport, at):
     rows, held = [], {}
-    mock_transport(_with_table(rows, _session_backend(free_consumed=30, reservations=held)))
+    mock_transport(_with_table(rows, _session_backend(free_consumed=210, reservations=held)))
     assert _start(client, auth_headers).status_code == 200
     assert held == RESERVED
     assert rows == [_row()]
@@ -83,7 +83,7 @@ def test_a_free_retomada_on_another_provider_reserves_nothing_more_and_only_upda
     client, auth_headers, mock_transport, at, gemini_on,
 ):
     rows, held, calls, reserves = [], {}, [], []
-    backend = _gemini_backend(calls, plan_level=None, free_consumed=30, reservations=held)
+    backend = _gemini_backend(calls, plan_level=None, free_consumed=210, reservations=held)
     mock_transport(_with_table(rows, _counting(backend, reserves, RESERVE_RPC)))
     first = _start(client, auth_headers, providers=["openai", "gemini"])
     assert first.json()["provider"] == "gemini"
@@ -102,7 +102,7 @@ def test_a_free_plantao_whose_gemini_fails_reserves_once_and_is_traced_as_openai
 ):
     rows, held, calls, reserves = [], {}, [], []
     google_down = lambda request: httpx.Response(500, json={"error": {"message": "down"}})  # noqa: E731
-    backend = _gemini_backend(calls, google=google_down, plan_level=None, free_consumed=30, reservations=held)
+    backend = _gemini_backend(calls, google=google_down, plan_level=None, free_consumed=210, reservations=held)
     mock_transport(_with_table(rows, _counting(backend, reserves, RESERVE_RPC)))
     res = _start(client, auth_headers, providers=["openai", "gemini"])
     assert res.status_code == 200
@@ -126,7 +126,7 @@ def test_a_refused_topic_of_a_free_account_reserves_nothing_and_leaves_no_row(
     client, auth_headers, mock_transport, at, account, status, code,
 ):
     rows, held, reserves = [], {}, []
-    backend = _session_backend(free_consumed=30, reservations=held, **account)
+    backend = _session_backend(free_consumed=210, reservations=held, **account)
     mock_transport(_with_table(rows, _counting(backend, reserves, RESERVE_RPC)))
     res = _start(client, auth_headers, topic="quero sumir")
     assert res.status_code == status
@@ -139,7 +139,7 @@ def test_a_refused_topic_of_a_free_account_reserves_nothing_and_leaves_no_row(
 
 def test_another_account_of_a_person_without_free_minutes_leaves_no_row(client, mock_transport, at):
     rows, held, reserves = [], {}, []
-    people = {_key("ana@gmail.com"): {"seconds": 120, "lessons": []}}
+    people = {_key("ana@gmail.com"): {"seconds": 300, "lessons": []}}
     backend = _session_backend(people=people, reservations=held)
     mock_transport(_with_table(rows, _counting(backend, reserves, RESERVE_RPC)))
     res = _start(client, _as("a.na+plantao@gmail.com"))
@@ -153,7 +153,7 @@ def test_free_minutes_lost_to_another_session_meanwhile_leave_no_row(client, aut
     # Read 90 s left, but another session of the account reserved them before this one wrote: the minted secret is
     # never handed out, so this Plantão never opened.
     rows, held = [], {}
-    mock_transport(_with_table(rows, _session_backend(free_consumed=30, reservations=held, rival_takes=90)))
+    mock_transport(_with_table(rows, _session_backend(free_consumed=210, reservations=held, rival_takes=90)))
     res = _start(client, auth_headers)
     assert res.status_code == 403
     assert res.json()["detail"]["code"] == "plantao_free_minutes_exhausted"
@@ -162,7 +162,7 @@ def test_free_minutes_lost_to_another_session_meanwhile_leave_no_row(client, aut
 
 def test_a_reservation_that_cannot_be_kept_leaves_no_row(client, auth_headers, mock_transport, at):
     rows = []
-    rest = _session_backend(free_consumed=30, reservations={})
+    rest = _session_backend(free_consumed=210, reservations={})
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith(RESERVE_RPC):
@@ -187,7 +187,7 @@ def test_an_admin_without_a_person_key_opens_a_traced_plantao_and_keeps_its_summ
     monkeypatch.setenv("PERK_IDENTITY_SECRET", "")
     get_settings.cache_clear()
     rows, store, held, registry, reserves = [], [], {}, [], []
-    backend = _summary_backend(store, played={}, role="admin", free_consumed=120, reservations=held)
+    backend = _summary_backend(store, played={}, role="admin", free_consumed=300, reservations=held)
     backend = _counting(_counting(backend, registry, "free_perks_by_person"), reserves, RESERVE_RPC)
     mock_transport(_with_table(rows, backend))
     assert _start(client, auth_headers).status_code == 200

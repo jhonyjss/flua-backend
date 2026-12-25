@@ -85,7 +85,7 @@ async def _guard_guided_lesson(lesson_id: str, user: AuthUser, *, claim: bool = 
 
 PLANTAO_FREE_SPENT = {
     "code": "plantao_free_minutes_exhausted",
-    "message": "Seus 2 minutos grátis do Plantão acabaram.",
+    "message": "Seus minutos grátis do Plantão acabaram.",
 }
 
 LESSON_FOR_SUBSCRIBERS = {
@@ -170,14 +170,20 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
 
 async def _reserve_plantao(body: RealtimeSessionRequest, user: AuthUser, budget: plantao.Budget) -> None:
     """A free session's first opening spends its free minutes now, after the provider answered: a provider
-    failure costs none. Lost to another session meanwhile: 403, and the minted secret is never handed out."""
-    if budget.kind != "free" or budget.resumed:
+    failure costs none. Any other opening of it (a Retomada, or the reserve on OpenAI) takes one of the
+    reservation's credentials. Minutes lost to another session meanwhile, or no credential left: 403, and the
+    minted secret is never handed out."""
+    if budget.kind != "free":
         return
+    session_id = str(body.plantao.sessionId)
     try:
-        reserved = await plantao.reserve_free(user.id, str(body.plantao.sessionId), budget.seconds or 0, user.email)
+        held = budget if budget.resumed else await plantao.reserve_free(
+            user.id, session_id, budget.seconds or 0, user.email,
+        )
+        granted = held is not None and (not held.resumed or await plantao.take_free_credential(user.id, session_id))
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
-    if reserved is None:
+    if not granted:
         raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
 
 
@@ -212,10 +218,13 @@ async def create_session(
     budget = await _guard_plantao(body, user) if body.mode == "plantao" else None
     if budget:
         balance = budget.seconds
+    connect_within = min(plantao.FREE_CONNECT_SECONDS, budget.seconds) if budget and budget.kind == "free" else None
     record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
     try:
         relay = budget is not None and budget.kind == "wallet"
-        result, fallback_reason = await _mint_voice(body, user, balance, free_lesson, relay=relay)
+        result, fallback_reason = await _mint_voice(
+            body, user, balance, free_lesson, relay=relay, connect_within=connect_within,
+        )
         if relay:
             if not result.get("clientSecret") or not budget.attempt_id:
                 raise HTTPException(502, plantao.UNAVAILABLE)
@@ -260,6 +269,7 @@ async def _record_session(user: AuthUser, body: RealtimeSessionRequest, result: 
 
 async def _mint_voice(
     body: RealtimeSessionRequest, user: AuthUser, balance: int | None, free_lesson: bool, *, relay: bool,
+    connect_within: int | None,
 ) -> tuple[dict, str | None]:
     # Access and time are checked above, before the provider: Gemini opens no gap in the plans.
     # Why a Plantão opens on OpenAI instead of Gemini (ADR 0005); None when it was no reserve.
@@ -271,7 +281,9 @@ async def _mint_voice(
         if realtime.choose_provider(_with_gemini(body), user) == "gemini":
             fallback_reason = "client"
             _log_reserve(fallback_reason, None)
-        result = await realtime.create_session(body, user=user, balance_seconds=balance)
+        result = await realtime.create_session(
+            body, user=user, balance_seconds=balance, connect_within=connect_within,
+        )
     elif realtime.choose_provider(body, user) == "gemini":
         try:
             result = await gemini_live.create_session(body, user, balance, relay=relay)
@@ -281,9 +293,13 @@ async def _mint_voice(
             # ADR 0004: the Plantão opens on OpenAI. The switch happens here, at the opening, never mid-session.
             fallback_reason = getattr(err, "reason", "upstream")
             _log_reserve(fallback_reason, getattr(err, "google_status", None))
-            result = await realtime.create_session(body, user=user, balance_seconds=balance)
+            result = await realtime.create_session(
+                body, user=user, balance_seconds=balance, connect_within=connect_within,
+            )
     else:
-        result = await realtime.create_session(body, user=user, mini=free_lesson, balance_seconds=balance)
+        result = await realtime.create_session(
+            body, user=user, mini=free_lesson, balance_seconds=balance, connect_within=connect_within,
+        )
     return result, fallback_reason
 
 
