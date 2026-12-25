@@ -141,9 +141,11 @@ async def context_with_history(
 _RESERVATIONS = "plantao_free_reservations"
 _RESERVE_FN = "reserve_plantao_free_seconds"
 _CREDENTIAL_FN = "take_plantao_free_credential"
-# Voice credentials one free reservation hands out, its first opening included (owner's decision, 2026-12-25): each
-# one can open its own paid session, and the server cannot cut a session on OpenAI.
+# Voice credentials one free reservation hands out, its first opening included (owner's decision, 2026-12-25), and how
+# long one of them opens sessions on OpenAI: its secret is not single-use, as Gemini's token is, and the server cannot
+# cut a session opened with it. Together they narrow the abuse; only the media relay (plantao_media) ends it.
 FREE_CREDENTIALS = 10
+FREE_CONNECT_SECONDS = 60
 
 
 @dataclass(frozen=True)

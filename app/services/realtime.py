@@ -309,9 +309,11 @@ def session_config(
 
 async def create_session(
     req: RealtimeSessionRequest, user: AuthUser | None = None, *, mini: bool = False, balance_seconds: int | None = None,
+    connect_within: int | None = None,
 ) -> dict:
     """Create the ephemeral client secret; returns {clientSecret, model, instructions, goalTool, promptVersion}.
-    `mini`: the mini model whatever the level (model_for)."""
+    `mini`: the mini model whatever the level (model_for). `connect_within`: the seconds the secret opens sessions
+    for, outside the wallet (None: OpenAI's own 600)."""
     settings = get_settings()
     # Flua's memory of recent mistakes; the guided lesson follows the app's script and skips it, and the Plantão
     # reads its own summaries instead.
@@ -334,6 +336,8 @@ async def create_session(
     config = session_config(req, user, instructions, mini=mini)
     payload = {"session": config}
     window = plantao_wallet.connection_window(req, balance_seconds)
+    if window is None:
+        window = connect_within
     if window is not None:
         # OpenAI's minimum is 10 s. Expiry blocks new calls only. Active WebRTC needs a separate hangup.
         payload["expires_after"] = {"anchor": "created_at", "seconds": max(10, window)}

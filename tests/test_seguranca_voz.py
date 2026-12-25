@@ -172,6 +172,49 @@ def test_a_subscriber_reconnects_more_than_ten_times(client, auth_headers, mock_
     assert [_start(client, auth_headers).status_code for _ in range(12)] == [200] * 12
 
 
+@pytest.mark.parametrize(("consumed", "seconds"), [(0, 60), (210, 60), (255, 45), (295, 10)])
+def test_a_free_openai_credential_opens_sessions_for_a_minute_at_most(
+    client, auth_headers, mock_transport, at, consumed, seconds,
+):
+    # OpenAI's secret is not single-use: it opens sessions until it expires (600 s when not told). One minute, as on
+    # Gemini, or the free time left when it is less; 10 s is OpenAI's minimum.
+    calls = []
+    mock_transport(_session_backend(free_consumed=consumed, reservations={}, calls=calls))
+    assert _start(client, auth_headers).status_code == 200
+    assert dict(calls)["openai"]["expires_after"] == {"anchor": "created_at", "seconds": seconds}
+
+
+def test_a_free_retomada_s_openai_credential_ends_with_the_reservation(client, auth_headers, mock_transport, at):
+    calls = []
+    mock_transport(_session_backend(free_consumed=210, reservations={}, calls=calls))
+    assert _start(client, auth_headers).status_code == 200
+    at(50)  # 40 s of the 90 reserved are left
+    assert _start(client, auth_headers).status_code == 200
+    assert calls[-1][0] == "openai"
+    assert calls[-1][1]["expires_after"] == {"anchor": "created_at", "seconds": 40}
+
+
+@pytest.mark.parametrize("route", ["google-failed", "app-reserve"])
+def test_the_reserve_on_openai_has_the_same_short_credential(client, auth_headers, mock_transport, at, gemini, route):
+    calls = []
+    rest = _session_backend(free_consumed=0, reservations={}, calls=calls)
+    mock_transport(_with_google(rest, calls, google=lambda _: httpx.Response(429)))
+    form = _plantao(openaiOnly=True) if route == "app-reserve" else _plantao()
+    providers = ["openai"] if route == "app-reserve" else ["openai", "gemini"]
+    body = {"mode": "plantao", "studentName": "Jhony", "voice": "marin", "plantao": form, "voiceProviders": providers}
+    res = client.post("/api/realtime/session", json=body, headers=auth_headers)
+    assert res.status_code == 200 and res.json()["provider"] == "openai"
+    assert ("google" in _kinds(calls)) == (route == "google-failed")
+    assert dict(calls)["openai"]["expires_after"] == {"anchor": "created_at", "seconds": 60}
+
+
+def test_a_subscriber_s_openai_credential_keeps_openai_s_own_lifetime(client, auth_headers, mock_transport, at):
+    calls = []
+    mock_transport(_session_backend(plan_level="pro_monthly", calls=calls))
+    assert _start(client, auth_headers).status_code == 200
+    assert "expires_after" not in dict(calls)["openai"]
+
+
 def test_a_failed_mint_keeps_the_free_minutes(client, auth_headers, mock_transport, at):
     held = {}
     rest = _session_backend(free_consumed=210, reservations=held)
