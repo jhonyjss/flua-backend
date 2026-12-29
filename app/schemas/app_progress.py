@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 # route_event: one event of "Rotas com a Flua" (flueai-app docs/rotas/02-progresso-e-fala-no-backend.md).
 SessionKind = Literal["lesson", "checkpoint", "review", "practice", "voice_lesson", "route_event"]
@@ -72,6 +72,15 @@ class RouteTrackState(TrackState):
 class Tracks(BaseModel):
     fundamentals: TrackState
     travel: RouteTrackState
+    # Only for an app that studies Spanish: for every other one the answer has no such key.
+    spanish: TrackState | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_absent_track(self, handler: SerializerFunctionWrapHandler) -> dict:
+        data = handler(self)
+        if self.spanish is None:
+            data.pop("spanish", None)
+        return data
 
 
 class Summary(BaseModel):

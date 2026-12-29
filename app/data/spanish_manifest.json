@@ -1,0 +1,27 @@
+{
+  "contentVersion": "es-1",
+  "track": "spanish",
+  "activities": [
+    {
+      "id": "es-fund-u1-l1",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u1-l1-e1",
+        "es-fund-u1-l1-e2",
+        "es-fund-u1-l1-e3",
+        "es-fund-u1-l1-e4",
+        "es-fund-u1-l1-e5",
+        "es-fund-u1-l1-e6",
+        "es-fund-u1-l1-e7",
+        "es-fund-u1-l1-e8"
+      ],
+      "concepts": [
+        "es-c-hola",
+        "es-c-me-llamo",
+        "es-c-adios",
+        "es-c-como-te-llamas",
+        "es-c-mucho-gusto"
+      ]
+    }
+  ]
+}
