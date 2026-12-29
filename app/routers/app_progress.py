@@ -1,4 +1,6 @@
 """The app's progress routes (flueai-app docs/backend-contract.md, 3.1, 3.3, 3.4)."""
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path, Query
 
 from app.core.auth import AuthUser, get_current_user
@@ -13,10 +15,15 @@ from app.services import app_progress
 
 router = APIRouter(prefix="/api/users/me", tags=["app-progress"])
 
+# The course on the screen. An app without Spanish does not send it, and gets the answer it always got.
+TargetLanguage = Literal["en", "es", "pt"]
+
 
 @router.get("/summary", response_model=Summary)
-async def get_summary(user: AuthUser = Depends(get_current_user)) -> Summary:
-    return await app_progress.summary(user.id)
+async def get_summary(
+    targetLanguage: TargetLanguage = "en", user: AuthUser = Depends(get_current_user),
+) -> Summary:
+    return await app_progress.summary(user.id, app_progress.trail_for(targetLanguage))
 
 
 @router.put("/sessions/{session_id}/result", response_model=SessionResult)
@@ -31,6 +38,8 @@ async def finish_session(
 
 @router.get("/concepts/due", response_model=list[DueConcept])
 async def concepts_due(
-    limit: int = Query(10, ge=1, le=50), user: AuthUser = Depends(get_current_user),
+    limit: int = Query(10, ge=1, le=50),
+    targetLanguage: TargetLanguage = "en",
+    user: AuthUser = Depends(get_current_user),
 ) -> list[DueConcept]:
-    return await app_progress.due_concepts(user.id, limit)
+    return await app_progress.due_concepts(user.id, limit, app_progress.trail_for(targetLanguage))

@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     # The exact Authorization header value set on the RevenueCat webhook (e.g. "Bearer <random>").
     revenuecat_webhook_auth: str = ""
 
+    # The Spanish course: off, no account can choose it (services/user_data.py). Results already made are
+    # always saved.
+    spanish_enabled: bool = False
+
     # Plantão wallet v1 and sales are separate rollouts. Keeping sales off must
     # not block already purchased minutes or the delivery of refunds.
     plantao_media_key: str = Field("", repr=False)
@@ -133,7 +137,7 @@ class Settings(BaseSettings):
     ga4_service_account_json: str = ""
 
     @field_validator("first_conversation_enabled", "gemini_plantao_all", "plantao_wallet_enabled", "plantao_packs_enabled",
-                     "plantao_packs_120_enabled", mode="before")
+                     "plantao_packs_120_enabled", "spanish_enabled", mode="before")
     @classmethod
     def _empty_is_off(cls, value: object) -> object:
         """A blank GEMINI_PLANTAO_ALL (empty secret or .env line) is off, not a startup error."""

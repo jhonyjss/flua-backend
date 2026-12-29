@@ -11,6 +11,9 @@ Ported queries:
 All queries are filtered by the *authenticated* user id (service-role key
 bypasses RLS, so the filter is the security boundary).
 """
+from fastapi import HTTPException
+
+from app.core.config import get_settings
 from app.schemas.users import (
     DashboardStats,
     RecentSession,
@@ -67,6 +70,10 @@ def build_profile_update(body: UpdateProfileRequest) -> dict:
 
 
 async def update_profile(user_id: str, body: UpdateProfileRequest) -> UserProfile | None:
+    if body.targetLanguage == "es" and not get_settings().spanish_enabled:
+        raise HTTPException(409, {
+            "code": "course_unavailable", "message": "O curso de espanhol ainda não está disponível.",
+        })
     values = build_profile_update(body)
     if values:
         await db.update("profiles", {"id": user_id}, values)
