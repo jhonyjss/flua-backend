@@ -458,6 +458,7 @@ def test_typical_brazilian_errors_are_corrected_in_the_final_review(
     "Small correction. Say 'I work as a full stack engineer'. Try saying it again.",
     "Small correction. You said 'like full stack engineer'. Say 'as a full stack engineer'. Try saying it again.",
     "Almost! We say: I work as a full stack engineer. Try saying it again.",
+    "Almost! We say: as a full stack engineer. Try saying it again.",
 ])
 def test_what_flua_taught_counts_however_she_and_the_model_put_it(client, auth_headers, mock_transport, source, reply):
     said, natural = "I work like full stack engineer.", "I work as a full stack engineer."
@@ -470,6 +471,8 @@ def test_what_flua_taught_counts_however_she_and_the_model_put_it(client, auth_h
     "Small correction. Let's talk about your work.",
     "Small correction. Say 'I work with computers'.",
     "What do you do as a hobby?",
+    "Small correction: not 'work as a full stack engineer'!",
+    "Small correction. Say 'I work'. Do you work as a full team?",
 ])
 def test_an_edit_flua_did_not_say_stays_out(client, auth_headers, mock_transport, reply):
     said, natural = "I work like full stack engineer.", "I work as a full stack engineer."
@@ -482,10 +485,36 @@ def test_an_edit_flua_did_not_say_stays_out(client, auth_headers, mock_transport
     ("I have 30 years old.", "I am 40 years old.", "am 40"),
     ("I like my job.", "I don't like my job.", "don't"),
     ("Alice go to work.", "Alice goes to work.", "goes"),
+    ("My sister June live here.", "My sister June lives here.", "lives"),
+    ("There is a big problem here.", "It is a big problem here.", "it"),
+    ("It is good for me.", "There is good for me.", "there"),
+    ("I need it for work.", "I need for work.", "need for"),
+    ("I put it in the car.", "I put there in the car.", "there"),
+    ("I was born in 12 05 85.", "I was born on 12 05 85.", "on"),
+    ("I live in the street 45 apartment 12.", "I live on the street 45 apartment 12.", "on"),
 ])
 def test_the_wider_review_still_keeps_people_numbers_and_meaning(client, auth_headers, mock_transport, said, natural, target):
     turns = [{"speaker": "learner", "text": said}, TURNS[2]]
     assert _naturals(client, auth_headers, mock_transport, _item(said, natural, target), turns) == []
+
+
+@pytest.mark.parametrize(("said", "natural", "reply"), [
+    ("I don't like black coffee.", "I like black coffee.", "Did you say I like black coffee?"),
+    ("I don't like black coffee.", "I like black coffee.", "Interesting! Say I like black coffee."),
+    ("He is a good friend.", "She is a good friend.", "Say she is a good friend."),
+    ("I have 30 years of work.", "I have 40 years of work.", "Oh, say I have 40 years of work."),
+    ("I live near the beach.", "I live near the school.", "Did you say I live near the school?"),
+    ("I like my new job.", "My boss is nice.", "Say my boss is nice."),
+    ("I work as a waiter.", "I work like a waiter.", "Almost! We don't say 'I work like a waiter'."),
+    ("I agree with you.", "I am agree with you.", "Yes! Never say 'I am agree with you'."),
+    ("I love my dog.", "I love my cat too.", "What did you say? I love my cat too!"),
+    ("I go to school with my brother.", "I go to school with my friend.",
+     "Small correction: say 'I went'. Did your sister go with my friend?"),
+])
+def test_a_phrase_flua_did_not_teach_is_not_a_correction(client, auth_headers, mock_transport, said, natural, reply):
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    target = "am agree" if "agree" in natural else natural.lower().rstrip(".")
+    assert _naturals(client, auth_headers, mock_transport, _item(said, natural, target, source="spoken"), turns) == []
 
 
 @pytest.mark.parametrize("tip", [
@@ -518,4 +547,11 @@ def test_a_discarded_assessment_logs_why_without_the_conversation(client, auth_h
     assert _request(client, auth_headers, turns=turns).json() == SUMMARY
     line = next(r.getMessage() for r in caplog.records if "plantao assessment:" in r.getMessage())
     assert "shown=False" in line and "proposed=1" in line and "kept=0" in line and "unsupported_edit" in line
-    assert "movies" not in caplog.text
+    assert SESSION in line and "movies" not in caplog.text
+
+
+def test_a_malformed_assessment_is_logged(client, auth_headers, mock_transport, caplog):
+    caplog.set_level("INFO")
+    _install(mock_transport, card={"corrections": []})
+    assert _request(client, auth_headers, turns=[TURNS[2], TURNS[2]]).json() == SUMMARY
+    assert "refused=malformed" in caplog.text

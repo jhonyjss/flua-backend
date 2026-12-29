@@ -114,7 +114,7 @@ def _contains(sentence: str, fragment: str) -> bool:
 
 # The summary model can propose a correction that wasn't heard. Accept one conservative edit
 # in a learner's sentence, never a new TTS script. Applies regardless of the chosen mode.
-_TOKEN = r"(?:[A-Za-z]+(?:['’][A-Za-z]+)*|\d{1,2})"  # A caption writes "30 years"; longer numbers stay out.
+_TOKEN = r"(?:[A-Za-z]+(?:['’][A-Za-z]+)*|\d{1,2}(?= (?:years?|months?|weeks?|days?|hours?|minutes?)\b))"  # "30 years", never a code or a date.
 _SENTENCE = re.compile(rf"{_TOKEN}(?:,? {_TOKEN})*[.!?]?")
 _PERSONAL = re.compile(
     r"\b(?:phone|address|password|passcode|secret|email|card|passport|number|account|pin|ssn|"
@@ -138,14 +138,16 @@ _STARTS = frozenset({
 })
 _CAPITALIZED = frozenset({
     "i", "i'm", "i've", "i'll", "i'd", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
-    "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
-    "november", "december", "english", "portuguese", "brazil", "brazilian",
+    "sunday", "january", "february", "july", "september", "october", "november", "december", "english", "portuguese", "brazil", "brazilian",
 })
 _NEGATION = re.compile(r"\b(?:not|never|no|nothing|nobody|none|neither|without|\w+n't)\b")
 _GRAMMAR_WORDS = frozenset({
     "am", "is", "are", "was", "were", "be", "have", "has", "had", "do", "does", "did", "to", "of", "at",
-    "on", "by", "in", "with", "for", "the", "a", "an", "it", "there",
+    "on", "by", "in", "with", "for", "the", "a", "an",
 })
+# Portuguese drops the subject ("Is very good"): these are only ever added, and only before the verb be.
+_DROPPED_SUBJECT = frozenset({"it", "there"})
+_BE = frozenset({"am", "is", "are", "was", "were"})
 # Compared in full, "sometimes is" and "sometimes it's" differ by one grammar word, and "he's" is never "she's".
 _CONTRACTIONS = {"'m": " am", "'re": " are", "'s": " is", "n't": " not"}
 _CONTRACTION = re.compile(r"(?<=\bi)'m\b|(?<=\w)'re\b|"
@@ -205,6 +207,8 @@ def _regular_forms(word: str) -> set[str]:
 
 
 def _supported_edit(before: list[str], after: list[str], context: list[str]) -> bool:
+    if not before and after and after[0] in _DROPPED_SUBJECT and _BE.intersection([*after, *context][1:2]):
+        after = after[1:]
     old = [word for word in before if word not in _GRAMMAR_WORDS]
     new = [word for word in after if word not in _GRAMMAR_WORDS]
     if not old and not new:
@@ -265,9 +269,37 @@ def _span(old: list[str], new: list[str]) -> tuple[int, int]:
     return prefix, suffix
 
 
+# Who and how many: never changed by a phrase Flua did not announce as a correction.
+_WHO = frozenset({
+    "i", "you", "he", "she", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "our", "their",
+    "eu", "tu", "você", "ele", "ela", "nós", "vocês", "eles", "elas", "meu", "minha", "seu", "sua",
+})
+# What comes right after a teaching cue, up to the end of the sentence or of the quote. The lookahead leaves the
+# next cue readable ("correction: say 'x'").
+_LESSON = re.compile(
+    r"""\b(?:say|saying|use|diga|dizemos|the correct way is|correction:|fix:|correção:|ajuste:)"""
+    r"""(?=[:,]?\s*["“'‘]?((?:[^.?!"“”'‘’]|(?<=\w)['’](?=\w))+))""", re.IGNORECASE,
+)
+# "Nunca diga", "we don't say", "did you say", "you say", "to say".
+_NOT_A_LESSON = re.compile(r"(?:\bnot|n['’]t|\bnever|\bnão|\bnunca|\byou|\bto|\binstead of)\s+$", re.IGNORECASE)
+
+
+_WARNING = re.compile(r"(?:\bnot|n['’]t|\bnever|\bnão|\bnunca)\s+$", re.IGNORECASE)
+
+
+def _warned_against(reply: str, natural: str) -> bool:
+    """She quoted it as the wrong form ("nunca diga 'eu vai'")."""
+    return any(_contains(_words(cue[1]), natural)
+               for cue in _LESSON.finditer(reply) if _WARNING.search(reply[:cue.start()]))
+
+
+def _lessons(reply: str) -> list[str]:
+    return [_words(cue[1]) for cue in _LESSON.finditer(reply) if not _NOT_A_LESSON.search(reply[:cue.start()])]
+
+
 def _heard_edit(line: str, reply: str, draft: CorrectionDraft, said: str, natural: str, language: str) -> bool:
-    """Flua announced a correction and said only the part that changes ("say 'as a full stack engineer'"); the
-    model wrote the learner's whole sentence with it. The changed words must be hers, next to a word they keep."""
+    """Flua taught the change, whole or only the part that changes ("say 'as a full stack engineer'"), and the model
+    wrote the learner's sentence with it. The changed words must be in what she taught, next to a word they keep."""
     sentence, negation = (_PT_SENTENCE, _PT_NEGATION) if language == "pt" else (_SENTENCE, _NEGATION)
     if (_private(line) or not sentence.fullmatch(draft.said) or not sentence.fullmatch(draft.natural)
             or bool(negation.search(said)) != bool(negation.search(natural))):
@@ -275,20 +307,23 @@ def _heard_edit(line: str, reply: str, draft: CorrectionDraft, said: str, natura
     old, new = said.split(), natural.split()
     prefix, suffix = _span(old, new)
     end = len(new) - suffix
-    if prefix + suffix < 2 or end == prefix or max(len(old) - suffix, end) - prefix > 3:
+    before, after = old[prefix:len(old) - suffix], new[prefix:end]
+    if prefix + suffix < 2 or not after or max(len(before), len(after)) > 3:
         return False
-    return any(_contains(reply, " ".join(part)) for part in (
-        new[prefix - 1:end] if prefix else [], new[prefix:end + 1] if suffix else [],
-    ))
+    if {w for w in before if w in _WHO or w.isdigit()} != {w for w in after if w in _WHO or w.isdigit()}:
+        return False
+    parts = [new[prefix - 1:end] if prefix else [], new[prefix:end + 1] if suffix else []]
+    return any(_contains(lesson, " ".join(part)) for lesson in _lessons(reply) for part in parts)
 
 
 def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, language: str) -> bool:
+    too_long = max(len(said.split()), len(natural.split())) > 20
     said, natural = _full(said, language), _full(natural, language)
     starts, sentence, negation = ((_PT_STARTS, _PT_SENTENCE, _PT_NEGATION) if language == "pt"
                                   else (_STARTS, _SENTENCE, _NEGATION))
     old, new = said.split(), natural.split()
     if (not old or not new or old[0] not in starts or new[0] not in starts
-            or max(len(old), len(new)) > 20 or _private(line)):
+            or too_long or _private(line)):
         return False
     if not sentence.fullmatch(draft.said) or not sentence.fullmatch(draft.natural):
         return False
@@ -352,14 +387,6 @@ def _taught_word(reply: str, word: str) -> bool:
     ))
 
 
-_TAUGHT = r"(?:we say|you say|you can say|you should say|try saying|say|the correct way is|dizemos|use|diga)"
-
-
-def _taught_phrase(reply: str, natural: str) -> bool:
-    """She said the right phrase right after a teaching cue, without the word "correction"."""
-    return bool(re.search(rf"\b{_TAUGHT} {re.escape(natural)}(?= |$)", reply))
-
-
 def _clip(text: object) -> object:
     """The provider does not enforce the length it was asked for; a long tip must not cost the correction."""
     if not isinstance(text, str) or len(text.strip()) <= _TIP_CAP:
@@ -401,13 +428,12 @@ def _checked(
     def grounded(i: int) -> bool:
         reply = turns[i + 1].text if i + 1 < len(turns) and turns[i + 1].speaker == "flua" else ""
         heard = words[i + 1] if reply else ""
+        if _warned_against(reply, natural):
+            return False
         if single_word:
             return bool(_NOTE.search(reply)) and _contains(heard, natural) and _taught_word(reply, natural)
-        if _NOTE.search(reply) and (
-            _contains(heard, natural) or _heard_edit(turns[i].text, heard, draft, said, natural, language)
-        ):
-            return True
-        return (_taught_phrase(heard, natural)
+        return (bool(_NOTE.search(reply)) and _contains(heard, natural)
+                or _heard_edit(turns[i].text, reply, draft, said, natural, language)
                 or _safe_revision(turns[i].text, draft, said, natural, language))
 
     match = next((i for i in lines if grounded(i)), None)
@@ -423,8 +449,11 @@ def assess(
     raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
 ) -> PlantaoAssessment | None:
     """Check each quote or local edit against the request window. Discard bad examples individually."""
-    if not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list):
+    if (not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list)
+            or not raw["corrections"] and not {"highlight", "nextStep"} <= raw.keys()):
+        logger.info("plantao assessment: session=%s shown=False refused=malformed", session_id)
         return None
+    proposed = raw["corrections"][:3]
     next_step = _clip(raw.get("nextStep"))
     if not isinstance(next_step, str) or not next_step.strip() or _personal(next_step):
         next_step = None
@@ -435,7 +464,7 @@ def assess(
     corrections = []
     refused: Counter[str] = Counter()
     seen: set[str] = set()
-    for item in raw["corrections"][:3]:
+    for item in proposed:
         result = _checked(item, turns, words, learner, seen, language)
         if isinstance(result, str):
             refused[result] += 1
@@ -447,11 +476,11 @@ def assess(
         announced.discard(match)
         del learner[match]
     # Never report a clean session after discarding all its corrections, or one Flua made and the model left out.
-    shown = bool(corrections) or not (announced or raw["corrections"])
+    shown = bool(corrections) or not (announced or proposed)
     # Why a learner sees "Avaliação indisponível": counts and reasons only, never the phrases.
     logger.info(
-        "plantao assessment: shown=%s proposed=%s kept=%s announced_left=%s refused=%s",
-        shown, len(raw["corrections"]), len(corrections), len(announced),
+        "plantao assessment: session=%s shown=%s proposed=%s kept=%s announced_left=%s refused=%s",
+        session_id, shown, len(proposed), len(corrections), len(announced),
         ",".join(f"{reason}:{n}" for reason, n in sorted(refused.items())) or "-",
     )
     if not shown:
@@ -460,14 +489,14 @@ def assess(
     highlight = None
     if raw.get("highlight") is not None:
         try:
-            proposed = PlantaoHighlight.model_validate(
+            candidate = PlantaoHighlight.model_validate(
                 {**raw["highlight"], "tip": _clip(raw["highlight"].get("tip"))})
-            phrase = _words(proposed.phrase)
-            if (_safe_quote(proposed.phrase) and not _personal(proposed.tip)
+            phrase = _words(candidate.phrase)
+            if (_safe_quote(candidate.phrase) and not _personal(candidate.tip)
                     and any(turn.speaker == "learner" and _contains(words[i], phrase) for i, turn in enumerate(turns))
                     and not any(_contains(phrase, _words(item.said)) or _contains(_words(item.said), phrase)
                                 for item in corrections)):
-                highlight = proposed
+                highlight = candidate
         except (AttributeError, TypeError, ValidationError):
             pass
     if corrections:
