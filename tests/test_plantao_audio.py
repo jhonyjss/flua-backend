@@ -27,8 +27,6 @@ def test_uses_actual_voice(client, auth_headers, mock_transport, monkeypatch, pr
 
     def handler(request):
         requests.append(json.loads(request.content))
-        if provider == "openai":
-            return httpx.Response(200, content=WAV)
         return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [
             {"type": "audio", "data": base64.b64encode(WAV).decode()}
         ]}]})
@@ -41,13 +39,10 @@ def test_uses_actual_voice(client, auth_headers, mock_transport, monkeypatch, pr
     lookup.assert_awaited_once_with("plantao_sessions", {"user_id": USER, "session_id": SESSION})
     sent, = requests
     assert SESSION not in str(sent) and USER not in str(sent)
-    if provider == "gemini":
-        assert sent["input"][0]["content"][0]["text"] == PHRASE
-        assert sent["generation_config"]["speech_config"] == [{"voice": audio.get_settings().gemini_live_voice}]
-        assert sent["store"] is False
-    else:
-        assert sent["voice"] == "marin"
-        assert sent["input"] == PHRASE
+    # An OpenAI fallback session is voiced in Kore too: OpenAI's speech endpoint shuts down on 2027-01-06.
+    assert sent["input"][0]["content"][0]["text"] == PHRASE
+    assert sent["generation_config"]["speech_config"] == [{"voice": audio.get_settings().gemini_live_voice}]
+    assert sent["store"] is False
 
 
 def test_grant_scope_and_validation(client, auth_headers, monkeypatch):
