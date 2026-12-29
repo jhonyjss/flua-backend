@@ -6,9 +6,9 @@ in one transaction, idempotent per (user, session). This module validates the pa
 the content manifest, computes precision and builds the summary.
 
 Each trail has a manifest (app/data/*_manifest.json) generated from the app's content; regenerate it
-whenever that trail's content version changes, before that app version ships. The content version of a
-result says which trail it belongs to. The tables have no language: every Spanish id starts with "es-",
-and that prefix keeps one course's reviews out of the other's.
+whenever that trail's content changes, before that app version ships. "complete" says whether the whole
+course is written. The content version of a result says which trail it belongs to. The tables have no
+language: every Spanish id starts with "es-", and that prefix keeps one course's reviews out of the other's.
 """
 import json
 from datetime import UTC, date, datetime, timedelta
@@ -125,7 +125,9 @@ async def finish_session(user_id: str, session_id: str, request: SessionResultRe
             "p_first_try_correct": first_try_correct(request, ids),
             "p_main_total": len(ids),
             "p_order": [a["id"] for a in m["activities"]],
-            "p_kinds": [a["kind"] for a in m["activities"]],
+            # The function gives "fundamentals_complete" when every checkpoint listed here is passed. A course
+            # still being written ("complete": false) lists none, so its last unit so far does not earn it.
+            "p_kinds": [a["kind"] for a in m["activities"]] if m["complete"] else [],
             "p_concepts": activity["concepts"] if activity else [],
         })
     except HTTPException as err:
