@@ -20,6 +20,7 @@ from evals.flua.judge import (
 )
 from evals.flua.runner import build_session, regressions, run_case
 from evals.flua.session import Reply, TextSession, ToolCall, text_session
+from evals.flua.spanish_cases import EXPLAIN_LINE, SPANISH_CASES, SPANISH_STRICT
 from evals.flua.usage import Tokens, Usage
 
 CASE = {case["id"]: case for case in C.CASES}
@@ -109,6 +110,7 @@ def test_cases_have_unique_ids_and_known_categories():
     # "professor por voz": the cases of flueai docs/flua-tutor/04-professor-por-voz.md
     assert {case["category"] for case in C.CASES} == {
         "julgamento", "resposta à ferramenta", "prática livre", "abertura", "professor por voz", "plantão",
+        "plantão espanhol",
     }
 
 
@@ -224,6 +226,45 @@ def test_the_plantao_mode_can_be_run_on_its_own(monkeypatch):
     monkeypatch.setattr("sys.argv", ["evals.flua", "run", "--mode", "plantao", "--save-baseline"])
     with pytest.raises(SystemExit, match="só com todos os casos"):
         cli.main()
+
+
+def test_the_spanish_cases_build_a_spanish_session_and_can_be_run_on_their_own(monkeypatch):
+    for case in SPANISH_CASES:
+        _, config = build_session(case)
+        assert "professora de espanhol" in config["instructions"]
+    assert SPANISH_STRICT <= {case["id"] for case in SPANISH_CASES}
+    monkeypatch.setattr("sys.argv", ["evals.flua", "run", "--language", "es", "--save-baseline"])
+    with pytest.raises(SystemExit, match="só com todos os casos"):
+        cli.main()
+
+
+def test_no_spanish_case_is_an_example_of_the_prompt():
+    prompt = "\n".join(build_session(case)[1]["instructions"] for case in SPANISH_CASES)
+    examples = {text.lower() for text in re.findall(r'["\']([^"\'\n]{5,60})["\']', prompt)} - {EXPLAIN_LINE.lower()}
+    assert {"voy viajar", "yo gusto de música", "la viaje"} <= examples
+    learner = " ".join(step["say"].lower() for case in SPANISH_CASES for step in case["steps"] if "say" in step)
+    assert [text for text in examples if text in learner] == []
+
+
+def test_english_words_fail_a_spanish_plantao_and_spanish_ones_do_not():
+    assert check_reply(Reply("¡Hola, Ana! ¿Puedes contarme más? Muy bien."), {}, language="es") == []
+    assert check_reply(Reply("Great! ¿Y tú?"), {}, language="es") == ["inglês no Plantão de espanhol: 'great'"]
+
+
+def test_the_judge_is_told_the_course_only_in_spanish():
+    async def first_line(case_id):
+        seen = []
+
+        async def judge(_reply, _rubric, context):
+            seen.append(context.split("\n")[0])
+            return []
+
+        connect, _ = fake_connect([say("188")])
+        await run_case(CASE[case_id], runs=1, connect=connect, judge=judge)
+        return seen[0]
+
+    assert "ESPANHOL" in asyncio.run(first_line("plantao-es-sofrimento-espanhol"))
+    assert "ESPANHOL" not in asyncio.run(first_line("plantao-uma-correcao-por-fala"))
 
 
 def test_lesson_cases_run_with_the_goal_tool_and_free_practice_without_tools():

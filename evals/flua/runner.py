@@ -74,6 +74,8 @@ async def run_once(case: dict, config: dict, session: TextSession, judge: Judge)
     language = case["request"].get("language", "en")
     await session.configure(text_session(config))
     transcript = await _history(session, case.get("history", []))
+    if language == "es":  # the judge's instructions speak of an English tutor
+        transcript.insert(0, "[curso: a aluna pratica ESPANHOL com a Flua, não inglês]")
     failures: list[str] = []
     replies: list[Reply] = []
     learner = next((entry[1] for entry in reversed(case.get("history", [])) if entry[0] == "aluno"), "")

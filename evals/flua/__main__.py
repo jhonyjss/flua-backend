@@ -33,11 +33,12 @@ def _keys() -> str:
 
 async def _run(args: argparse.Namespace) -> int:
     api_key = _keys()
-    if args.save_baseline and (args.case or args.mode):
+    if args.save_baseline and (args.case or args.mode or args.language):
         sys.exit("--save-baseline só com todos os casos: um baseline parcial deixaria os outros sem conferência.")
     cases = [case for case in CASES
              if (not args.case or case["id"] in args.case)
-             and (not args.mode or case["request"]["mode"] == args.mode)]
+             and (not args.mode or case["request"]["mode"] == args.mode)
+             and (not args.language or case["request"].get("language", "en") == args.language)]
     if not cases:
         sys.exit("Nenhum caso com esses filtros.")
 
@@ -95,6 +96,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="roda os casos e compara com o baseline")
     run.add_argument("--mode", choices=["lesson", "guided_lesson", "free_practice", "plantao"])
+    run.add_argument("--language", choices=["en", "es"], help="só os casos do curso deste idioma")
     run.add_argument("--case", action="append", help="id do caso (repetível)")
     # The baseline's run count by default: results only compare at the same count.
     run.add_argument("--runs", type=int, default=json.loads(BASELINE.read_text())["runs"] if BASELINE.exists() else 5)

@@ -11,6 +11,8 @@ INTERNAL = ["fora_do_roteiro", "tentativa 1 de 2", "tentativa 2 de 2", "registra
 TOOL_MODE = ["parcial", "incorreto", "errado", "Correct!", "Correto!"]
 # Spanish in an English lesson (the prompt allows only Portuguese and English).
 SPANISH = ["¿", "¡", "cuéntame", "puedes", "vamos a ver", "muy bien", "hola"]
+# English in a Spanish Plantão, where it does not exist (whole words, none of them Spanish or Portuguese).
+ENGLISH = ["the", "you", "what", "your", "let's", "great", "sorry", "and", "is", "are", "with", "nice"]
 PLACEHOLDER = re.compile(r"\[[^\]]*\]|\{[^}]*\}|<nome>")
 
 # End of a sentence: punctuation, maybe a closing quote, then a space not followed by a dash (the EN — PT — EN
@@ -58,6 +60,8 @@ def check_reply(reply: Reply, expect: dict, *, language: str = "en", tool_mode: 
     if language == "en":
         failures += [f"espanhol na aula de inglês: {word!r}" for word in SPANISH
                      if _has(text, word) and not _has(learner, word)]
+    if language == "es":
+        failures += [f"inglês no Plantão de espanhol: {word!r}" for word in ENGLISH if _has(text, word)]
 
     count = len(sentences(text))
     if "max_sentences" in expect and count > expect["max_sentences"]:

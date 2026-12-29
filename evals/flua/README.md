@@ -71,6 +71,7 @@ python -m evals.flua run                      # todos os casos, 3 rodadas, compa
 python -m evals.flua run --mode lesson        # só um modo
 python -m evals.flua run --case aula-sim      # só um caso (repetível)
 python -m evals.flua run --save-baseline      # grava como baseline.json (só com todos os casos)
+python -m evals.flua run --language es --runs 10   # só o Plantão em espanhol
 python -m evals.flua audit                    # contradições e regras sem efeito em cada modo
 ```
 
@@ -78,6 +79,13 @@ O resultado vai para `results/` (fora do git). Com `baseline.json` presente, `ru
 se houver regressão. Rodada perdida por erro da API ou do juiz (crédito, limite, conexão caída)
 não conta como falha da Flua, mas impede gravar o baseline e comparar com ele: rode de novo.
 Antes de gastar com a voz, `run` confere se o juiz responde.
+
+## Plantão em espanhol (2026-12-29)
+
+Os casos estão em `spanish_cases.py` e **ainda não rodaram**: o gasto pede o OK do dono. Estimativa: cerca de US$ 1,30 por
+10 rodadas (18 casos, proporcional aos tokens de 16/12, preços de 29/12). Aceite, em 10 rodadas: 9 nos casos
+de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 7 nos outros. `checks.py` reprova palavra em inglês, e o
+juiz lê, na primeira linha do contexto, que o curso é de espanhol.
 
 ## Como funciona
 
