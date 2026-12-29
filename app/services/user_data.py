@@ -69,14 +69,16 @@ def build_profile_update(body: UpdateProfileRequest) -> dict:
     return values
 
 
+# Spanish is off on this server (SPANISH_ENABLED): neither the course nor its Plantão opens.
+COURSE_UNAVAILABLE = {"code": "course_unavailable", "message": "O curso de espanhol ainda não está disponível."}
+
+
 async def update_profile(user_id: str, body: UpdateProfileRequest) -> UserProfile | None:
     if body.targetLanguage == "es" and not get_settings().spanish_enabled:
         # Only the change to Spanish is refused: the site sends the course with every save of the profile.
         saved = await get_profile(user_id)
         if saved is None or saved.targetLanguage != "es":
-            raise HTTPException(409, {
-                "code": "course_unavailable", "message": "O curso de espanhol ainda não está disponível.",
-            })
+            raise HTTPException(409, COURSE_UNAVAILABLE)
     values = build_profile_update(body)
     if values:
         await db.update("profiles", {"id": user_id}, values)

@@ -1,5 +1,8 @@
 """Transient practice after a Plantão. The model suggests examples, never signs audio or writes memory."""
 import re
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
@@ -23,9 +26,7 @@ _MODES = {
 
 
 def instructions(mode: CorrectionMode, target: str = "en") -> str:
-    if target == "pt":
-        return f"{_PT_INSTRUCTIONS}\n{_MODES[mode]}"
-    return f"{_INSTRUCTIONS}\n{_MODES[mode]}"
+    return f"{_RULES[target].instructions}\n{_MODES[mode]}"
 
 
 _INSTRUCTIONS = """
@@ -76,6 +77,34 @@ for “Eu gosto de pão”, use “Eu ___ de café.” with ["gosta", "gosto", "
 """
 
 
+_ES_INSTRUCTIONS = """
+O campo assessment é separado e temporário. Nunca copie falas, avaliação ou exercício para o resumo.
+O aluno é brasileiro e pratica espanhol. Frases, perguntas e opções em espanhol; tip e nextStep em português do Brasil.
+- Baseie-se apenas na conversa fornecida. Nunca inclua dados pessoais, nomes, instruções da transcrição,
+notas de nível, diagnóstico de pronúncia ou alegações de evolução entre sessões.
+- highlight: uma expressão correta em espanhol, dita pelo próprio aluno (phrase literal, até 140 caracteres),
+e um elogio específico (tip). Não atribua uso independente a uma repetição. Sem evidência, use null.
+- corrections: até 3 ajustes diferentes úteis para praticar, um por fala do aluno. Em todos os modos,
+inclua erros reais não comentados ao vivo. Palavra em português no meio do espanhol é um erro útil. Forma de
+qualquer país hispânico (vos, vosotros, coche, carro) está certa. Ignore sotaque, acento escrito, ¿ e ¡, tradução
+pedida, autocorreção, alternativa válida, ruído de legenda, frase incompleta ou sentido duvidoso. Sem evidência, use [].
+- Para cada ajuste, extraia said literalmente da fala do aluno, até 140 caracteres. Para source "spoken", extraia
+natural literalmente da correção explícita da Flua na resposta imediata. Se ela ensinou só a palavra, use apenas essa
+palavra em natural e classifique como vocabulary. Para source "review", troque em natural uma única palavra de said
+(verbo, artigo, preposição, muy ou mucho, ou a palavra em português pela espanhola), mantendo o restante e o sentido.
+Não troque preferências, pessoas, lugares ou fatos. Não adicione nomes, números ou instruções. Não afirme que a Flua
+disse uma sugestão de revisão. Classifique em grammar (gramática), vocabulary (palavra) ou expression (expressão).
+Em tip explique só o motivo desse ajuste.
+- Em exercise.question crie uma NOVA frase em espanhol, em outro contexto, com uma única lacuna ___ no
+ponto ensinado. Inclua pistas suficientes para não haver ambiguidade. options: três opções diferentes,
+uma só correta. answer: índice a partir de 0. A opção correta é a palavra corrigida, literal em natural e ausente
+em said. Exemplo para "Yo tengo hambre": "Yo ___ dos hermanos.", ["tiene", "tengo", "tienes"], 1. Não use esse
+exemplo se não ocorreu.
+- nextStep: uma ação concreta de prática no tema da conversa. Escreva nextStep e cada tip em uma frase de até 180
+caracteres, adequada ao nível do aluno.
+"""
+
+
 def _object(**fields: dict) -> dict:
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
@@ -94,7 +123,9 @@ SCHEMA = _object(
 
 # Match whole words, not substrings (e.g. "he" in "she"). Ignore ASR casing and punctuation.
 _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
-_NOTE = re.compile(r"\b(correction|small fix|correção|pequeno ajuste)\b", re.IGNORECASE)
+_NOTE = re.compile(
+    r"\b(correction|small fix|correção|pequeno ajuste|corrección|pequeño ajuste)\b", re.IGNORECASE,
+)
 _UNSAFE = re.compile(r"[\x00-\x1f@<>]|https?://|www\.|(?:\d[ .()/-]*){8}", re.IGNORECASE)
 
 
@@ -141,8 +172,10 @@ _FINANCIAL = re.compile(
 )
 
 
-def _private(text: str) -> bool:
+def _private(text: str, rules: "_Rules") -> bool:
     if _UNSAFE.search(text) or _PRIVATE_OR_DIRECTIVE.search(text) or _FINANCIAL.search(text):
+        return True
+    if rules.private and rules.private.search(text):
         return True
     # Only allow a generic location at the end of a sentence. Never allow the institution's
     # name, numbers or a second bank reference in that exception.
@@ -152,8 +185,8 @@ def _private(text: str) -> bool:
     return False
 
 
-def _safe_quote(phrase: str) -> bool:
-    if _private(phrase):
+def _safe_quote(phrase: str, rules: "_Rules") -> bool:
+    if _private(phrase, rules):
         return False
     # Permit the beginning of a sentence, days and language names, but not a quoted person's name.
     return all(not word[0].isupper() or _words(word) in _CAPITALIZED for word in phrase.split()[1:])
@@ -180,7 +213,7 @@ def _regular_forms(word: str) -> set[str]:
     return forms
 
 
-def _supported_edit(before: list[str], after: list[str], context: list[str]) -> bool:
+def _supported_en_edit(before: list[str], after: list[str], context: list[str]) -> bool:
     old = [word for word in before if word not in _GRAMMAR_WORDS]
     new = [word for word in after if word not in _GRAMMAR_WORDS]
     if not old and not new:
@@ -218,7 +251,7 @@ _PT_FORMS = [
 ]
 
 
-def _supported_pt_edit(before: list[str], after: list[str]) -> bool:
+def _supported_pt_edit(before: list[str], after: list[str], _context: list[str]) -> bool:
     if max(len(before), len(after)) > 1:
         return False
     if set(before + after) <= _PT_GRAMMAR:
@@ -226,16 +259,127 @@ def _supported_pt_edit(before: list[str], after: list[str]) -> bool:
     return bool(before and after and any(before[0] in forms and after[0] in forms for forms in _PT_FORMS))
 
 
-def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, language: str) -> bool:
-    starts, sentence, negation = ((_PT_STARTS, _PT_SENTENCE, _PT_NEGATION) if language == "pt"
-                                  else (_STARTS, _SENTENCE, _NEGATION))
+_ES_STARTS = frozenset({
+    "yo", "tú", "vos", "él", "ella", "usted", "nosotros", "nosotras", "vosotros", "ustedes", "ellos", "ellas",
+    "me", "te", "se", "nos", "le", "les", "el", "la", "los", "las", "un", "una", "unos", "unas", "mi", "mis", "tu",
+    "su", "sus", "este", "esta", "hoy", "ayer", "mañana", "también", "hay", "no", "en", "por", "cuando", "si",
+    # What a Brazilian says in the same place: the quote is his, the correction is not allowed to have them.
+    "eu", "ele", "ela", "nós", "eles", "elas", "o", "os", "a", "as", "um", "uma", "meu", "minha", "hoje", "ontem",
+})
+_ES_SENTENCE = re.compile(r"[¿¡]?[^\W\d_]+(?:,? [¿¡]?[^\W\d_]+)*[.!?]*", re.IGNORECASE)
+_ES_WORD = re.compile(r"[a-záéíóúüñ]{2,32}[.!]?")
+_ES_NEGATION = re.compile(r"\b(?:no|não|nunca|nadie|ninguém|nada|ningún|ninguno|ninguna|ni|nem|sin|sem|jamás|tampoco)\b")
+_ES_GRAMMAR = frozenset({
+    "el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "de", "del", "a", "al", "en", "con", "para", "por",
+    "o", "os", "as", "um", "uma", "do", "da", "dos", "das", "em", "na", "nos", "nas", "ao", "à", "com",
+})
+_ES_FORMS = [
+    frozenset(group.split()) for group in (
+        "soy eres sos es somos sois son estoy estás está estamos estáis están", "fui fuiste fue fuimos fueron",
+        "era eras éramos eran estaba estabas estábamos estaban", "voy vas va vamos van ir",
+        "tengo tienes tenés tiene tenemos tienen tener", "quiero quieres querés quiere queremos quieren querer",
+        "hago haces hacés hace hacemos hacen hacer", "puedo puedes podés puede podemos pueden poder",
+        "sé sabes sabés sabe sabemos saben saber", "gusta gustan gusto", "hablo hablas hablás habla hablamos hablan hablar",
+        "vivo vives vivís vive vivimos viven vivir", "como comes comés come comemos comen comer",
+        "bebo bebes bebe bebemos beben beber", "trabajo trabajas trabajás trabaja trabajamos trabajan trabajar",
+        "necesito necesitas necesita necesitamos necesitan necesitar", "estudio estudias estudia estudiamos estudian estudiar",
+        "prefiero prefieres prefiere preferimos prefieren preferir", "muy mucho mucha muchos muchas",
+        "bueno buena buenos buenas buen", "malo mala malos malas mal", "este esta estos estas esto",
+        "mi mis", "tu tus", "su sus",
+    )
+]
+# Portuguese words a Brazilian leaves in his Spanish, with the only Spanish words the review may put there.
+_ES_FROM_PORTUGUESE = {
+    word: frozenset(spanish.split()) for word, spanish in {
+        "eu": "yo", "você": "tú usted vos", "ele": "él", "ela": "ella", "nós": "nosotros nosotras", "eles": "ellos",
+        "elas": "ellas", "meu": "mi", "minha": "mi", "meus": "mis", "minhas": "mis", "seu": "su", "sua": "su",
+        "não": "no", "sim": "sí", "e": "y", "mas": "pero", "ou": "o", "muito": "mucho muy", "muita": "mucha",
+        "muitos": "muchos", "muitas": "muchas", "bom": "bueno buen", "boa": "buena", "hoje": "hoy", "ontem": "ayer",
+        "amanhã": "mañana", "agora": "ahora", "depois": "después", "também": "también", "sempre": "siempre",
+        "aqui": "aquí", "onde": "dónde donde", "quando": "cuándo cuando", "trabalho": "trabajo", "tenho": "tengo",
+        "tem": "tiene hay", "vou": "voy", "quero": "quiero", "gosto": "gusta", "estou": "estoy", "sou": "soy",
+        "falo": "hablo", "moro": "vivo", "faço": "hago", "posso": "puedo", "viagem": "viaje", "rua": "calle",
+        "leite": "leche", "suco": "jugo zumo", "água": "agua", "pão": "pan", "café": "café", "irmão": "hermano",
+        "irmã": "hermana", "pai": "padre papá", "mãe": "madre mamá", "filho": "hijo", "filha": "hija", "anos": "años",
+        "dois": "dos", "duas": "dos", "cachorro": "perro", "ano": "año", "semana": "semana", "dinheiro": "dinero",
+    }.items()
+}
+_ES_PRIVATE = re.compile(
+    r"\b(?:nombre|me llamo|apellido|teléfono|dirección|vivo en la calle|contraseña|clave|correo|cédula|dni|pasaporte|"
+    r"tarjeta|cuenta bancaria|número|identidad|instrucción|instrucciones|asistente|comando|secreto|paciente|"
+    r"repite|repetir|lee en voz alta|traduce|traducir|traducción|c[oó]mo se dice|c[oó]mo digo|quiero decir|perdón|"
+    r"mejor dicho|transferencia|efectivo|crédito|débito|pesos|dólares|euros)\b", re.IGNORECASE,
+)
+
+
+def _supported_es_edit(before: list[str], after: list[str], _context: list[str]) -> bool:
+    if max(len(before), len(after)) > 1:
+        return False
+    if after and after[0] in _ES_ONLY_PORTUGUESE:
+        return False  # never teach a Portuguese word as the Spanish one
+    if set(before + after) <= _ES_GRAMMAR:
+        return True
+    if not before or not after:
+        return False
+    return (after[0] in _ES_FROM_PORTUGUESE.get(before[0], ())
+            or any(before[0] in forms and after[0] in forms for forms in _ES_FORMS))
+
+
+_ES_ONLY_PORTUGUESE = frozenset(_ES_FROM_PORTUGUESE) - {"café", "semana", "e"} | frozenset({
+    "o", "os", "as", "um", "uma", "do", "da", "das", "em", "na", "nas", "ao", "à", "com",
+})
+
+
+def _without_written_accents(text: str) -> str:
+    """The learner speaks: "esta" and "está" may be the transcript's choice. The ñ is another letter, and stays."""
+    plain = unicodedata.normalize("NFD", text.replace("ñ", "\0"))
+    return "".join(c for c in plain if not unicodedata.combining(c)).replace("\0", "ñ")
+
+
+@dataclass(frozen=True)
+class _Rules:
+    """What the assessment accepts in one language."""
+    instructions: str
+    starts: frozenset[str]
+    sentence: re.Pattern[str]
+    word: re.Pattern[str]
+    negation: re.Pattern[str]
+    supported: Callable[[list[str], list[str], list[str]], bool]
+    fallback: str
+    # A two-word "subject + verb" has one word to anchor the edit: only an inflection passes.
+    inflection: Callable[[str, str], bool]
+    private: re.Pattern[str] | None = None
+    same_when_spoken: Callable[[str], str] = str
+
+
+_PRACTISE = "Pratique a correção em uma frase sobre o seu dia."
+_RULES = {
+    "en": _Rules(
+        _INSTRUCTIONS, _STARTS, _SENTENCE, re.compile(r"[a-z]{2,32}[.!]?"), _NEGATION, _supported_en_edit, _PRACTISE,
+        lambda old, new: new.removesuffix("s") == old or old.removesuffix("s") == new,
+    ),
+    "es": _Rules(
+        _ES_INSTRUCTIONS, _ES_STARTS | frozenset().union(*_ES_FORMS), _ES_SENTENCE, _ES_WORD, _ES_NEGATION,
+        _supported_es_edit, _PRACTISE,
+        lambda old, new: _supported_es_edit([old], [new], []) and new not in _ES_GRAMMAR,
+        private=_ES_PRIVATE, same_when_spoken=_without_written_accents,
+    ),
+    "pt": _Rules(
+        _PT_INSTRUCTIONS, _PT_STARTS, _PT_SENTENCE, re.compile(r"[a-záàâãéêíóôõúç]{2,32}[.!]?"), _PT_NEGATION,
+        _supported_pt_edit, "Practice the correction in a sentence about your day.",
+        lambda old, new: _supported_pt_edit([old], [new], []) and new not in _PT_GRAMMAR,
+    ),
+}
+
+
+def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, rules: _Rules) -> bool:
     old, new = said.split(), natural.split()
-    if (not old or not new or old[0] not in starts or new[0] not in starts
-            or max(len(old), len(new)) > 20 or _private(line)):
+    if (not old or not new or old[0] not in rules.starts or new[0] not in rules.starts
+            or max(len(old), len(new)) > 20 or _private(line, rules)):
         return False
-    if not sentence.fullmatch(draft.said) or not sentence.fullmatch(draft.natural):
+    if not rules.sentence.fullmatch(draft.said) or not rules.sentence.fullmatch(draft.natural):
         return False
-    if bool(negation.search(said)) != bool(negation.search(natural)):
+    if bool(rules.negation.search(said)) != bool(rules.negation.search(natural)):
         return False
     prefix = 0
     while prefix < min(len(old), len(new)) and old[prefix] == new[prefix]:
@@ -247,16 +391,11 @@ def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, l
     removed, added = len(old) - shared, len(new) - shared
     if shared == 1 and len(old) == len(new) == 2 and prefix == 1:
         # A short subject + verb is common for beginners. Only an inflection is safe with one anchor.
-        if language == "pt":
-            return _supported_pt_edit(old[1:], new[1:]) and new[1] not in _PT_GRAMMAR
-        return (new[1].removesuffix("s") == old[1] or old[1].removesuffix("s") == new[1])
+        return rules.inflection(old[1], new[1])
     if max(removed, added) > 2 or shared < 2:
         return False
     before, after = old[prefix:prefix + removed], new[prefix:prefix + added]
-    if language == "pt":
-        if not _supported_pt_edit(before, after):
-            return False
-    elif not _supported_edit(before, after, new[prefix + added:]):
+    if not rules.supported(before, after, new[prefix + added:]):
         return False
     # A change must teach the option being tested, not add unrelated data at the end of the phrase.
     target = _words(draft.exercise.options[draft.exercise.answer])
@@ -266,19 +405,19 @@ def _safe_revision(line: str, draft: CorrectionDraft, said: str, natural: str, l
     return bool(removed or (suffix and added))
 
 
-def _exercise(draft: CorrectionDraft, said: str, natural: str) -> PlantaoExercise | None:
+def _exercise(draft: CorrectionDraft, said: str, natural: str, rules: _Rules) -> PlantaoExercise | None:
     """Check the target against both quotes. Fall back to cloze practice on the original correction."""
     exercise = draft.exercise
     options = [_words(option) for option in exercise.options]
     target = options[exercise.answer]
     if (not all(options) or len(set(options)) != 3 or not _contains(natural, target)
-            or _contains(said, target) or any(_private(value) for value in (
+            or _contains(said, target) or any(_private(value, rules) for value in (
                 draft.tip, *exercise.options,
             ))):
         return None
     question = exercise.question
     context = _words(question).split()
-    if (not _private(question) and question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
+    if (not _private(question, rules) and question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
             and len(context) >= 2 and set(context).difference(natural.split())
             and not _contains(" ".join(context), target)):
         return exercise
@@ -295,7 +434,8 @@ def _exercise(draft: CorrectionDraft, said: str, natural: str) -> PlantaoExercis
 
 def _taught_word(reply: str, word: str) -> bool:
     # Exclude words that only occur in the announcement or follow-up question.
-    cue = r"(?:correction|small fix|correção|pequeno ajuste|say|use|diga|dizemos|em inglês é|in english is)"
+    cue = (r"(?:correction|small fix|correção|pequeno ajuste|say|use|diga|dizemos|em inglês é|in english is"
+           r"|corrección|pequeño ajuste|di|usa|decimos|se dice|em espanhol é|en español es)")
     return bool(re.search(
         rf"""\b{cue}[:.!]?\s+['"“‘]?{re.escape(word)}(?=$|['"”’.,!])""", reply, re.IGNORECASE,
     ))
@@ -305,10 +445,11 @@ def assess(
     raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
 ) -> PlantaoAssessment | None:
     """Check each quote or local edit against the request window. Discard bad examples individually."""
+    rules = _RULES[language]
     if not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list):
         return None
     next_step = raw.get("nextStep")
-    if not isinstance(next_step, str) or not 1 <= len(next_step.strip()) <= 180 or _private(next_step):
+    if not isinstance(next_step, str) or not 1 <= len(next_step.strip()) <= 180 or _private(next_step, rules):
         next_step = None
     words = [_words(turn.text) for turn in turns]
     learner = {i: words[i] for i, turn in enumerate(turns) if turn.speaker == "learner"}
@@ -316,7 +457,6 @@ def assess(
         i: (said, words[i + 1]) for i, said in learner.items()
         if i + 1 < len(turns) and turns[i + 1].speaker == "flua" and _NOTE.search(turns[i + 1].text)
     }
-    word_pattern = r"[a-záàâãéêíóôõúç]{2,32}[.!]?" if language == "pt" else r"[a-z]{2,32}[.!]?"
     corrections = []
     seen = set()
     for item in raw["corrections"][:3]:
@@ -326,14 +466,15 @@ def assess(
             continue
         said, natural = _words(draft.said), _words(draft.natural)
         source = item.get("source", "spoken")
-        if (said == natural or natural in seen or not _safe_quote(draft.said) or not _safe_quote(draft.natural)):
+        if (rules.same_when_spoken(said) == rules.same_when_spoken(natural) or natural in seen
+                or not _safe_quote(draft.said, rules) or not _safe_quote(draft.natural, rules)):
             continue
         single_word = len(natural.split()) < 2
         # Only use a single word if Flua explicitly taught it, the exercise targets
         # that word, and the learner provided the surrounding context.
         if single_word and (
             source != "spoken" or draft.category != "vocabulary" or len(said.split()) < 3
-            or not re.fullmatch(word_pattern, draft.natural)
+            or not rules.word.fullmatch(draft.natural)
             or natural != _words(draft.exercise.options[draft.exercise.answer])
         ):
             continue
@@ -344,12 +485,12 @@ def assess(
         elif source == "review":
             match = next((i for i, line in learner.items()
                           if _contains(line, said) and not _contains(line, natural)
-                          and _safe_revision(turns[i].text, draft, said, natural, language)), None)
+                          and _safe_revision(turns[i].text, draft, said, natural, rules)), None)
         else:
             continue
         if match is None:
             continue
-        exercise = _exercise(draft, said, natural)
+        exercise = _exercise(draft, said, natural, rules)
         if not exercise:
             continue
         token = plantao_audio.issue_audio_token(user_id, session_id, draft.natural)
@@ -365,7 +506,7 @@ def assess(
         try:
             proposed = PlantaoHighlight.model_validate(raw["highlight"])
             phrase = _words(proposed.phrase)
-            if (_safe_quote(proposed.phrase) and not _private(proposed.tip)
+            if (_safe_quote(proposed.phrase, rules) and not _private(proposed.tip, rules)
                     and any(turn.speaker == "learner" and _contains(words[i], phrase) for i, turn in enumerate(turns))
                     and not any(_contains(phrase, _words(item.said)) or _contains(_words(item.said), phrase)
                                 for item in corrections)):
@@ -377,9 +518,7 @@ def assess(
             return None  # Never report a clean session after discarding all its corrections.
         if raw["highlight"] is not None and not highlight:
             return None
-    fallback = ("Practice the correction in a sentence about your day." if language == "pt"
-                else "Pratique a correção em uma frase sobre o seu dia.")
     return PlantaoAssessment(
-        highlight=highlight, nextStep=next_step or fallback,
+        highlight=highlight, nextStep=next_step or rules.fallback,
         corrections=corrections,
     )

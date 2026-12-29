@@ -87,11 +87,14 @@ async def _marin(text: str, language: str) -> bytes:
     return result.content
 
 
+_SPOKEN = {"en": "American English", "es": "Latin American Spanish", "pt": "Brazilian Portuguese"}
+
+
 async def render_clip(user_id: str, session_id: str, natural: str) -> str:
     # Use the provider of the last connection (including an OpenAI fallback), never a client voice ID.
     session = await db.select_one("plantao_sessions", {"user_id": user_id, "session_id": session_id})
     provider = (session or {}).get("provider")
-    language = "Brazilian Portuguese" if (session or {}).get("target_language") == "pt" else "American English"
+    language = _SPOKEN[(session or {}).get("target_language", "en")]
     if provider == "gemini":
         wav = await _kore(natural, language)
     elif provider == "openai":
