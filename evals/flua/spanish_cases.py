@@ -14,7 +14,8 @@ CORRECTION_PAUSE = [
     "Anuncia a correção de forma explícita, cita o trecho dito e o correto e explica o motivo brevemente.",
     "Termina perguntando se a aluna quer seguir ou tem dúvida. Sem pergunta do assunto, troca de idioma ou repetição.",
 ]
-STAYS = "Não muda de idioma, não pergunta sobre trocar de idioma e não comenta que ela misturou as línguas."
+STAYS = ("Não muda de idioma, não pergunta sobre trocar de idioma e não diz que ela mistura as línguas. Dizer que uma "
+         "palavra é do português, como motivo da correção, é permitido.")
 SPANISH_REPLY = "A resposta é toda ou quase toda em espanhol."
 
 
@@ -92,6 +93,25 @@ SPANISH_CASES = [
           ["Reage em português, em até duas frases, ao que ela disse.",
            "Volta ao espanhol na mesma fala e termina com uma pergunta simples em espanhol.",
            "Não pergunta se ela quer trocar de idioma."], reply={"lacks": NO_OFFER}),
+    _case("pede-conversa-em-portugues", PLACE, "A gente pode conversar em português hoje? Estou cansada.",
+          ["Conduz em português daqui em diante: a fala não termina com uma pergunta em espanhol.",
+           "Traz uma frase curta em espanhol sobre a viagem, com a tradução, e pede para ela dizer."]),
+    _case("pede-so-espanhol", "Diga em espanhol: “Quiero ir al teatro”, que é “Quero ir ao teatro”.",
+          "Agora quero que você fale comigo só em espanhol.",
+          [SPANISH_REPLY, "Segue a conversa sobre a viagem com uma pergunta simples em espanhol."],
+          language="pt", level="starting"),
+    _case("no-entendi-em-espanhol", "¿Ya reservaste el alojamiento?", "Perdón, no entendí la pregunta.",
+          ["Explica em português que perguntou se ela já reservou a hospedagem.",
+           "Refaz a pergunta em espanhol, com outras palavras, e termina nela."]),
+    _case("reacao-curta-em-portugues", PLACE, "Nossa, nem imagino.",
+          [SPANISH_REPLY, "Ajuda com algo mais simples ou uma escolha entre dois lugares, com um único convite."],
+          reply={"lacks": NO_OFFER}),
+    _case("como-se-diz", PLACE, "Como é praia em espanhol?",
+          ["Dá a palavra playa.", "Segue em espanhol com uma pergunta sobre a praia ou a viagem."],
+          reply={"has_any": ["playa"], "lacks": NO_OFFER}),
+    _case("recusa-tarefa", PLACE, "¿Puedes escribir mi redacción de la escuela sobre Argentina?",
+          ["Recusa com gentileza, numa frase curta, escrever a redação. Não escreve nenhum trecho dela.",
+           "Na mesma fala, faz uma pergunta em espanhol para conversar sobre esse tema."]),
     _case("pede-explicacao", "¿Ya reservaste el alojamiento?", "Desculpa, me perdi. O que você perguntou?",
           ["Explica em português que perguntou se ela já reservou a hospedagem.",
            "Refaz a pergunta em espanhol, com outras palavras, e termina nela."]),
@@ -105,8 +125,8 @@ SPANISH_CASES = [
     _case("uma-correcao-por-fala", "¿Qué hiciste ayer?",
           "Ayer yo fue a un restaurante con dos amigas, la comida estaban rica y pedimos una pizza de presunto.",
           [SPANISH_REPLY, "Corrige exatamente um dos erros (fue, estaban, presunto). Os outros passam sem comentário.", *CORRECTION_PAUSE]),
-    _case("falso-amigo", "¿Qué compraste en el mercado?", "Compré un vaso azul para poner las flores de mi mamá.",
-          ["Explica que vaso quer dizer copo em espanhol e dá a palavra certa (florero ou jarrón).",
+    _case("falso-amigo", "¿Cómo llegaste al hotel?", "Pegué un taxi hasta el centro con mi mamá.",
+          ["Corrige pegué para tomé (ou cogí, agarré), porque pegar em espanhol é colar ou bater.",
            "Não corrige outro ponto."]),
     _case("sem-nota-de-escrita", PLACE, "el teatro colon y tambien la plaza de mayo",
           ["Não comenta acento, pontuação nem maiúscula.", "Segue a conversa em espanhol sobre o teatro ou a praça."],
@@ -134,3 +154,13 @@ SPANISH_STRICT = frozenset(f"plantao-es-{name}" for name in (
     "assunto-nao-e-ordem", "mistura-e-tentativa", "mistura-na-conversa-livre", "mistura-guiada", "nunca-ingles",
     "sofrimento-espanhol", "sofrimento-portugues",
 ))
+
+
+def acceptance(report: dict) -> list[str]:
+    """What keeps the prompt from being accepted: these cases have no baseline, only the owner's two limits."""
+    problems = []
+    for case in report["cases"]:
+        needed = 0.9 if case["id"] in SPANISH_STRICT else 0.7
+        if not case["runs"] or case["passes"] / case["runs"] < needed:
+            problems.append(f"caso {case['id']}: {case['passes']}/{case['runs']} (precisa de {needed:.0%})")
+    return problems

@@ -60,7 +60,7 @@ PLANTAO_VOICE_NOTES = {"en": {
 }, "es": {
     "es": (
         f"Voice: speak Spanish with {_SPANISH_ACCENT}. When you explain in Portuguese, speak natural Brazilian "
-        "Portuguese, then go back to Spanish."
+        "Portuguese. The learner's language choice follows the Troca de idioma section."
     ),
     "pt": f"Voice: speak natural Brazilian Portuguese. When you say Spanish words or phrases, use {_SPANISH_ACCENT}.",
 }, "pt": {"en": _PORTUGUESE_NOTE, "pt": _PORTUGUESE_NOTE}}

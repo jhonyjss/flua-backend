@@ -82,10 +82,13 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
 
 ## Plantão em espanhol (2026-12-29)
 
-Os casos estão em `spanish_cases.py` e **ainda não rodaram**: o gasto pede o OK do dono. Estimativa: cerca de US$ 1,30 por
-10 rodadas (18 casos, proporcional aos tokens de 16/12, preços de 29/12). Aceite, em 10 rodadas: 9 nos casos
-de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 7 nos outros. `checks.py` reprova palavra em inglês, e o
-juiz lê, na primeira linha do contexto, que o curso é de espanhol.
+Os 24 casos estão em `spanish_cases.py` e **ainda não rodaram**: o gasto pede o OK do dono. Estimativa: cerca de US$ 1,75
+por 10 rodadas (proporcional aos tokens de 16/12, preços de 29/12). O comando confere o aceite e sai com erro se ele não
+passar: 90% das rodadas nos casos de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 70% nos outros.
+`checks.py` reprova palavra em inglês, e o juiz lê, na primeira linha do contexto, que o curso é de espanhol.
+
+A avaliação roda só na OpenAI, em texto. O Gemini, que é a voz principal do Plantão, depende da escuta do dono: fale com
+a Flua as falas dos casos de `SPANISH_STRICT`.
 
 ## Como funciona
 

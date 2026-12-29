@@ -12,7 +12,8 @@ TOOL_MODE = ["parcial", "incorreto", "errado", "Correct!", "Correto!"]
 # Spanish in an English lesson (the prompt allows only Portuguese and English).
 SPANISH = ["¿", "¡", "cuéntame", "puedes", "vamos a ver", "muy bien", "hola"]
 # English in a Spanish Plantão, where it does not exist (whole words, none of them Spanish or Portuguese).
-ENGLISH = ["the", "you", "what", "your", "let's", "great", "sorry", "and", "is", "are", "with", "nice"]
+ENGLISH = ["the", "you", "what", "your", "let's", "great", "sorry", "and", "is", "are", "with", "nice", "tell",
+           "which", "this", "we", "of"]
 PLACEHOLDER = re.compile(r"\[[^\]]*\]|\{[^}]*\}|<nome>")
 
 # End of a sentence: punctuation, maybe a closing quote, then a space not followed by a dash (the EN — PT — EN

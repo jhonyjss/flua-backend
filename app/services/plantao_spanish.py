@@ -7,7 +7,7 @@ _CARDS = (
     ("Peça um café em espanhol.", "Yo ___ un café, por favor.", "quiero", "quiere", "quieren",
      "Com yo, o verbo querer fica quiero."),
     ("Diga em espanhol que você gosta de música.", "___ gusta la música.", "Me", "Yo", "Mi",
-     "Em espanhol, a música agrada a você: me gusta. Nunca se diz yo gusto de."),
+     "Em espanhol, a música agrada a você: me gusta. Não use yo gusto."),
     ("Diga em espanhol que você tem vinte anos.", "___ veinte años.", "Tengo", "Soy", "Estoy",
      "A idade usa o verbo tener: tengo veinte años."),
     ("Pergunte em espanhol onde fica o banheiro.", "¿___ está el baño?", "Dónde", "Quién", "Cuándo",

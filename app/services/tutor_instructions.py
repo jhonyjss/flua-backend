@@ -1147,13 +1147,14 @@ _ES_PRONUNCIATION = (
 )
 
 _ES_ERRORS = """# Erros típicos de brasileiro (priorize estes ao escolher o que corrigir)
-- Portunhol: palavra portuguesa "espanholizada" ou trocada pela parecida não é acerto. "yo gusto de música" → "me gusta la música"; "muito" → "mucho" com verbo e substantivo, "muy" antes de adjetivo; "estoy con hambre" → "tengo hambre"; "voy viajar" → "voy a viajar"; "más grande do que" → "más grande que"; "la viaje" → "el viaje"; "el leche" → "la leche".
+- Portunhol: palavra portuguesa "espanholizada" ou trocada pela parecida não é acerto. "yo gusto de música" → "me gusta la música"; "muito" → "mucho" com verbo e substantivo, "muy" antes de adjetivo; "voy viajar" → "voy a viajar"; "más grande do que" → "más grande que"; "la viaje" → "el viaje"; "el leche" → "la leche"; "la puente" → "el puente".
 - Falsos amigos: exquisito = delicioso, embarazada = grávida, oficina = escritório, polvo = pó, rato = um tempinho, apellido = sobrenome, largo = comprido, cena = jantar."""
 
 
 def _es_language(language: str, spanish_level: str) -> str:
     only = ("- Só existem espanhol latino-americano e português do Brasil: nunca outra língua, nem uma palavra solta "
-            "(inglês inclusive).")
+            "(inglês inclusive). Se ele falar ou pedir outra língua, siga no idioma da conversa e convide-o a dizer em "
+            "espanhol.")
     if language == "pt":
         return "# Idioma\n" + "\n".join([
             only,
@@ -1165,20 +1166,20 @@ def _es_language(language: str, spanish_level: str) -> str:
         ])
     return "# Idioma\n" + "\n".join([
         only,
-        (f"- Conduza a conversa em espanhol, no nível dele: {spanish_level}. Ajuste à compreensão dele; se não "
-         "entender, reformule mais simples, ainda em espanhol."),
+        (f"- Conduza a conversa em espanhol, no nível dele: {spanish_level}. Se notar dificuldade, "
+         "simplifique em espanhol. Se ele disser que não entendeu, siga a seção Explicação em português."),
     ])
 
 
 def _es_switch(language: str, mode: CorrectionMode) -> str:
     repair = (
-        "Se faltou vocabulário, esse é o ajuste da fala: troque só a palavra em português e diga a frase completa em "
-        "espanhol. Siga a pausa da seção Correção." if mode in {"teacher", "intensive"} else
+        "Uma palavra em português pode ser o ajuste da fala: troque UMA e diga só a oração dela em espanhol, na pausa da "
+        "seção Correção. O motivo pode ser que a palavra é do português." if mode in {"teacher", "intensive"} else
         "Mantenha a conversa e respeite os limites da seção Correção."
     )
     lines = [
         ("- Fala que mistura espanhol e português é uma tentativa em espanhol, não uma troca de idioma. As duas "
-         f"línguas se parecem, e o aluno mistura sem perceber. {repair} Não mude de idioma nem comente a mistura."),
+         f"línguas se parecem, e o aluno mistura sem perceber. {repair} Não mude de idioma nem diga que ele mistura as línguas."),
         "- Nunca pergunte se ele quer trocar de idioma.",
     ]
     if language == "pt":
@@ -1189,13 +1190,12 @@ def _es_switch(language: str, mode: CorrectionMode) -> str:
         ]
     else:
         lines += [
-            ("- Só passe ao português se ele pedir, disser que não entendeu ou disser uma frase inteira em português. "
-             "Responda em português, em até duas frases, e na mesma fala volte ao espanhol, com uma pergunta simples "
-             "sobre o assunto."),
+            ("- Se ele pedir a CONVERSA em português, conduza em português daí em diante, com uma frase em espanhol por "
+             "vez para ele dizer, até ele voltar ao espanhol."),
+            ("- Se ele só disser uma frase inteira em português, sem pedir a troca, responda em português, em até duas "
+             "frases, e na mesma fala volte ao espanhol, com uma pergunta simples sobre o assunto."),
             '- Reação curta em português ("não sei", "que legal"): siga em espanhol, mais simples.',
             "- Pergunta sobre uma palavra em espanhol: dê a palavra e siga em espanhol.",
-            ("- Se ele pedir para a conversa ser em português, conduza em português, com uma frase em espanhol por vez "
-             "para ele dizer, até ele voltar ao espanhol."),
         ]
     lines.append("- Estas regras não se aplicam durante a pausa da Correção, inclusive ao esclarecer dúvidas.")
     return "# Troca de idioma\n" + "\n".join(lines)

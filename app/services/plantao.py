@@ -482,7 +482,8 @@ _SUMMARIES = {
     "en": _summary_for_brazilians("inglês"),
     "es": _summary_for_brazilians(
         "espanhol",
-        "Palavra em português no meio do espanhol conta como erro de vocabulário. Forma de qualquer país hispânico "
+        "Palavra em português no meio do espanhol conta como erro de vocabulário só se ele a repetiu e ela soa "
+        "diferente da espanhola (muito, janela). Forma de qualquer país hispânico "
         "(vos, vosotros, coche, carro) nunca é erro. ",
     ),
     "pt": _SUMMARY_PORTUGUESE,

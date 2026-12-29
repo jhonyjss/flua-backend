@@ -161,7 +161,7 @@ def backend_commit() -> str:
                               check=True).stdout.strip()
         dirty = subprocess.run(["git", "status", "--porcelain", "--", "app", "evals/flua/cases.py",
                                 "evals/flua/checks.py", "evals/flua/judge.py", "evals/flua/runner.py",
-                                "evals/flua/session.py"], capture_output=True, text=True, check=True).stdout.strip()
+                                "evals/flua/session.py", "evals/flua/spanish_cases.py"], capture_output=True, text=True, check=True).stdout.strip()
         return f"{head}+dirty" if dirty else head
     except (OSError, subprocess.CalledProcessError):
         return "unknown"

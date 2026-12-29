@@ -2,10 +2,12 @@
 Seam: the authenticated routes, with Google, OpenAI and Supabase faked at the HTTP boundary."""
 import base64
 import json
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 
+from app.core import clock
 from tests.test_plantao import OTHER_USER, SESSION, USER_ID, _row, _session, _summarize, _summary_backend
 from tests.test_plantao_audio import WAV
 from tests.test_plantao_gemini import _backend, _env
@@ -68,6 +70,25 @@ def test_the_learner_chooses_who_guides_portuguese_or_spanish(client, auth_heade
     assert "Conduza a conversa em espanhol" in immersion
 
 
+@pytest.mark.parametrize("language,note", [
+    ("es", "Voice: speak Spanish with a neutral Latin American accent"),
+    ("pt", "Voice: speak natural Brazilian Portuguese. When you say Spanish words or phrases, use a neutral Latin"),
+])
+def test_the_opening_and_the_gemini_voice_note_ask_for_spanish(client, auth_headers, mock_transport, language, note):
+    _, calls, _ = _open(client, auth_headers, mock_transport, language=language)
+    parts = json.loads(dict(calls)["google"].content)["bidiGenerateContentSetup"]["systemInstruction"]["parts"]
+    assert parts[-1]["text"].startswith(note) and "English" not in parts[-1]["text"]
+    opening = parts[0]["text"].split("# Como começar")[1]
+    assert ("em espanhol, nunca em português" in opening) == (language == "es") and "inglês" not in opening
+
+
+def test_a_conversation_asked_for_in_portuguese_stays_in_portuguese(client, auth_headers, mock_transport):
+    _, calls, _ = _open(client, auth_headers, mock_transport)
+    switch = _prompt(calls, "gemini").split("# Troca de idioma")[1].split("\n# ")[0]
+    # The request that lasts is read before the short answer that goes back to Spanish.
+    assert switch.index("a CONVERSA em português") < switch.index("na mesma fala volte ao espanhol")
+
+
 @pytest.mark.parametrize("language", ["es", "pt"])
 def test_mixed_speech_is_an_attempt_and_regional_forms_are_right(client, auth_headers, mock_transport, language):
     _, calls, _ = _open(client, auth_headers, mock_transport, language=language)
@@ -98,6 +119,7 @@ def test_a_language_without_a_plantao_never_opens_in_english(client, auth_header
     calls = []
     mock_transport(_backend(calls))
     assert gemini_start(client, auth_headers, plantao=form).status_code == 422
+    assert _summarize(client, auth_headers, **form).status_code == 422
     assert not calls
 
 
@@ -203,6 +225,16 @@ def test_the_summary_is_in_portuguese_and_the_corrected_phrase_plays_in_spanish(
     ("Yo soy cansado hoy.", "Yo estoy cansado hoy.", ["soy", "estoy", "es"], 1),
     ("Quiero muito café.", "Quiero mucho café.", ["muito", "mucho", "muy"], 1),
     ("La viaje fue bueno.", "El viaje fue bueno.", ["La", "El", "Las"], 1),
+    ("Ayer voy al parque.", "Ayer fui al parque.", ["voy", "fui", "va"], 1),  # the app's own example (copy.ts)
+    ("Ayer yo comer una empanada.", "Ayer yo comí una empanada.", ["comer", "comí", "comió"], 1),
+    ("Voy viajar con mi madre.", "Voy a viajar con mi madre.", ["en", "a", "de"], 1),
+    ("Quiero conhecer la playa.", "Quiero conocer la playa.", ["conhecer", "conocer", "conozco"], 1),
+    ("Yo estas cansado hoy.", "Yo estoy cansado hoy.", ["estas", "estoy", "es"], 1),  # the transcript's accent
+    ("¿Dónde es el baño?", "¿Dónde está el baño?", ["es", "está", "son"], 1),
+    ("Mi hermana vive na playa.", "Mi hermana vive en la playa.", ["na", "en la", "la"], 1),
+    ("Yo gusto de música.", "Me gusta la música.", ["yo", "me", "mi"], 1),
+    ("Me gosto de las playas.", "Me gustan las playas.", ["gosto", "gustan", "gusta"], 1),
+    ("Me gosta la playa.", "Me gusta la playa.", ["gosta", "gusta", "gusto"], 1),
 ])
 def test_a_brazilians_errors_reach_the_final_review(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -217,6 +249,18 @@ def test_a_brazilians_errors_reach_the_final_review(
     ("Yo quiero café.", "Yo no quiero café.", ["quiero", "no quiero", "tengo"], 1),  # the opposite
     ("Mi número es largo.", "Mi número está largo.", ["es", "está", "son"], 1),  # a phone number's sentence
     ("Yo vivo en casa.", "Yo vivo em casa.", ["en", "em", "de"], 1),  # Portuguese as the right answer
+    ("Vos tenés mucha hambre.", "Vos tienes mucha hambre.", ["tenés", "tienes", "tiene"], 1),  # regional, and right
+    ("Vos podes venir hoy.", "Vos puedes venir hoy.", ["podes", "puedes", "puede"], 1),
+    ("Vos eres muy amable.", "Vos es muy amable.", ["eres", "es", "son"], 1),
+    ("Vosotros sois muy amables.", "Vosotros son muy amables.", ["sois", "son", "es"], 1),
+    ("Yo gosto de playa.", "Yo gusta de playa.", ["gosto", "gusta", "gustan"], 1),  # still wrong
+    ("Me gosto de playa.", "Me gusta de playa.", ["gosto", "gusta", "gustan"], 1),
+    ("Yo gusto de las playas.", "Me gusta las playas.", ["yo", "me", "mi"], 1),  # the number does not agree
+    ("Yo gusto de música.", "Me gusta la comida.", ["yo", "me", "mi"], 1),  # another taste
+    ("Voy al parque los lunes.", "Fui al parque los lunes.", ["voy", "fui", "va"], 1),  # nothing says it is past
+    ("Quiero ir com mi padre.", "Quiero ir con mi padre.", ["com", "con", "de"], 1),  # he may have said it right
+    ("Quiero dos botellas hoy.", "Quiero las botellas hoy.", ["dos", "las", "unas"], 1),
+    ("Hoy nos vemos temprano.", "Hoy los vemos temprano.", ["nos", "los", "me"], 1),
 ])
 def test_an_unsafe_or_wrong_suggestion_never_reaches_the_learner(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -240,6 +284,67 @@ def test_what_she_corrected_aloud_is_reviewed_unless_only_the_accent_mark_change
             "exercise": {"question": "Todos dicen que ___ importa.", "options": options, "answer": answer}}
     res = _after(client, auth_headers, mock_transport, {**CARD, "corrections": [item]}, turns)[0]
     assert _corrections(res) == ([natural] if kept else None)
+
+
+def test_an_ordinary_tip_in_portuguese_or_a_price_does_not_cost_the_assessment(client, auth_headers, mock_transport):
+    said, natural = "La viaje costó dos euros.", "El viaje costó dos euros."
+    card = _review(said, natural, ["La", "El", "Las"], 1, question="Todos dicen que ___ importa.")
+    card["corrections"][0]["tip"] = "Ao repetir, note que o artigo concorda em gênero e número com viaje."
+    turns = [{"speaker": "learner", "text": said}, TURNS[2]]
+    assert _corrections(_after(client, auth_headers, mock_transport, card, turns)[0]) == [natural]
+
+    clean = {**CARD, "nextStep": "Tente repetir a conversa pedindo um café.", "corrections": []}
+    talk = [TURNS[2], {"speaker": "flua", "text": "¡Qué rico! ¿Algo más?"},
+            {"speaker": "learner", "text": "Sí, quiero un café con leche."}]
+    res = _after(client, auth_headers, mock_transport, clean, talk)[0]
+    assert res.json()["assessment"]["nextStep"] == clean["nextStep"]
+
+
+@pytest.mark.parametrize("said", ["Mi telefono es muy viejo.", "Mi nombre es muy largo.", "Mi contrasena es muy larga."])
+def test_personal_data_is_never_a_correction_with_or_without_the_accent(client, auth_headers, mock_transport, said):
+    natural = said.replace("muy", "mucho")
+    card = _review(said, natural, ["muy", "mucho", "mucha"], 1, question="Todos dicen que ___ importa.")
+    turns = [{"speaker": "learner", "text": said}, TURNS[2]]
+    assert not _corrections(_after(client, auth_headers, mock_transport, card, turns)[0])
+
+
+@pytest.mark.parametrize("phrase,kept", [("Quiero té o café", True), ("Quiero conhecer la ciudad", False)])
+def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_headers, mock_transport, phrase, kept):
+    card = {**CARD, "corrections": [CORRECTION], "highlight": {"phrase": phrase, "tip": "Frase clara e natural."}}
+    turns = [*TURNS, {"speaker": "learner", "text": phrase}]
+    res = _after(client, auth_headers, mock_transport, card, turns)[0]
+    assert bool(res.json()["assessment"]["highlight"]) == kept
+
+
+def test_a_gap_that_two_persons_fit_is_not_an_exercise(client, auth_headers, mock_transport):
+    turns = [{"speaker": "learner", "text": "Tiene mucha hambre hoy."}, TURNS[2]]
+    options = ["tiene", "tengo", "tienes"]
+    for question, kept in [("___ dos hermanos.", False), ("Yo ___ dos hermanos.", True)]:
+        card = _review("Tiene mucha hambre hoy.", "Tengo mucha hambre hoy.", options, 1, question=question)
+        assert bool(_corrections(_after(client, auth_headers, mock_transport, card, turns)[0])) == kept
+
+
+def test_the_retry_of_the_assessment_and_the_notes_name_spanish(client, auth_headers, mock_transport, monkeypatch):
+    # A minute after the summary was kept (_summary_backend writes 10:00).
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 12, 31, 10, 1, tzinfo=UTC))
+    _, calls, _ = _after(client, auth_headers, mock_transport, {"broken": True}, TURNS)
+    _summarize(client, auth_headers, **ES, includeAssessment=True, turns=TURNS)  # the app asks once more
+    first, retry = [body["input"] for kind, body in calls if kind == "summary"]
+    assert "Conversa em espanhol" in first[1]["content"]
+    assert retry[0]["content"].startswith("Avalie a prática de espanhol.")
+    assert "inglês" not in json.dumps([first, retry], ensure_ascii=False)
+
+
+def test_turning_spanish_off_never_refuses_what_an_open_plantao_still_sends(
+    client, auth_headers, mock_transport, monkeypatch,
+):
+    _env(monkeypatch, SPANISH_ENABLED="false")
+    res, _, store = _after(client, auth_headers, mock_transport, CARD, TURNS)
+    assert res.status_code == 200 and store[0]["target_language"] == "es"
+    for path in (HISTORY, CONTEXT):
+        assert client.get(path + "?targetLanguage=es", headers=auth_headers).status_code == 200
+    beat = {"sessionId": SESSION, "deltaSeconds": 15, "heartbeatId": "00000000-0000-4000-8000-0000000000aa"}
+    assert client.post("/api/plantao/heartbeat", headers=auth_headers, json=beat).status_code == 200
 
 
 def test_a_spanish_summary_needs_a_spanish_session(client, auth_headers, mock_transport):

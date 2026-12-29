@@ -20,7 +20,7 @@ from evals.flua.judge import (
 )
 from evals.flua.runner import build_session, regressions, run_case
 from evals.flua.session import Reply, TextSession, ToolCall, text_session
-from evals.flua.spanish_cases import EXPLAIN_LINE, SPANISH_CASES, SPANISH_STRICT
+from evals.flua.spanish_cases import EXPLAIN_LINE, SPANISH_CASES, SPANISH_STRICT, acceptance
 from evals.flua.usage import Tokens, Usage
 
 CASE = {case["id"]: case for case in C.CASES}
@@ -238,9 +238,18 @@ def test_the_spanish_cases_build_a_spanish_session_and_can_be_run_on_their_own(m
         cli.main()
 
 
+@pytest.mark.parametrize("name,passes,accepted", [
+    ("nunca-ingles", 9, True), ("nunca-ingles", 8, False), ("falso-amigo", 7, True), ("falso-amigo", 6, False),
+])
+def test_the_spanish_run_is_judged_by_the_owners_two_limits(name, passes, accepted):
+    report = {"cases": [{"id": f"plantao-es-{name}", "passes": passes, "runs": 10}]}
+    assert (acceptance(report) == []) == accepted
+
+
 def test_no_spanish_case_is_an_example_of_the_prompt():
     prompt = "\n".join(build_session(case)[1]["instructions"] for case in SPANISH_CASES)
-    examples = {text.lower() for text in re.findall(r'["\']([^"\'\n]{5,60})["\']', prompt)} - {EXPLAIN_LINE.lower()}
+    quoted = {text.lower() for text in re.findall(r'"([^"\n]*)"', prompt) if 5 <= len(text) <= 60}
+    examples = quoted - {EXPLAIN_LINE.lower()}
     assert {"voy viajar", "yo gusto de música", "la viaje"} <= examples
     learner = " ".join(step["say"].lower() for case in SPANISH_CASES for step in case["steps"] if "say" in step)
     assert [text for text in examples if text in learner] == []

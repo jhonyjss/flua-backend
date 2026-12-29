@@ -13,6 +13,7 @@ from evals.flua.cases import CASES
 from evals.flua.judge import JudgeError, ask, judge, judge_model
 from evals.flua.runner import error_count, regressions, report, run_all, summary
 from evals.flua.session import connect
+from evals.flua.spanish_cases import acceptance
 from evals.flua.usage import USAGE
 
 HERE = Path(__file__).parent
@@ -69,6 +70,12 @@ async def _run(args: argparse.Namespace) -> int:
         BASELINE.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n")
         print(f"baseline salvo: {BASELINE}")
         return 0
+    if args.language == "es" and not args.against:
+        if error_count(current):
+            sys.exit("Aceite não conferido: há rodadas perdidas por erro da API ou do juiz. Rode de novo.")
+        problems = acceptance(current)
+        print("aceite do espanhol: " + ("NÃO PASSOU" if problems else "passou"), *problems, sep="\n  - ")
+        return 1 if problems else 0
     against = Path(args.against) if args.against else BASELINE
     if against.exists():
         problems = regressions(current, json.loads(against.read_text()))
