@@ -1219,7 +1219,9 @@ _ES_TURN = {
                 "idea ni los otros errores. Ejemplo, si dice "
                 "\"Compré uma camisa para meu primo\": \"Una pequeña corrección. Dijiste 'meu primo' y se dice 'mi primo', "
                 "porque 'meu' es portugués. {end}\"\n"
-                "- ¿Cada palabra está bien, o es una forma de otro país? No corrijas: reacciona y haz una sola pregunta."),
+                "- Lo que se dice en algún país hispano está bien, aunque tú digas otra cosa: \"vos\" y sus verbos, "
+                "\"vosotros\", \"coger\" un transporte, el pasado con \"he\" o sin él. Tampoco son errores las tildes ni las "
+                "mayúsculas. Si no hay error, no corrijas: reacciona y haz una sola pregunta."),
         "teacher": "¿Seguimos o tienes alguna duda?",
         "intensive": "Intenta decirlo otra vez.",
         "review": ("- No corrijas, no digas cómo sería mejor y no repitas su frase arreglada, aunque el error sea claro: "

@@ -82,13 +82,26 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
 
 ## Plantão em espanhol (2026-12-29)
 
-Os 24 casos estão em `spanish_cases.py` e **ainda não rodaram**: o gasto pede o OK do dono. Estimativa: cerca de US$ 1,75
-por 10 rodadas (proporcional aos tokens de 16/12, preços de 29/12). O comando confere o aceite e sai com erro se ele não
+Os 24 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (preços de 29/12). O comando confere o aceite e sai com erro se ele não
 passar: 90% das rodadas nos casos de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 70% nos outros.
 `checks.py` reprova palavra em inglês, e o juiz lê, na primeira linha do contexto, que o curso é de espanhol.
 
 A avaliação roda só na OpenAI, em texto. O Gemini, que é a voz principal do Plantão, depende da escuta do dono: fale com
 a Flua as falas dos casos de `SPANISH_STRICT`.
+
+Resultado (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
+
+- `ed45e00`: 135/240, 11 dos 24 casos no limite. `0879cf2`: 172/240, 16 dos 24. Entre as duas, o prompt ganhou a seção
+  final "Antes de hablar, en cada turno", a abertura passou a ser pedida em espanhol, e três rubricas mudaram: a frase
+  inteira em português aceita resposta em espanhol (decisão do dono, 2026-12-29), a frase completa da `mistura-guiada`
+  pode trazer os dois pontos certos, e ler o assunto em voz alta não é falar inglês.
+- Abaixo do limite em `0879cf2`: `mistura-e-tentativa` 1/10, `mistura-guiada` 3/10, `pede-conversa-em-portugues`,
+  `pede-explicacao` e `falso-amigo` 4/10, `reacao-curta-em-portugues`, `como-se-diz` e `forma-regional-certa` 6/10.
+- `forma-regional-certa` caiu de 8/10 para 6/10 com a revisão palavra por palavra. O prompt seguinte diz o que não é erro
+  ("vos", "coger", "he" + particípio). Em 10 falas lidas sem juiz, ainda corrigiu "he cogido" uma vez.
+- Com o mesmo prompt, o `gpt-realtime-2.1` seguiu as regras em 29 de 30 falas de 9 casos, lidas sem juiz. O que falta é,
+  em grande parte, limite do modelo mini.
+- "pegar" entrou nos falsos amigos do prompt: `falso-amigo` agora mede se ela usa a lista, não se conhece a palavra.
 
 ## Como funciona
 
