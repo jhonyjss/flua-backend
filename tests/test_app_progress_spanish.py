@@ -18,6 +18,10 @@ from tests.test_app_progress import (  # noqa: F401
 
 SUMMARY = "/api/users/me/summary"
 DUE = "/api/users/me/concepts/due"
+SPANISH_TRAIL = [
+    "es-fund-u1-l1", "es-fund-u1-l2", "es-fund-u1-l3", "es-fund-u1-l4", "es-fund-u1-cp",
+    "es-fund-u2-l1", "es-fund-u2-l2", "es-fund-u2-l3", "es-fund-u2-l4", "es-fund-u2-cp",
+]
 SPANISH_CONCEPTS = ["es-c-hola", "es-c-me-llamo", "es-c-adios", "es-c-como-te-llamas", "es-c-mucho-gusto"]
 
 
@@ -59,21 +63,50 @@ def _account(*, rpc=None, sent=None, due=(), done=()):
 
 def test_a_spanish_lesson_is_recorded_on_its_own_trail(client, auth_headers, mock_transport):
     sent = []
-    result = {**STORED, "unlockedActivityId": None}
+    result = {**STORED, "unlockedActivityId": "es-fund-u1-l2"}
     mock_transport(_account(rpc={"replayed": False, "result": result}, sent=sent, done=[("spanish", "es-fund-u1-l1")]))
     res = _put(client, auth_headers, _spanish())
     assert res.status_code == 200
     assert res.json()["result"]["xpAwarded"] == 20
     assert res.json()["summary"]["tracks"]["spanish"] == {
-        "completedActivityIds": ["es-fund-u1-l1"], "currentActivityId": None,
+        "completedActivityIds": ["es-fund-u1-l1"], "currentActivityId": "es-fund-u1-l2",
     }
     assert len(sent) == 1
     assert sent[0]["p_user_id"] == USER
     assert sent[0]["p_session_id"] == SESSION
     assert sent[0]["p_track"] == "spanish"
-    assert sent[0]["p_order"] == ["es-fund-u1-l1"]
+    assert sent[0]["p_order"] == SPANISH_TRAIL
     assert sent[0]["p_concepts"] == SPANISH_CONCEPTS
     assert (sent[0]["p_first_try_correct"], sent[0]["p_main_total"]) == (7, 8)
+
+
+def _checkpoint(unit):
+    """All ten questions of the unit's checkpoint, right at the first try."""
+    return _spanish(activityId=f"es-fund-u{unit}-cp", kind="checkpoint", attempts=[
+        {"exerciseId": f"es-fund-u{unit}-cp-e{n}", "conceptId": "es-c-hola", "correct": True} for n in range(1, 11)
+    ])
+
+
+def test_the_last_spanish_checkpoint_is_recorded_and_ends_what_is_written(client, auth_headers, mock_transport):
+    sent = []
+    mock_transport(_account(
+        rpc={"replayed": False, "result": STORED}, sent=sent, done=[("spanish", a) for a in SPANISH_TRAIL],
+    ))
+    res = _put(client, auth_headers, _checkpoint(2))
+    assert res.status_code == 200
+    assert (sent[0]["p_kind"], sent[0]["p_first_try_correct"], sent[0]["p_main_total"]) == ("checkpoint", 10, 10)
+    assert res.json()["summary"]["tracks"]["spanish"]["currentActivityId"] is None
+
+
+def test_a_course_half_written_never_counts_its_checkpoints_as_the_whole_course(client, auth_headers, mock_transport):
+    # finish_app_session gives "fundamentals_complete" when every checkpoint of p_kinds is passed, and never
+    # when p_kinds has none. Spanish has 2 of its 6 units.
+    sent = []
+    mock_transport(_account(rpc={"replayed": False, "result": STORED}, sent=sent))
+    _put(client, auth_headers, _checkpoint(2))
+    _put(client, auth_headers, _spanish(activityId="review", kind="review"))
+    _put(client, auth_headers, _lesson())
+    assert [call["p_kinds"].count("checkpoint") for call in sent] == [0, 0, 6]
 
 
 def test_a_resent_spanish_result_reports_replayed(client, auth_headers, mock_transport):
@@ -108,7 +141,9 @@ def test_the_summary_of_each_course_has_its_trail_and_its_reviews(client, auth_h
     ))
     spanish = client.get(f"{SUMMARY}?targetLanguage=es", headers=auth_headers).json()
     assert spanish["reviewsDue"] == 1
-    assert spanish["tracks"]["spanish"] == {"completedActivityIds": ["es-fund-u1-l1"], "currentActivityId": None}
+    assert spanish["tracks"]["spanish"] == {
+        "completedActivityIds": ["es-fund-u1-l1"], "currentActivityId": "es-fund-u1-l2",
+    }
     assert spanish["tracks"]["fundamentals"] == {
         "completedActivityIds": ["fund-u1-l1"], "currentActivityId": "fund-u1-l2",
     }

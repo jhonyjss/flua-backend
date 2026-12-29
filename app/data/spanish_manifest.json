@@ -1,6 +1,7 @@
 {
   "contentVersion": "es-1",
   "track": "spanish",
+  "complete": false,
   "activities": [
     {
       "id": "es-fund-u1-l1",
@@ -21,6 +22,206 @@
         "es-c-adios",
         "es-c-como-te-llamas",
         "es-c-mucho-gusto"
+      ]
+    },
+    {
+      "id": "es-fund-u1-l2",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u1-l2-e1",
+        "es-fund-u1-l2-e2",
+        "es-fund-u1-l2-e3",
+        "es-fund-u1-l2-e4",
+        "es-fund-u1-l2-e5",
+        "es-fund-u1-l2-e6",
+        "es-fund-u1-l2-e7",
+        "es-fund-u1-l2-e8"
+      ],
+      "concepts": [
+        "es-c-como-estas",
+        "es-c-estoy-bien",
+        "es-c-como-esta-usted",
+        "es-c-buenos-dias",
+        "es-c-y-tu"
+      ]
+    },
+    {
+      "id": "es-fund-u1-l3",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u1-l3-e1",
+        "es-fund-u1-l3-e2",
+        "es-fund-u1-l3-e3",
+        "es-fund-u1-l3-e4",
+        "es-fund-u1-l3-e5",
+        "es-fund-u1-l3-e6",
+        "es-fund-u1-l3-e7",
+        "es-fund-u1-l3-e8"
+      ],
+      "concepts": [
+        "es-c-soy-de",
+        "es-c-profesiones",
+        "es-c-de-donde-eres",
+        "es-c-eres"
+      ]
+    },
+    {
+      "id": "es-fund-u1-l4",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u1-l4-e1",
+        "es-fund-u1-l4-e2",
+        "es-fund-u1-l4-e3",
+        "es-fund-u1-l4-e4",
+        "es-fund-u1-l4-e5",
+        "es-fund-u1-l4-e6",
+        "es-fund-u1-l4-e7",
+        "es-fund-u1-l4-e8"
+      ],
+      "concepts": [
+        "es-c-vocales",
+        "es-c-letras",
+        "es-c-sonido-j",
+        "es-c-como-se-escribe",
+        "es-c-sonido-rr"
+      ]
+    },
+    {
+      "id": "es-fund-u1-cp",
+      "kind": "checkpoint",
+      "mainExerciseIds": [
+        "es-fund-u1-cp-e1",
+        "es-fund-u1-cp-e2",
+        "es-fund-u1-cp-e3",
+        "es-fund-u1-cp-e4",
+        "es-fund-u1-cp-e5",
+        "es-fund-u1-cp-e6",
+        "es-fund-u1-cp-e7",
+        "es-fund-u1-cp-e8",
+        "es-fund-u1-cp-e9",
+        "es-fund-u1-cp-e10"
+      ],
+      "concepts": [
+        "es-c-mucho-gusto",
+        "es-c-me-llamo",
+        "es-c-como-esta-usted",
+        "es-c-como-estas",
+        "es-c-soy-de",
+        "es-c-de-donde-eres",
+        "es-c-profesiones",
+        "es-c-sonido-j",
+        "es-c-eres",
+        "es-c-vocales"
+      ]
+    },
+    {
+      "id": "es-fund-u2-l1",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u2-l1-e1",
+        "es-fund-u2-l1-e2",
+        "es-fund-u2-l1-e3",
+        "es-fund-u2-l1-e4",
+        "es-fund-u2-l1-e5",
+        "es-fund-u2-l1-e6",
+        "es-fund-u2-l1-e7",
+        "es-fund-u2-l1-e8"
+      ],
+      "concepts": [
+        "es-c-tengo-edad",
+        "es-c-numeros-0-15",
+        "es-c-numeros-16-30",
+        "es-c-cuantos-tienes",
+        "es-c-tiene"
+      ]
+    },
+    {
+      "id": "es-fund-u2-l2",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u2-l2-e1",
+        "es-fund-u2-l2-e2",
+        "es-fund-u2-l2-e3",
+        "es-fund-u2-l2-e4",
+        "es-fund-u2-l2-e5",
+        "es-fund-u2-l2-e6",
+        "es-fund-u2-l2-e7",
+        "es-fund-u2-l2-e8"
+      ],
+      "concepts": [
+        "es-c-mi-hermana",
+        "es-c-familia",
+        "es-c-mis",
+        "es-c-tengo-hermanos",
+        "es-c-tu-tus"
+      ]
+    },
+    {
+      "id": "es-fund-u2-l3",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u2-l3-e1",
+        "es-fund-u2-l3-e2",
+        "es-fund-u2-l3-e3",
+        "es-fund-u2-l3-e4",
+        "es-fund-u2-l3-e5",
+        "es-fund-u2-l3-e6",
+        "es-fund-u2-l3-e7",
+        "es-fund-u2-l3-e8"
+      ],
+      "concepts": [
+        "es-c-la-leche",
+        "es-c-el-color",
+        "es-c-articulos",
+        "es-c-el-viaje"
+      ]
+    },
+    {
+      "id": "es-fund-u2-l4",
+      "kind": "lesson",
+      "mainExerciseIds": [
+        "es-fund-u2-l4-e1",
+        "es-fund-u2-l4-e2",
+        "es-fund-u2-l4-e3",
+        "es-fund-u2-l4-e4",
+        "es-fund-u2-l4-e5",
+        "es-fund-u2-l4-e6",
+        "es-fund-u2-l4-e7",
+        "es-fund-u2-l4-e8"
+      ],
+      "concepts": [
+        "es-c-muy",
+        "es-c-cualidades",
+        "es-c-muchos",
+        "es-c-trabaja-mucho"
+      ]
+    },
+    {
+      "id": "es-fund-u2-cp",
+      "kind": "checkpoint",
+      "mainExerciseIds": [
+        "es-fund-u2-cp-e1",
+        "es-fund-u2-cp-e2",
+        "es-fund-u2-cp-e3",
+        "es-fund-u2-cp-e4",
+        "es-fund-u2-cp-e5",
+        "es-fund-u2-cp-e6",
+        "es-fund-u2-cp-e7",
+        "es-fund-u2-cp-e8",
+        "es-fund-u2-cp-e9",
+        "es-fund-u2-cp-e10"
+      ],
+      "concepts": [
+        "es-c-tengo-edad",
+        "es-c-tiene",
+        "es-c-numeros-16-30",
+        "es-c-mis",
+        "es-c-familia",
+        "es-c-la-leche",
+        "es-c-el-viaje",
+        "es-c-tu-tus",
+        "es-c-muy",
+        "es-c-muchos"
       ]
     }
   ]
