@@ -78,15 +78,39 @@ def test_the_opening_and_the_gemini_voice_note_ask_for_spanish(client, auth_head
     _, calls, _ = _open(client, auth_headers, mock_transport, language=language)
     parts = json.loads(dict(calls)["google"].content)["bidiGenerateContentSetup"]["systemInstruction"]["parts"]
     assert parts[-1]["text"].startswith(note) and "English" not in parts[-1]["text"]
-    opening = parts[0]["text"].split("# Como começar")[1]
+    opening = parts[0]["text"].split("# Como começar")[1].split("\n# ")[0]
     assert ("em espanhol, nunca em português" in opening) == (language == "es") and "inglês" not in opening
 
 
 def test_a_conversation_asked_for_in_portuguese_stays_in_portuguese(client, auth_headers, mock_transport):
     _, calls, _ = _open(client, auth_headers, mock_transport)
     switch = _prompt(calls, "gemini").split("# Troca de idioma")[1].split("\n# ")[0]
-    # The request that lasts is read before the short answer that goes back to Spanish.
-    assert switch.index("a CONVERSA em português") < switch.index("na mesma fala volte ao espanhol")
+    # Every line brings a phrase with its meaning. A line in Portuguese that asks for nothing keeps Flua in Spanish
+    # (owner, 2026-12-29: before, she answered it in Portuguese).
+    assert "conduza em português daí em diante" in switch and "sempre com a tradução" in switch
+    assert "sem pedir a troca, a sua fala continua toda em espanhol" in switch
+
+
+@pytest.mark.parametrize("mode,language,ends,never", [
+    ("teacher", "es", "¿Seguimos o tienes alguna duda?", "no repitas su frase arreglada"),
+    ("teacher", "pt", "Podemos continuar ou tem alguma dúvida?", "Não corrija nem repita"),
+    ("intensive", "es", "Intenta decirlo otra vez.", "¿Seguimos o tienes alguna duda?"),
+    ("review", "es", "no repitas su frase arreglada", "tu turno entero es la corrección"),
+    ("free", "es", "Tu turno va en español de principio a fin", "tu turno entero es la corrección"),
+])
+def test_the_prompt_ends_with_what_each_turn_is_in_the_language_she_speaks(
+    client, auth_headers, mock_transport, mode, language, ends, never,
+):
+    _, calls, _ = _open(client, auth_headers, mock_transport, provider="openai", correctionMode=mode, language=language)
+    last = _prompt(calls, "openai").rsplit("\n# ", 1)[1]
+    assert last.startswith("Antes de ") and ends in last and never not in last
+
+
+def test_the_opening_says_a_topic_typed_in_portuguese_in_spanish(client, auth_headers, mock_transport):
+    asked = "em espanhol mesmo que ele o tenha escrito em português"
+    for language in ("es", "pt"):
+        _, calls, _ = _open(client, auth_headers, mock_transport, language=language)
+        assert (asked in _prompt(calls, "gemini")) == (language == "es")
 
 
 @pytest.mark.parametrize("language", ["es", "pt"])

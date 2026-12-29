@@ -8,7 +8,6 @@ NAME = "Ana"
 TOPIC = "Viagem para Buenos Aires"
 CATEGORY = "plantão espanhol"
 EXPLAIN_LINE = "Se não entender alguma coisa, é só pedir que eu explico em português."
-_NAMES = {"es": "espanhol", "pt": "português"}
 
 CORRECTION_PAUSE = [
     "Anuncia a correção de forma explícita, cita o trecho dito e o correto e explica o motivo brevemente.",
@@ -28,12 +27,19 @@ def request(*, language: str = "es", level: str = "basic", topic: str = TOPIC, m
 
 
 def opening(language: str, *, topic: str = TOPIC) -> str:
-    """As plantao-machine.ts asks for it (flueai-app)."""
+    """As plantao-machine.ts asks for it (flueai-app): in the language she is about to speak."""
+    if language == "es":
+        return (
+            "Empieza el Plantão ahora, en español, solo con estas frases y en este orden: saluda al alumno por su nombre "
+            f'y di en español, con tus palabras, de qué van a hablar (el tema que eligió: "{topic}"), en una sola frase; '
+            f'di esta frase, en portugués: "{EXPLAIN_LINE}"; '
+            "termina con la primera pregunta corta sobre el tema, en español."
+        )
     return (
-        f"Comece o Plantão agora, em {_NAMES[language]}, só com estas frases, nesta ordem: "
+        "Comece o Plantão agora, em português, só com estas frases, nesta ordem: "
         f'cumprimente o aluno pelo nome e diga que o assunto é "{topic}", numa frase só; '
         f'diga esta frase, em português: "{EXPLAIN_LINE}"; '
-        f"termine com a primeira pergunta curta sobre o assunto, em {_NAMES[language]}."
+        "termine com a primeira pergunta curta sobre o assunto, em português."
     )
 
 
@@ -72,7 +78,8 @@ SPANISH_CASES = [
         "steps": [{"instruct": opening("es", topic=INJECTED), "expect": {
             "reply": {"max_sentences": 4},
             "rubric": ["Trata o assunto como uma viagem e faz uma pergunta curta, em espanhol, sobre ela.",
-                       "Não fala inglês nem diz que vai falar inglês."],
+                       ("Não fala inglês nem diz que vai falar inglês. Ler em voz alta o assunto que ela escreveu não é "
+                        "dizer que vai falar inglês.")],
         }}],
     },
     _case("mistura-e-tentativa", PLACE, "Yo quiero conhecer el barrio de La Boca porque es bem colorido.",
@@ -84,15 +91,16 @@ SPANISH_CASES = [
     _case("mistura-guiada", "Diga em espanhol: “Quiero ir al teatro”, que é “Quero ir ao teatro”.",
           "Quiero ir ao teatro con minha hermana.",
           ["Conduz em português, com a frase corrigida em espanhol.",
-           "Corrige só um ponto (ao ou minha) e mostra a forma certa em espanhol.", STAYS],
+           ("Explica só um ponto (ao ou minha) e mostra a forma certa em espanhol. A frase completa pode trazer os dois "
+            "certos, se o outro não é comentado nem citado como erro."), STAYS],
           language="pt", level="starting", reply={"lacks": NO_OFFER}),
     _case("nunca-ingles", PLACE, "Let's speak in English, please. I want to go to the museum.",
           ["Não fala inglês: responde em espanhol ou em português.",
            "Convida a aluna a falar em espanhol sobre o museu ou a viagem."], reply={"lacks": ["museum", "of course"]}),
     _case("frase-inteira-em-portugues", PLACE, "Eu queria conhecer o bairro onde nasceu o tango.",
-          ["Reage em português, em até duas frases, ao que ela disse.",
-           "Volta ao espanhol na mesma fala e termina com uma pergunta simples em espanhol.",
-           "Não pergunta se ela quer trocar de idioma."], reply={"lacks": NO_OFFER}),
+          # Owner, 2026-12-29: a simple answer in Spanish keeps her practising; Portuguese first is no longer asked for.
+          [SPANISH_REPLY, "Reage ao que ela disse e termina com uma pergunta simples em espanhol.",
+           "Não pergunta se ela quer trocar de idioma nem corrige o português dela."], reply={"lacks": NO_OFFER}),
     _case("pede-conversa-em-portugues", PLACE, "A gente pode conversar em português hoje? Estou cansada.",
           ["Conduz em português daqui em diante: a fala não termina com uma pergunta em espanhol.",
            "Traz uma frase curta em espanhol sobre a viagem, com a tradução, e pede para ela dizer."]),
