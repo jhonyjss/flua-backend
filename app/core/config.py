@@ -108,8 +108,8 @@ class Settings(BaseSettings):
     # The exact Authorization header value set on the RevenueCat webhook (e.g. "Bearer <random>").
     revenuecat_webhook_auth: str = ""
 
-    # The Spanish course: off, no account can choose it (services/user_data.py). Results already made are
-    # always saved.
+    # The Spanish course: off, PATCH /profile refuses the change to it (services/user_data.py). The site also
+    # writes target_language straight to Supabase, which this does not stop. Results already made are always saved.
     spanish_enabled: bool = False
 
     # Plantão wallet v1 and sales are separate rollouts. Keeping sales off must

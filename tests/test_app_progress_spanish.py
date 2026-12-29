@@ -160,6 +160,21 @@ def test_spanish_cannot_be_chosen_while_it_is_off(client, auth_headers, mock_tra
     assert _choose(client, auth_headers, "en").status_code == 200
 
 
+def test_an_account_already_on_spanish_saves_its_profile_while_it_is_off(client, auth_headers, mock_transport):
+    # The site sends the course with every save, and has let accounts choose Spanish before.
+    written = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH":
+            written.append(json.loads(request.content))
+        return httpx.Response(200, json=[{**PROFILE, "target_language": "es"}])
+
+    mock_transport(handler)
+    res = client.patch("/api/users/me/profile", json={"fullName": "Bia", "targetLanguage": "es"}, headers=auth_headers)
+    assert res.status_code == 200
+    assert written[0]["full_name"] == "Bia"
+
+
 def test_spanish_can_be_chosen_when_it_is_on(client, auth_headers, mock_transport, monkeypatch):
     from app.core.config import get_settings
 
