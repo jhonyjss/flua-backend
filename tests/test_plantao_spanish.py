@@ -336,6 +336,75 @@ def test_what_she_corrected_aloud_is_reviewed_unless_only_the_accent_mark_change
     assert _corrections(res) == ([natural] if kept else None)
 
 
+def _taught(client, auth_headers, mock_transport, said, natural, target, reply, *, source="spoken", category="grammar"):
+    """The model's correction of `said`, when `reply` is what Flua answered to it."""
+    item = {**CORRECTION, "source": source, "category": category, "said": said, "natural": natural,
+            "exercise": {"question": "Todos dicen que ___ importa.", "options": ["cero", target, "nada"], "answer": 1}}
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    return _corrections(_after(client, auth_headers, mock_transport, {**CARD, "corrections": [item]}, turns)[0]) or []
+
+
+# As Gemini said them in the evaluation of 2026-12-29: whole, or only the part that changes, guided in either language.
+@pytest.mark.parametrize("source", ["spoken", "review"])
+@pytest.mark.parametrize("said,natural,target,reply", [
+    ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé",
+     'Dijiste "pegué un taxi" y se dice "tomé un taxi", porque en español "pegar" significa golpear. ¿Seguimos?'),
+    ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé",
+     'Una pequeña corrección. Lo correcto es "tomé un taxi". ¿Seguimos o tienes alguna duda?'),
+    ("Quiero ver a minha hermana.", "Quiero ver a mi hermana.", "mi",
+     'Uma pequena correção. Você disse "minha hermana" e o correto é "mi hermana". Podemos continuar?'),
+    ("Quiero ir ao teatro.", "Quiero ir al teatro.", "al",
+     'Uma pequena correção. O correto em espanhol é "al teatro", porque "a" mais "el" vira "al".'),
+    ("Compré presunto para la cena.", "Compré jamón para la cena.", "jamón", "Casi. En español se dice: compré jamón."),
+    ("Yo vivo com minha irmã.", "Yo vivo con mi hermana.", "mi hermana", 'Casi. Se dice "vivo con mi hermana".'),
+])
+def test_what_flua_taught_in_spanish_counts_however_she_put_it(
+    client, auth_headers, mock_transport, said, natural, target, reply, source,
+):
+    assert _taught(client, auth_headers, mock_transport, said, natural, target, reply, source=source) == [natural]
+
+
+@pytest.mark.parametrize("said,natural,target,reply", [
+    ("Tomo un colectivo al centro.", "Tomo un taxi al centro.", "taxi", "¿Tu hermana usa un taxi al centro?"),
+    ("Tomo un colectivo al centro.", "Tomo un taxi al centro.", "taxi", "Casi. No se dice un taxi al centro."),
+    ("Tomo un colectivo al centro.", "Tomo un taxi al centro.", "taxi", "Nunca digas 'un taxi al centro'."),
+    ("Me gusta el museo grande.", "Me gusta el museo caro.", "caro", "Se dice que el museo caro es mejor."),
+    ("Voy a la playa hoy.", "Voy a la plaza hoy.", "plaza", "¿Cómo se dice a la plaza hoy?"),
+    ("Tengo dos hijos grandes.", "Tengo tres hijos grandes.", "tres", "¡Qué lindo! ¿Tienes tres hijos grandes?"),
+    ("Es la casa de ella.", "Es la casa de él.", "él", "Se dice la casa de él."),  # another person
+    ("Compré o carro nuevo.", "Compré um carro nuevo.", "um", "Se dice compré um carro."),  # Portuguese as the lesson
+    ("No quiero el café negro.", "Quiero el café negro.", "quiero", "Di: quiero el café negro."),  # the opposite
+])
+def test_what_flua_did_not_teach_in_spanish_stays_out(
+    client, auth_headers, mock_transport, said, natural, target, reply,
+):
+    assert _taught(client, auth_headers, mock_transport, said, natural, target, reply) == []
+
+
+def test_the_one_word_she_calls_the_correct_one_is_kept(client, auth_headers, mock_transport):
+    reply = 'Una pequeña corrección. Dijiste "presunto" y lo correcto es "jamón", porque "presunto" es portugués.'
+    assert _taught(client, auth_headers, mock_transport, "Quiero un pan con presunto.", "jamón", "jamón", reply,
+                   category="vocabulary") == ["jamón"]
+
+
+@pytest.mark.parametrize("said,natural,target,kept", [
+    ("Tengo 30 anos hoy.", "Tengo 30 años hoy.", "años", True),
+    ("Tengo 30 años hoy.", "Tengo 40 años hoy.", "40", False),
+    ("Vivo na calle 45 apartamento 12.", "Vivo en la calle 45 apartamento 12.", "en la", False),
+])
+def test_an_age_passes_the_review_and_an_address_never_does(
+    client, auth_headers, mock_transport, said, natural, target, kept,
+):
+    got = _taught(client, auth_headers, mock_transport, said, natural, target, "¡Qué bien!", source="review")
+    assert got == ([natural] if kept else [])
+
+
+def test_a_clean_spanish_session_never_speaks_of_a_correction(client, auth_headers, mock_transport):
+    card = {**CARD, "corrections": [], "nextStep": "Fale com nome@example.com."}
+    res = _after(client, auth_headers, mock_transport, card, [TURNS[2], TURNS[2]])[0]
+    assert res.json()["assessment"]["nextStep"] == "No próximo Plantão, conte mais detalhes sobre este assunto."
+
+
 def test_an_ordinary_tip_in_portuguese_or_a_price_does_not_cost_the_assessment(client, auth_headers, mock_transport):
     said, natural = "La viaje costó dos euros.", "El viaje costó dos euros."
     card = _review(said, natural, ["La", "El", "Las"], 1, question="Todos dicen que ___ importa.")

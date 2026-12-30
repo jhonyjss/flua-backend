@@ -137,12 +137,23 @@ def test_unverified_adjustments_never_become_a_clean_session(client, auth_header
 
 @pytest.mark.parametrize("turns", [
     TURNS[::-1], [TURNS[0], TURNS[2], TURNS[1]],
-    [TURNS[0], {"speaker": "flua", "text": "Where did you go? Yesterday I went to the station."}, TURNS[2]],
+    [TURNS[0], {"speaker": "flua", "text": "Where did you go? Yesterday I took the train to the station."}, TURNS[2]],
     [*TURNS, *[{"speaker": "flua", "text": "x" * 2000}] * 7],
 ])
 def test_only_accepts_an_adjacent_explicit_correction_in_the_evaluated_window(client, auth_headers, mock_transport, turns):
-    _install(mock_transport)
-    assert _request(client, auth_headers, turns=turns).json() == SUMMARY
+    """An edit too wide for the final review counts only when Flua taught it right after that line."""
+    natural = "Yesterday I took the train to the station."
+    turns = [{**turn, "text": turn["text"].replace(CORRECTION["natural"].rstrip("."), natural.rstrip("."))} for turn in turns]
+    item = _item(TURNS[0]["text"], natural, "took the train", source="spoken")
+    assert _naturals(client, auth_headers, mock_transport, item, turns) == []
+    taught = [TURNS[0], {"speaker": "flua", "text": "Small correction. " + natural}, TURNS[2]]
+    assert _naturals(client, auth_headers, mock_transport, item, taught) == [natural]
+
+
+def test_a_safe_edit_the_model_called_spoken_is_kept_as_a_review(client, auth_headers, mock_transport):
+    turns = [TURNS[0], {"speaker": "flua", "text": "And then what happened?"}, TURNS[2]]
+    assert _naturals(client, auth_headers, mock_transport, {**CORRECTION, "source": "spoken"}, turns) == [
+        CORRECTION["natural"]]
 
 
 @pytest.mark.parametrize("question", [
@@ -412,3 +423,135 @@ def test_partial_assessment_only_uses_the_valid_correction(client, auth_headers,
     assert assessment["highlight"] == CARD["highlight"]
     assert [row["natural"] for row in assessment["corrections"]] == [CORRECTION["natural"]]
     assert store[0]["summary"]["progress"]["counts"] == {"grammar": 1, "vocabulary": 0, "expression": 0}
+
+
+def _item(said, natural, target, *, source="review", **patch):
+    return {**CORRECTION, "source": source, "said": said, "natural": natural,
+            "exercise": {"question": "___ blue green purple.", "options": ["zero", target, "none"], "answer": 1}, **patch}
+
+
+def _naturals(client, auth_headers, mock_transport, item, turns, **card):
+    _install(mock_transport, card={**CARD, "corrections": [item], **card})
+    body = _request(client, auth_headers, turns=turns, correctionMode="intensive").json()
+    return [row["natural"] for row in body.get("assessment", {}).get("corrections", [])]
+
+
+@pytest.mark.parametrize(("said", "natural", "target"), [
+    ("Sometimes is very stressful.", "Sometimes it's very stressful.", "it's"),
+    ("I like it because is very fun.", "I like it because it is very fun.", "it is"),
+    ("Is very good for me.", "It's very good for me.", "it's"),
+    ("People is very nice here.", "People are very nice here.", "are"),
+    ("She don't like coffee.", "She doesn't like coffee.", "doesn't"),
+    ("I very happy today.", "I'm very happy today.", "I'm"),
+    ("I have 30 years old.", "I am 30 years old.", "am"),
+    ("I go to Brazil in December every years.", "I go to Brazil in December every year.", "year"),
+])
+def test_typical_brazilian_errors_are_corrected_in_the_final_review(
+    client, auth_headers, mock_transport, said, natural, target,
+):
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": "I see! What else?"}, TURNS[2]]
+    assert _naturals(client, auth_headers, mock_transport, _item(said, natural, target), turns) == [natural]
+
+
+@pytest.mark.parametrize("source", ["spoken", "review"])
+@pytest.mark.parametrize("reply", [
+    "Small correction. Say 'I work as a full stack engineer'. Try saying it again.",
+    "Small correction. You said 'like full stack engineer'. Say 'as a full stack engineer'. Try saying it again.",
+    "Almost! We say: I work as a full stack engineer. Try saying it again.",
+    "Almost! We say: as a full stack engineer. Try saying it again.",
+])
+def test_what_flua_taught_counts_however_she_and_the_model_put_it(client, auth_headers, mock_transport, source, reply):
+    said, natural = "I work like full stack engineer.", "I work as a full stack engineer."
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    item = _item(said, natural, "as a", source=source)
+    assert _naturals(client, auth_headers, mock_transport, item, turns) == [natural]
+
+
+@pytest.mark.parametrize("reply", [
+    "Small correction. Let's talk about your work.",
+    "Small correction. Say 'I work with computers'.",
+    "What do you do as a hobby?",
+    "Small correction: not 'work as a full stack engineer'!",
+    "Small correction. Say 'I work'. Do you work as a full team?",
+])
+def test_an_edit_flua_did_not_say_stays_out(client, auth_headers, mock_transport, reply):
+    said, natural = "I work like full stack engineer.", "I work as a full stack engineer."
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    assert _naturals(client, auth_headers, mock_transport, _item(said, natural, "as a", source="spoken"), turns) == []
+
+
+@pytest.mark.parametrize(("said", "natural", "target"), [
+    ("He's very tall.", "She's very tall.", "she's"),
+    ("I have 30 years old.", "I am 40 years old.", "am 40"),
+    ("I like my job.", "I don't like my job.", "don't"),
+    ("Alice go to work.", "Alice goes to work.", "goes"),
+    ("My sister June live here.", "My sister June lives here.", "lives"),
+    ("There is a big problem here.", "It is a big problem here.", "it"),
+    ("It is good for me.", "There is good for me.", "there"),
+    ("I need it for work.", "I need for work.", "need for"),
+    ("I put it in the car.", "I put there in the car.", "there"),
+    ("I was born in 12 05 85.", "I was born on 12 05 85.", "on"),
+    ("I live in the street 45 apartment 12.", "I live on the street 45 apartment 12.", "on"),
+])
+def test_the_wider_review_still_keeps_people_numbers_and_meaning(client, auth_headers, mock_transport, said, natural, target):
+    turns = [{"speaker": "learner", "text": said}, TURNS[2]]
+    assert _naturals(client, auth_headers, mock_transport, _item(said, natural, target), turns) == []
+
+
+@pytest.mark.parametrize(("said", "natural", "reply"), [
+    ("I don't like black coffee.", "I like black coffee.", "Did you say I like black coffee?"),
+    ("I don't like black coffee.", "I like black coffee.", "Interesting! Say I like black coffee."),
+    ("He is a good friend.", "She is a good friend.", "Say she is a good friend."),
+    ("I have 30 years of work.", "I have 40 years of work.", "Oh, say I have 40 years of work."),
+    ("I live near the beach.", "I live near the school.", "Did you say I live near the school?"),
+    ("I like my new job.", "My boss is nice.", "Say my boss is nice."),
+    ("I work as a waiter.", "I work like a waiter.", "Almost! We don't say 'I work like a waiter'."),
+    ("I agree with you.", "I am agree with you.", "Yes! Never say 'I am agree with you'."),
+    ("I love my dog.", "I love my cat too.", "What did you say? I love my cat too!"),
+    ("I go to school with my brother.", "I go to school with my friend.",
+     "Small correction: say 'I went'. Did your sister go with my friend?"),
+])
+def test_a_phrase_flua_did_not_teach_is_not_a_correction(client, auth_headers, mock_transport, said, natural, reply):
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": reply}, TURNS[2]]
+    target = "am agree" if "agree" in natural else natural.lower().rstrip(".")
+    assert _naturals(client, auth_headers, mock_transport, _item(said, natural, target, source="spoken"), turns) == []
+
+
+@pytest.mark.parametrize("tip", [
+    "Diga went para falar do passado.", "Repita a frase com went: o verbo muda no passado.", "Muito " * 40,
+])
+def test_a_teaching_tip_never_costs_the_correction(client, auth_headers, mock_transport, tip):
+    _install(mock_transport, card={**CARD, "nextStep": tip, "corrections": [{**CORRECTION, "tip": tip}]})
+    card = _request(client, auth_headers).json()["assessment"]
+    shown = card["corrections"][0]["tip"]
+    assert len(shown) <= 180 and tip.startswith(shown.removesuffix("…"))
+    assert len(card["nextStep"]) <= 180
+
+
+@pytest.mark.parametrize("card", [
+    {"highlight": {"phrase": "I flew.", "tip": "Boa!"}}, {"nextStep": "Fale com nome@example.com."},
+])
+def test_a_session_without_errors_survives_a_bad_highlight_or_next_step(client, auth_headers, mock_transport, card):
+    _install(mock_transport, card={**CARD, "corrections": [], **card})
+    result = _request(client, auth_headers, turns=[TURNS[2], TURNS[2]]).json()["assessment"]
+    assert result["corrections"] == [] and result["nextStep"] and "@" not in result["nextStep"]
+    assert "correção" not in result["nextStep"]  # Nothing was corrected.
+    assert "I flew." not in json.dumps(result)
+
+
+def test_a_discarded_assessment_logs_why_without_the_conversation(client, auth_headers, mock_transport, caplog):
+    caplog.set_level("INFO")
+    said, natural = "I like watching movies.", "I hate watching movies."
+    _install(mock_transport, card={**CARD, "corrections": [_item(said, natural, "hate")]})
+    turns = [{"speaker": "learner", "text": said}, TURNS[2]]
+    assert _request(client, auth_headers, turns=turns).json() == SUMMARY
+    line = next(r.getMessage() for r in caplog.records if "plantao assessment:" in r.getMessage())
+    assert "shown=False" in line and "proposed=1" in line and "kept=0" in line and "unsupported_edit" in line
+    assert SESSION in line and "movies" not in caplog.text
+
+
+def test_a_malformed_assessment_is_logged(client, auth_headers, mock_transport, caplog):
+    caplog.set_level("INFO")
+    _install(mock_transport, card={"corrections": []})
+    assert _request(client, auth_headers, turns=[TURNS[2], TURNS[2]]).json() == SUMMARY
+    assert "refused=malformed" in caplog.text
