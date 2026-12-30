@@ -1,4 +1,5 @@
 """Portuguese for English speakers, exercising the authenticated routes with synthetic providers."""
+import base64
 import json
 
 import httpx
@@ -117,17 +118,21 @@ def test_invalid_target_is_not_echoed_or_routed_to_other_voice_modes(client, aut
 
 
 @pytest.mark.parametrize("source", ["spoken", "review"])
-def test_summary_review_and_signed_audio_portuguese(client, auth_headers, mock_transport, source):
+def test_summary_review_and_signed_audio_portuguese(client, auth_headers, mock_transport, monkeypatch, source):
+    monkeypatch.setattr(plantao_audio.get_settings(), "gemini_api_key", "simulated")
     calls, store = [], []
     trace = [{"session_id": SESSION, "user_id": USER_ID, "target_language": "pt", "provider": "openai"}]
     card = {**CARD, "corrections": [{**CARD["corrections"][0], "source": source}]}
     fallback = _with_table(trace, _summary_backend(store, calls=calls, model_says={**SUMMARY, "assessment": card}))
 
     def handler(request):
-        if request.url.path.endswith("/audio/speech"):
-            body = json.loads(request.content)
-            assert body["input"] == NATURAL and "Brazilian Portuguese" in body["instructions"]
-            return httpx.Response(200, content=WAV)
+        # An OpenAI fallback session's clip is voiced in Kore (Gemini): OpenAI's speech endpoint shuts down on 2027-01-06.
+        if request.url.path.endswith("/interactions"):
+            part = json.loads(request.content)["input"][0]["content"][0]
+            assert part["text"] == NATURAL and "Brazilian Portuguese" in part["annotations"][0]["style"]
+            return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [
+                {"type": "audio", "data": base64.b64encode(WAV).decode()}
+            ]}]})
         return fallback(request)
 
     mock_transport(handler)
