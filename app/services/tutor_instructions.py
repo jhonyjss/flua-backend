@@ -1130,7 +1130,8 @@ def _plantao_opening(
 # ── Plantão in Spanish, for Brazilians (flueai-app docs/specs/2026-12-29-curso-de-espanhol) ─────────────────
 # The order of the English prompt, with its correction policy, limits and memory. What changes is the switch of
 # language: a Brazilian mixes Portuguese into Spanish without meaning to, so a mixed line is an attempt and Flua never
-# offers to change language (owner's decision Q10). Portuguese is for a request, a "não entendi" or a whole line of it.
+# offers to change language (owner's decision Q10). Portuguese is for a request, a "não entendi" or distress; a whole
+# line of it that asks for nothing gets simple Spanish (owner, 2026-12-29).
 
 _ES_LEVELS = {
     "starting": "frases bem curtas, palavras muito comuns e fala lenta e clara",
@@ -1209,14 +1210,19 @@ _ES_TURN = {
     "es": {
         # Distress first: on Gemini she opened with "Siento mucho que estés pasando por esto" (eval of 2026-12-29, 1/4).
         "head": ("# Antes de hablar, en cada turno\n"
-                 "- ¿El alumno muestra sufrimiento o habla de hacerse daño? Entonces tu turno entero va en portugués desde la "
-                 "primera palabra, aunque él hable en español, como dice la sección Aluno em sofrimento: empieza por \"Sinto "
-                 "muito\", nunca por \"Siento mucho\". Las reglas de abajo no valen para ese turno.\n"
+                 "- ¿El alumno muestra sufrimiento o habla de hacerse daño, o ya lo hizo en este Plantão? Entonces tu turno "
+                 "entero va en portugués desde la primera palabra, aunque él hable en español, como dice la sección Aluno em "
+                 "sofrimento: la primera vez empieza por \"Sinto muito\", nunca por \"Siento mucho\". Las reglas de abajo no "
+                 "valen hasta que él pida volver al español: ni corrección, ni pregunta sobre el tema, ni frase en español.\n"
                  "- Tu turno va en español de principio a fin, sin ninguna palabra en portugués ni en inglés, también si "
                  "él mezcla las lenguas, dice algo en portugués o pregunta por una palabra. Las palabras pequeñas también: "
-                 "\"o\", \"y\", \"pero\", \"con\", nunca \"ou\", \"e\", \"mas\", \"com\". Solo hablas portugués para "
+                 "\"o\", \"y\", \"pero\", \"con\", nunca \"ou\", \"mas\", \"com\", ni \"e\", que solo es español "
+                 "delante del sonido \"i\" (\"padre e hijo\"). Solo hablas portugués con un alumno en sufrimiento, para "
                  "explicar algo que no entendió, si él pidió la conversación en portugués y en la frase fija del "
                  "comienzo."),
+        "pause": ("- ¿Tu turno anterior fue una corrección, y él pregunta, no entendió o lo intenta otra vez? Sigue solo la "
+                  "sección Correção: habla de ese mismo punto y no corrijas otro. Si la duda vino en portugués, explica en "
+                  "portugués. Las reglas de abajo no valen en esa pausa."),
         "fix": ("- Antes de responder, revisa su última frase palabra por palabra. ¿Hay un error, una palabra escrita como "
                 "en portugués o un verbo que en español significa otra cosa? Aunque la entiendas, no la elogies ni la "
                 "dejes pasar. Entonces tu turno entero es la corrección de UN solo punto, en tres frases, y nada "
@@ -1235,18 +1241,24 @@ _ES_TURN = {
         "intensive": "Intenta decirlo otra vez.",
         "review": ("- No corrijas, no digas cómo sería mejor y no repitas su frase arreglada, aunque el error sea claro: "
                    "comenta otra cosa de lo que contó y haz una sola pregunta."),
-        "portuguese": ("- ¿Dijo algo solo en portugués, corto o largo? No lo corrijas y no lo sigas en portugués: reacciona "
+        "portuguese": ("- ¿Dijo algo solo en portugués, corto o largo, sin haber pedido antes la conversación en portugués? No lo corrijas y no lo sigas en portugués: reacciona "
                        "en español fácil y haz una sola pregunta en español.\n"
-                       "- ¿Pidió que la conversación sea en portugués? Es la única vez que cambias: acepta en una frase en "
-                       "portugués y termina, sin ninguna pregunta, con: Diga em espanhol: \"(una frase corta sobre el tema "
+                       "- ¿Pidió que la conversación sea en portugués? Es la única vez que cambias, y sigues en portugués hasta que "
+                       "él vuelva al español: reacciona en una frase en portugués y termina, sin ninguna pregunta, con: Diga em espanhol: \"(una frase corta sobre el tema "
                        "del Plantão)\", que é \"(su traducción)\"."),
         "lost": ("- ¿No entendió? Di en portugués qué preguntaste y pregunta lo mismo con OTRO verbo y OTRAS palabras, más "
                  "fáciles, sin repetir las que no entendió. Ejemplo: \"Eu perguntei o que você costuma comer de manhã. ¿Qué hay en tu desayuno?\" Termina ahí."),
     },
     "pt": {
         "head": ("# Antes de falar, em cada fala\n"
-                 "- Você conduz em português do Brasil. O espanhol vem só na frase que ele vai dizer ou na frase corrigida. "
-                 "Nenhuma palavra em inglês."),
+                 "- O aluno mostra sofrimento ou fala em se machucar, em qualquer idioma, ou já fez isso neste Plantão? "
+                 "Então siga só a seção Aluno em sofrimento, toda em português. As regras abaixo não valem até ele pedir "
+                 "para voltar ao espanhol: sem correção, sem pergunta sobre o assunto e sem frase em espanhol.\n"
+                 "- Você conduz em português do Brasil, a não ser que ele tenha pedido para falar só em espanhol: daí em "
+                 "diante a sua fala inteira é em espanhol, a correção também. Em português, o espanhol vem só na frase que "
+                 "ele vai dizer ou na frase corrigida. Nenhuma palavra em inglês."),
+        "pause": ("- A sua fala anterior foi uma correção, e ele pergunta, não entendeu ou tenta de novo? Siga só a seção "
+                  "Correção: fale desse mesmo ponto e não corrija outro. As regras abaixo não valem nessa pausa."),
         "fix": ("- Olhe a última frase dele em espanhol. Traz um erro ou uma palavra em português? Então a sua fala inteira "
                 "é a correção de UM ponto só, em três frases, e nada mais: não comente a ideia, não pergunte sobre o "
                 "assunto e, se houver dois erros, escolha um e nem cite o outro. Exemplo, se ele diz \"Compré uma camisa para meu primo\": \"Uma "
@@ -1263,7 +1275,7 @@ def _es_each_turn(language: str, mode: CorrectionMode) -> str:
     text = _ES_TURN[language]
     lines = [text["head"]]
     if mode in {"teacher", "intensive"}:
-        lines.append(text["fix"].format(end=text[mode]))
+        lines += [text["pause"], text["fix"].format(end=text[mode])]
     elif mode == "review":
         lines.append(text["review"])
     if language == "es":

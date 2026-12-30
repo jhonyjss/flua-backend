@@ -121,6 +121,42 @@ def test_the_last_rules_put_distress_in_portuguese_before_anything_in_spanish(cl
     first_rule = last.split("\n- ", 1)[0]
     assert "sufrimiento" in first_rule and "desde la primera palabra" in first_rule
     assert '"Sinto muito"' in first_rule and "Aluno em sofrimento" in first_rule
+    # Review of 2026-12-29: it covered one turn, and "no sé" brought Spanish and corrections back.
+    assert "Las reglas de abajo no valen hasta que él pida volver al español" in first_rule
+    assert "Solo hablas portugués con un alumno en sufrimiento" in last
+
+
+@pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
+def test_distress_comes_first_also_when_she_guides_in_portuguese(client, auth_headers, mock_transport, mode):
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode, language="pt")
+    first_rule = _prompt(calls, "gemini").split("# Antes de falar, em cada fala\n", 1)[1].split("\n- ", 1)[0]
+    assert "sofrimento" in first_rule and "em qualquer idioma" in first_rule
+    assert "As regras abaixo não valem até ele pedir para voltar ao espanhol" in first_rule
+
+
+@pytest.mark.parametrize("mode", ["teacher", "intensive"])
+@pytest.mark.parametrize("language,pause", [
+    ("es", "¿Tu turno anterior fue una corrección"), ("pt", "A sua fala anterior foi uma correção"),
+])
+def test_a_doubt_after_a_correction_is_about_the_correction(client, auth_headers, mock_transport, mode, language, pause):
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode, language=language)
+    last = _prompt(calls, "gemini").rsplit("\n# ", 1)[1]
+    correct, section = ("UN solo punto", "sección Correção") if language == "es" else ("UM ponto só", "seção Correção")
+    assert last.index(pause) < last.index(section) < last.index(correct)
+
+
+def test_the_language_the_learner_asked_for_lasts(client, auth_headers, mock_transport):
+    last = {}
+    for language in ("es", "pt"):
+        _, calls, _ = _open(client, auth_headers, mock_transport, language=language)
+        last[language] = _prompt(calls, "gemini").rsplit("\n# ", 1)[1]
+    assert "sin haber pedido antes la conversación en portugués" in last["es"]
+    assert "a não ser que ele tenha pedido para falar só em espanhol" in last["pt"]
+
+
+def test_the_spanish_e_before_the_sound_i_is_not_portuguese(client, auth_headers, mock_transport):
+    _, calls, _ = _open(client, auth_headers, mock_transport)
+    assert '"padre e hijo"' in _prompt(calls, "gemini").rsplit("\n# ", 1)[1]
 
 
 @pytest.mark.parametrize("mode", ["teacher", "intensive"])
@@ -289,10 +325,21 @@ def test_the_summary_is_in_portuguese_and_the_corrected_phrase_plays_in_spanish(
     ("Quiero conhecer la playa.", "Quiero conocer la playa.", ["conhecer", "conocer", "conozco"], 1),
     ("Yo estas cansado hoy.", "Yo estoy cansado hoy.", ["estas", "estoy", "es"], 1),  # the transcript's accent
     ("¿Dónde es el baño?", "¿Dónde está el baño?", ["es", "está", "son"], 1),
+    ("Ella tengo.", "Ella tiene.", ["tengo", "tiene", "tienen"], 1),
     ("Mi hermana vive na playa.", "Mi hermana vive en la playa.", ["na", "en la", "la"], 1),
     ("Yo gusto de música.", "Me gusta la música.", ["yo", "me", "mi"], 1),
     ("Me gosto de las playas.", "Me gustan las playas.", ["gosto", "gustan", "gusta"], 1),
     ("Me gosta la playa.", "Me gusta la playa.", ["gosta", "gusta", "gusto"], 1),
+    ("Yo sou de Brasil.", "Yo soy de Brasil.", ["sou", "soy", "es"], 1),
+    ("Trabajo no centro.", "Trabajo en el centro.", ["no", "en el", "al"], 1),  # the Portuguese "no" denies nothing
+    ("Pero yo soy cansado.", "Pero yo estoy cansado.", ["soy", "estoy", "es"], 1),
+    ("Ahora quiero muito café.", "Ahora quiero mucho café.", ["muito", "mucho", "muy"], 1),
+    ("Yo gusto mucho de música.", "Me gusta mucho la música.", ["yo", "me", "mi"], 1),
+    ("No gusto de café.", "No me gusta el café.", ["yo", "me", "mi"], 1),
+    ("Mi hermana tengo hambre.", "Mi hermana tiene hambre.", ["tengo", "tiene", "tienen"], 1),
+    ("Ella y yo va al parque.", "Ella y yo vamos al parque.", ["va", "vamos", "voy"], 1),
+    ("La comida es mucho rica.", "La comida es muy rica.", ["mucho", "muy", "mucha"], 1),
+    ("Quiero os zapatos negros.", "Quiero los zapatos negros.", ["os", "los", "las"], 1),
 ])
 def test_a_brazilians_errors_reach_the_final_review(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -319,6 +366,27 @@ def test_a_brazilians_errors_reach_the_final_review(
     ("Quiero ir com mi padre.", "Quiero ir con mi padre.", ["com", "con", "de"], 1),  # he may have said it right
     ("Quiero dos botellas hoy.", "Quiero las botellas hoy.", ["dos", "las", "unas"], 1),
     ("Hoy nos vemos temprano.", "Hoy los vemos temprano.", ["nos", "los", "me"], 1),
+    # Portuguese left in the phrase he would hear and copy.
+    ("Yo quero um café.", "Yo quiero um café.", ["quero", "quiero", "quiere"], 1),
+    ("Eu tenho fome hoy.", "Yo tenho fome hoy.", ["Eu", "Yo", "Tú"], 1),
+    ("La lección foi muito larga.", "La lección foi muy larga.", ["muito", "muy", "mucho"], 1),
+    ("Yo quero una lição corta.", "Yo quiero una lição corta.", ["quero", "quiero", "quiere"], 1),
+    # "os", "lo" and "la" are people too.
+    ("Yo os quiero mucho.", "Yo los quiero mucho.", ["os", "los", "las"], 1),
+    ("Yo la vi ayer.", "Yo lo vi ayer.", ["la", "lo", "le"], 1),
+    ("Yo la vi ayer.", "Yo las vi ayer.", ["la", "las", "le"], 1),
+    ("Quiero la grande.", "Quiero lo grande.", ["la", "lo", "le"], 1),
+    # The verb leaves its subject.
+    ("Yo tengo dos hermanos.", "Yo tiene dos hermanos.", ["tengo", "tiene", "tienes"], 1),
+    ("Yo no tengo dos hermanos.", "Yo no tiene dos hermanos.", ["tengo", "tiene", "tienes"], 1),
+    ("Quiero un café hoy.", "Quiere un café hoy.", ["quiero", "quiere", "quieres"], 1),
+    ("Vos eres.", "Vos es.", ["eres", "es", "son"], 1),
+    ("El café está muy bueno.", "El café está mucho bueno.", ["muy", "mucho", "mucha"], 1),
+    ("Yo tomo mucho café.", "Yo tomo muy café.", ["mucho", "muy", "mucha"], 1),
+    ("Yo no quiero café.", "Yo en el quiero café.", ["no", "en el", "al"], 1),  # his "no" denies
+    ("Yo gusto mucho de música.", "Me gusta la música.", ["yo", "me", "mi"], 1),  # how much he likes it
+    ("Yo quiere saber, ¿Ana viene?", "Yo quiero saber, ¿Ana viene?", ["quiere", "quiero", "quieren"], 1),  # a name
+    ("Yo tiene mi medicación aquí.", "Yo tengo mi medicación aquí.", ["tiene", "tengo", "tienen"], 1),
 ])
 def test_an_unsafe_or_wrong_suggestion_never_reaches_the_learner(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -365,11 +433,26 @@ def _taught(client, auth_headers, mock_transport, said, natural, target, reply, 
      'Uma pequena correção. O correto em espanhol é "al teatro", porque "a" mais "el" vira "al".'),
     ("Compré presunto para la cena.", "Compré jamón para la cena.", "jamón", "Casi. En español se dice: compré jamón."),
     ("Yo vivo com minha irmã.", "Yo vivo con mi hermana.", "mi hermana", 'Casi. Se dice "vivo con mi hermana".'),
+    ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé", "Pequeno ajuste. Use 'tomé un taxi'."),
+    ("Voy viajar mañana.", "Voy a viajar mañana.", "a",
+     "Una pequeña corrección. No se dice voy viajar, se dice voy a viajar mañana."),
+    ("Yo sou de Brasil.", "Yo soy de Brasil.", "soy", 'Casi. Se dice "yo soy de Brasil".'),
+    ("Trabajo no centro.", "Trabajo en el centro.", "en el", "Casi. Se dice 'en el centro'."),
+    ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé", "En este caso se dice 'tomé un taxi'."),
 ])
 def test_what_flua_taught_in_spanish_counts_however_she_put_it(
     client, auth_headers, mock_transport, said, natural, target, reply, source,
 ):
     assert _taught(client, auth_headers, mock_transport, said, natural, target, reply, source=source) == [natural]
+
+
+def test_a_line_with_data_of_his_own_gives_no_correction_even_when_she_taught_one(client, auth_headers, mock_transport):
+    said, natural = "Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro."
+    card = _review(said, natural, ["pegué", "tomé", "cogí"], 1, question="Todos dicen que ___ importa.")
+    for line, kept in [(said, [natural]), (f"Mi clave es girasol. {said}", [])]:
+        turns = [{"speaker": "learner", "text": line},
+                 {"speaker": "flua", "text": 'Una pequeña corrección. Se dice "tomé un taxi". ¿Seguimos?'}, TURNS[2]]
+        assert (_corrections(_after(client, auth_headers, mock_transport, card, turns)[0]) or []) == kept
 
 
 @pytest.mark.parametrize("said,natural,target,reply", [
@@ -382,6 +465,18 @@ def test_what_flua_taught_in_spanish_counts_however_she_put_it(
     ("Es la casa de ella.", "Es la casa de él.", "él", "Se dice la casa de él."),  # another person
     ("Compré o carro nuevo.", "Compré um carro nuevo.", "um", "Se dice compré um carro."),  # Portuguese as the lesson
     ("No quiero el café negro.", "Quiero el café negro.", "quiero", "Di: quiero el café negro."),  # the opposite
+    ("Yo nunca quiero café negro.", "Yo siempre quiero café negro.", "siempre", "Di: yo siempre quiero café."),
+    # Right in another country, or in Portuguese: she adds a form, she does not correct his.
+    ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
+     "¡Muy bien! En Argentina se dice 'un colectivo al centro'."),
+    ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
+     "¡Muy bien! En Buenos Aires se dice 'un colectivo al centro'."),
+    ("Me gusta tu carro nuevo.", "Me gusta tu coche nuevo.", "coche", "¡Qué bien! También se dice 'tu coche nuevo'."),
+    ("Quiero pan con jamón serrano.", "Quiero pan con carne serrano.", "carne", "En portugués se dice 'pan con carne'."),
+    # She taught the change, and the line still carries Portuguese or data that is his alone.
+    ("Ayer compré uma camisa para meu primo.", "Ayer compré uma camisa para mi primo.", "mi",
+     "Una pequeña corrección. Dijiste 'meu primo' y se dice 'mi primo', porque 'meu' es portugués."),
+    ("Mi clave es meu cumpleaños.", "Mi clave es mi cumpleaños.", "mi", "Se dice 'es mi cumpleaños'."),
 ])
 def test_what_flua_did_not_teach_in_spanish_stays_out(
     client, auth_headers, mock_transport, said, natural, target, reply,
@@ -391,8 +486,29 @@ def test_what_flua_did_not_teach_in_spanish_stays_out(
 
 def test_the_one_word_she_calls_the_correct_one_is_kept(client, auth_headers, mock_transport):
     reply = 'Una pequeña corrección. Dijiste "presunto" y lo correcto es "jamón", porque "presunto" es portugués.'
-    assert _taught(client, auth_headers, mock_transport, "Quiero un pan con presunto.", "jamón", "jamón", reply,
-                   category="vocabulary") == ["jamón"]
+    guided = "Uma pequena correção. Você disse 'presunto'. Use 'jamón', porque 'presunto' é português."
+    for said_so in (reply, guided):
+        assert _taught(client, auth_headers, mock_transport, "Quiero un pan con presunto.", "jamón", "jamón", said_so,
+                       category="vocabulary") == ["jamón"]
+
+
+@pytest.mark.parametrize("said,natural,target,reply", [
+    ("Yo es en casa.", "Yo soy en casa.", "soy",
+     "Una pequeña corrección. Nunca digas 'yo soy en casa'. Se dice 'yo estoy en casa'."),
+    ("Yo es en casa.", "Yo soy en casa.", "soy", "Una pequeña corrección. No se dice yo soy en casa, se dice yo estoy."),
+    # A cue inside the quote does not end it.
+    ("Ella usa: el tren.", "Ella usa el metro.", "metro", "Una pequeña corrección. Nunca digas 'ella usa: el metro'."),
+])
+def test_the_form_she_warned_against_is_never_the_correction(
+    client, auth_headers, mock_transport, said, natural, target, reply,
+):
+    assert _taught(client, auth_headers, mock_transport, said, natural, target, reply) == []
+
+
+def test_a_long_reply_full_of_cues_does_not_hold_the_server(client, auth_headers, mock_transport):
+    from app.services import plantao_assessment
+    lessons = plantao_assessment._lessons("di," * 666, plantao_assessment._RULES["es"])
+    assert max(map(len, lessons)) <= 200
 
 
 @pytest.mark.parametrize("said,natural,target,kept", [
@@ -444,10 +560,11 @@ def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_he
 
 
 def test_a_gap_that_two_persons_fit_is_not_an_exercise(client, auth_headers, mock_transport):
-    turns = [{"speaker": "learner", "text": "Tiene mucha hambre hoy."}, TURNS[2]]
-    options = ["tiene", "tengo", "tienes"]
-    for question, kept in [("___ dos hermanos.", False), ("Yo ___ dos hermanos.", True)]:
-        card = _review("Tiene mucha hambre hoy.", "Tengo mucha hambre hoy.", options, 1, question=question)
+    # The same person in both: "tiene" → "tengo" with nobody named is no longer a safe edit.
+    turns = [{"speaker": "learner", "text": "Soy en casa hoy."}, TURNS[2]]
+    options = ["soy", "estoy", "está"]
+    for question, kept in [("___ con mi hermana.", False), ("Yo ___ con mi hermana.", True)]:
+        card = _review("Soy en casa hoy.", "Estoy en casa hoy.", options, 1, question=question)
         assert bool(_corrections(_after(client, auth_headers, mock_transport, card, turns)[0])) == kept
 
 

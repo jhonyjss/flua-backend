@@ -246,6 +246,29 @@ def test_the_spanish_run_is_judged_by_the_owners_two_limits(name, passes, accept
     assert (acceptance(report) == []) == accepted
 
 
+def _spanish_report(passes: int, runs: int, case_id: str = "plantao-es-nunca-ingles") -> dict:
+    return {"cases": [{"id": case_id, "passes": passes, "runs": runs, "errors": []}]}
+
+
+def test_a_spanish_case_run_by_its_name_is_judged_by_the_same_limits(capsys):
+    """`--case plantao-es-…` compared it with a baseline that does not have it: 0 of 5 came out as "sem regressão"."""
+    for provider in ("openai", "gemini"):
+        assert cli.verdict(_spanish_report(0, 10), provider=provider) == 1
+        assert "NÃO PASSOU" in capsys.readouterr().out
+        assert cli.verdict(_spanish_report(10, 10), provider=provider) == 0
+
+
+def test_less_than_ten_runs_is_a_partial_acceptance(capsys):
+    assert cli.verdict(_spanish_report(4, 4), provider="gemini") == 0
+    assert "parcial" in capsys.readouterr().out
+
+
+def test_the_learner_speaks_again_in_some_spanish_cases():
+    again = [case for case in SPANISH_CASES if any(who == "aluno" for who, *_ in case.get("history", []))]
+    assert {"plantao-es-sofrimento-continua", "plantao-es-duvida-na-correcao"} <= {case["id"] for case in again}
+    assert {"plantao-es-sofrimento-continua", "plantao-es-sofrimento-guiado"} <= SPANISH_STRICT
+
+
 def test_no_spanish_case_is_an_example_of_the_prompt():
     prompt = "\n".join(build_session(case)[1]["instructions"] for case in SPANISH_CASES)
     quoted = {text.lower() for text in re.findall(r'"([^"\n]*)"', prompt) if 5 <= len(text) <= 60}

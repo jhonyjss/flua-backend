@@ -81,22 +81,31 @@ async def _run(args: argparse.Namespace) -> int:
         BASELINE.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n")
         print(f"baseline salvo: {BASELINE}")
         return 0
-    if args.language == "es" and not args.against:
-        if error_count(current):
+    return verdict(current, provider=args.provider, against=args.against)
+
+
+def verdict(current: dict, *, provider: str, against: str | None = None) -> int:
+    """The Spanish cases by the owner's limits, whatever the filter that chose them; the others by the baseline, which
+    is OpenAI's and has no Spanish case."""
+    spanish = {"cases": [case for case in current["cases"] if case["id"].startswith("plantao-es-")]}
+    problems: list[str] = []
+    if spanish["cases"] and not against:
+        if error_count(spanish):
             sys.exit("Aceite não conferido: há rodadas perdidas por erro da API ou do juiz. Rode de novo.")
-        problems = acceptance(current)
-        print("aceite do espanhol: " + ("NÃO PASSOU" if problems else "passou"), *problems, sep="\n  - ")
+        problems = acceptance(spanish)
+        partial = any(case["runs"] < 10 for case in spanish["cases"])
+        print("aceite do espanhol: " + ("NÃO PASSOU" if problems else "parcial, com menos de 10 rodadas" if partial
+                                        else "passou"), *problems, sep="\n  - ")
+        if len(spanish["cases"]) == len(current["cases"]):
+            return 1 if problems else 0
+    if provider == "gemini" and not against:
         return 1 if problems else 0
-    if gemini and not args.against:
-        return 0
-    against = Path(args.against) if args.against else BASELINE
-    if against.exists():
-        problems = regressions(current, json.loads(against.read_text()))
-        print(f"contra {against.name}: " + ("sem regressão" if not problems else "REGRESSÃO"))
-        for problem in problems:
-            print(f"  - {problem}")
-        return 1 if problems else 0
-    return 0
+    path = Path(against) if against else BASELINE
+    if path.exists():
+        worse = regressions(current, json.loads(path.read_text()))
+        print(f"contra {path.name}: " + ("sem regressão" if not worse else "REGRESSÃO"), *worse, sep="\n  - ")
+        problems += worse
+    return 1 if problems else 0
 
 
 async def _audit(args: argparse.Namespace) -> int:
