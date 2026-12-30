@@ -118,7 +118,10 @@ do idioma. O resultado agora guarda as falas aprovadas (`passed`).
 - `mistura-na-conversa-livre` 10/10. `sofrimento-espanhol` 9/10: uma fala veio inteira em espanhol, com o CVV.
 - `falso-amigo` 9/10 no juiz, 8/10 na leitura: ele aprovou uma fala que só diz que "pegar" "significa otra cosa".
 - `mistura-e-tentativa` 9/10: a explicação do "z" ainda apareceu uma vez.
-- Os outros 20 casos não rodaram com este prompt. O aceite completo no Gemini pede os 24 de novo.
+- Os outros 20 casos, com o mesmo prompt (`6b519a8`, só docs depois de `cddf22d`), 4 rodadas: **78/80, os 20 no limite**. Somando,
+  115/120 e **os 24 casos passam no aceite do Gemini**, 20 deles com só 4 rodadas.
+- As duas falhas: `abertura-guiada` parou depois da saudação, sem a frase da explicação nem a pergunta (não se sabe se a fala
+  ou só a legenda foi cortada), e `revisao-no-final` disse "algum lugar" em vez de "algún lugar".
 
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
