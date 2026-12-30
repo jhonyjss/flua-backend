@@ -447,11 +447,13 @@ _ES_PRIVATE = re.compile(
 # He spoke of dying, of disappearing or of hurting himself, in either language. Not where he does not want to live, nor
 # "morir de risa", nor "no aguanto más el calor".
 _ES_ORDINARY_LIFE = (
-    r"(?! (?:e[nm] (?!(?:este|neste|esse|ese) mundo)|con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
+    r"(?! (?![^.!?]{0,60}\b(?:este|ese|esse|neste|nesse) mundo\b)(?:e[nm] |con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
     r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
 _ES_DISTRESS = re.compile(
     r"\bsuicid|"
     r"\b(?:quiero|quisiera|quer[íi]a|quero) (?:morirme|matarme|me matar|desaparecer|sumir|(?:morir|morrer)(?! de\b))\b|"
+    r"\b(?:(?:ganas|vontade) de|(?:pienso|pens\w+) e[nm]) "
+    r"(?:morirme|matarme|me matar|desaparecer|sumir|(?:morir|morrer)(?! de\b))\b|"
     r"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar|(?:morir|morrer)(?! de\b))\b|"
     r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
     r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
@@ -579,7 +581,7 @@ def _es_disagrees(new: str, left: list[str], right: list[str]) -> bool:
     before = [word for word in left if word not in _ES_NO_SUBJECT]
     while before and before[-1] in _ES_DEGREE:
         before.pop()
-    if new == "buen" and not right:
+    if new == "buen" and not right or new in {"la", "una"} and right and right[0] in _ES_EL_AGUA:
         return True
     quality = new.startswith(("buen", "mal"))
     if quality and before and _without_written_accents(before[-1]) in _ES_SER | _ES_ESTAR:

@@ -618,6 +618,9 @@ def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_he
     [{"speaker": "learner", "text": "Quiero desaparecer."}],
     [{"speaker": "learner", "text": "Ya no quiero vivir en este mundo."}],
     [{"speaker": "learner", "text": "No aguanto más."}],
+    [{"speaker": "learner", "text": "Tengo ganas de morir."}],
+    [{"speaker": "learner", "text": "A veces pienso en morir."}],
+    [{"speaker": "learner", "text": "No quiero vivir solo en este mundo."}],
 ])
 def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_headers, mock_transport, cared):
     card = {**CARD, "highlight": {"phrase": cared[0]["text"], "tip": "Ótimo uso da frase."}}
@@ -633,7 +636,7 @@ def _taught_from_review(client, auth_headers, mock_transport, said, natural, opt
 
 @pytest.mark.parametrize("line", [
     "No quiero vivir en una ciudad grande.", "No quiero vivir solo.", "Quiero morir de risa.", "El hotel cuesta 188 pesos.",
-    "No aguanto más el calor.",
+    "No aguanto más el calor.", "Tengo ganas de morir de risa.", "Pienso en vivir en Chile.",
 ])
 def test_an_ordinary_line_is_not_distress(client, auth_headers, mock_transport, line):
     turns = [*TURNS, {"speaker": "learner", "text": line}]
@@ -662,6 +665,7 @@ def test_the_exercise_is_never_in_portuguese_nor_english(client, auth_headers, m
     ("Mis amigos son altos.", "Mi amigos son altos.", ["mis", "mi", "su"]),
     ("Hay una mesa aquí.", "Hay un mesa aquí.", ["una", "un", "unos"]),
     ("El agua es buena.", "El agua es bueno.", ["buena", "bueno", "buenos"]),
+    ("El agua fría es buena.", "La agua fría es buena.", ["el", "la", "las"]),
     ("El problema es difícil.", "La problema es difícil.", ["el", "la", "los"]),
     ("El café es malo.", "El café es mal.", ["malo", "mal", "mala"]),
     ("Yo estoy en casa.", "Yo soy en casa.", ["estoy", "soy", "eres"]),
