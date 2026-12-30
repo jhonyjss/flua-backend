@@ -91,7 +91,7 @@ class SwitchLanguageRequest(BaseModel):
     language: Literal["en", "es", "pt"]
 
 
-class SubscriptionInfo(PlanLanguage):
+class SubscriptionInfo(BaseModel):
     isSubscribed: bool = False
     planLevel: str | None = None
     planName: str | None = None
@@ -100,6 +100,10 @@ class SubscriptionInfo(PlanLanguage):
     currentPeriodEnd: str | None = None
     # Where it was bought: "stripe" (site), "app_store" or "play_store" (app, through RevenueCat).
     source: str | None = None
+
+
+class AccountSubscription(SubscriptionInfo, PlanLanguage):
+    pass
 
 
 class SkillAverages(BaseModel):

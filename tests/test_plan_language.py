@@ -8,7 +8,7 @@ import pytest
 
 from tests.test_app_progress_spanish import STORED, _put, _spanish
 from tests.test_app_progress_spanish import _account as _progress
-from tests.test_plantao import USER_ID, _plantao
+from tests.test_plantao import USER_ID, _plantao, _summary_backend, _summary_body
 from tests.test_plantao_gemini import _backend, _env
 from tests.test_plantao_tracking import _with_table
 
@@ -27,7 +27,7 @@ def lock_on(monkeypatch):
 
 
 class Account:
-    """The account at Supabase, with the two functions of the migration. `down`: they do not answer.
+    """The account at Supabase, with the two functions of the migration. `down`: they answer 503, or raise.
     `trigger`: the database's own lock is on."""
 
     def __init__(self, course="es", state=LOCKED, *, rest=None, down=False, trigger=True):
@@ -62,7 +62,11 @@ class Account:
         params = json.loads(request.content)
         assert params["p_user_id"] == USER_ID
         self.asked.append(request.url.path.rsplit("/", 1)[1])
-        return httpx.Response(503, json={}) if self.down else httpx.Response(200, json=answer(params))
+        if isinstance(self.down, Exception):
+            raise self.down
+        if self.down:
+            return httpx.Response(503, json={"message": "relation private.secret does not exist"})
+        return httpx.Response(200, json=answer(params))
 
     def _answer(self):
         return {"language": self.profile["target_language"], **self.state}
@@ -76,6 +80,9 @@ class Account:
                 self.state.update(changesLeft=0, nextChangeAt=NEXT)
             self.profile["target_language"] = wanted
         return {**self._answer(), "switched": True}
+
+
+DOWN = pytest.mark.parametrize("down", [True, httpx.ReadTimeout("slow")], ids=["error", "timeout"])
 
 
 def _refusal(res, status, language, requested, left, next_change=None):
@@ -125,11 +132,15 @@ def test_the_database_refusal_is_told_as_the_lock(client, auth_headers, mock_tra
     _refusal(client.patch(PROFILE, json={"targetLanguage": "en"}, headers=auth_headers), 409, "es", "en", 1)
 
 
-def test_an_unreadable_plan_changes_nothing(client, auth_headers, mock_transport):
-    account = Account("es", FREE, down=True)
+@DOWN
+def test_an_unreadable_plan_changes_nothing(client, auth_headers, mock_transport, down):
+    account = Account("es", FREE, down=down)
     mock_transport(account)
-    res = client.patch(PROFILE, json={"targetLanguage": "en"}, headers=auth_headers)
-    assert res.status_code >= 500 and account.profile["target_language"] == "es"
+    for res in (client.patch(PROFILE, json={"targetLanguage": "en"}, headers=auth_headers),
+                client.post(SWITCH, json={"language": "en"}, headers=auth_headers)):
+        assert res.status_code == 503 and "private" not in res.text
+        assert res.headers["cache-control"] == "private, no-store"
+    assert account.profile["target_language"] == "es"
 
 
 # ── The switch ────────────────────────────────────────────────────────────────
@@ -237,6 +248,15 @@ def test_a_plantao_already_open_goes_on_after_the_switch(client, auth_headers, m
     assert _plantao_in(client, auth_headers, "en", **form).status_code == 200
 
 
+def test_the_summary_of_an_open_plantao_is_saved_after_the_switch(client, auth_headers, mock_transport):
+    store = []
+    account = Account("es", USED, rest=_summary_backend(store, plan_level="pro_monthly"))
+    mock_transport(account)
+    res = client.post("/api/plantao/summaries", json=_summary_body(targetLanguage="en"), headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert len(store) == 1 and not account.asked
+
+
 def test_the_end_of_an_open_plantao_is_never_refused(client, auth_headers, mock_transport):
     account = Account("es", USED, rest=_with_table([], _backend([])))
     mock_transport(account)
@@ -247,8 +267,9 @@ def test_the_end_of_an_open_plantao_is_never_refused(client, auth_headers, mock_
     assert not account.asked
 
 
-def test_an_unreadable_plan_opens_no_plantao(client, auth_headers, mock_transport):
-    calls, _ = _voice(mock_transport, down=True)
+@DOWN
+def test_an_unreadable_plan_opens_no_plantao(client, auth_headers, mock_transport, down):
+    calls, _ = _voice(mock_transport, down=down)
     res = _plantao_in(client, auth_headers, "es")
     assert res.status_code == 503 and res.json()["detail"]["code"] == "plantao_unavailable"
     assert not calls
@@ -263,6 +284,23 @@ def test_the_lesson_by_voice_follows_the_plan(client, auth_headers, mock_transpo
     if status == 403:
         _refusal(res, 403, "es", "en", 1)
         assert not calls
+
+
+@DOWN
+def test_an_unreadable_plan_still_opens_the_lesson(client, auth_headers, mock_transport, down):
+    # As every other check of a lesson: the student does not lose the class to a slow database.
+    _voice(mock_transport, down=down)
+    res = client.post("/api/realtime/session", headers=auth_headers,
+                      json={"mode": "lesson", "language": "en", "lessonId": "beginner-01"})
+    assert res.status_code == 200, res.text
+
+
+@DOWN
+def test_an_unreadable_plan_opens_no_challenge(client, auth_headers, mock_transport, down):
+    mock_transport(Account("es", down=down))
+    res = client.post("/api/revenuecat/wallet/challenge?targetLanguage=en", headers=auth_headers)
+    assert res.status_code == 503 and "private" not in res.text
+    assert res.headers["cache-control"] == "private, no-store"
 
 
 def test_the_challenge_follows_the_plan_and_an_answer_is_never_refused(client, auth_headers, mock_transport, monkeypatch):

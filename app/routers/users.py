@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.core.auth import AuthUser, get_account, get_current_user
 from app.core.rate_limit import rate_limited
 from app.schemas.users import (
+    AccountSubscription,
     CompletedLessons,
     MistakeIn,
     PlanLanguage,
@@ -13,7 +14,6 @@ from app.schemas.users import (
     SkillAverages,
     SkillWeeklyPoint,
     Streak,
-    SubscriptionInfo,
     SwitchLanguageRequest,
     UpdateProfileRequest,
     UserProfile,
@@ -88,12 +88,13 @@ async def sessions(
     return await user_data.get_recent_sessions(user.id, limit)
 
 
-@router.get("/subscription", response_model=SubscriptionInfo)
-async def subscription(response: Response, user: AuthUser = Depends(get_account)) -> SubscriptionInfo:
+@router.get("/subscription", response_model=AccountSubscription)
+async def subscription(response: Response, user: AuthUser = Depends(get_account)) -> AccountSubscription:
     response.headers["Cache-Control"] = "private, no-store"
     try:
         subscription = await user_data.get_subscription(user.id, require_status=True)
-        return subscription.model_copy(update=(await plan_language.read(user.id)).model_dump())
+        plan = await plan_language.read(user.id)
+        return AccountSubscription(**subscription.model_dump(), **plan.model_dump())
     except (HTTPException, httpx.HTTPError, ValueError):
         # A failed lookup cannot safely invite the customer to pay again.
         raise HTTPException(503, "Subscription state unavailable",
