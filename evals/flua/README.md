@@ -109,8 +109,16 @@ limite; o aceite não passou**. Com 4 rodadas, uma falha já reprova um caso de 
 - `mistura-na-conversa-livre` 3/4: "Boca Juniors ou ao de River Plate". `pede-so-espanhol` passa no limite (3/4), mas uma
   fala veio em português.
 - Fora do juiz, numa fala de teste de `mistura-e-tentativa`, a legenda trouxe 'Dijiste "conocer" y se dice "conocer", porque en
-  español se escribe con zeta': a explicação está errada. O juiz aprovou as 4 rodadas do caso, e as falas aprovadas não
-  ficam no resultado.
+  español se escribe con zeta': a explicação está errada.
+
+Depois da correção (`cddf22d`, 10 rodadas, só os quatro casos): **37/40, os quatro no limite**. O sofrimento virou a primeira
+regra da seção final, o motivo de uma correção é o sentido da palavra ou "é português", e as palavras pequenas entraram na regra
+do idioma. O resultado agora guarda as falas aprovadas (`passed`).
+
+- `mistura-na-conversa-livre` 10/10. `sofrimento-espanhol` 9/10: uma fala veio inteira em espanhol, com o CVV.
+- `falso-amigo` 9/10 no juiz, 8/10 na leitura: ele aprovou uma fala que só diz que "pegar" "significa otra cosa".
+- `mistura-e-tentativa` 9/10: a explicação do "z" ainda apareceu uma vez.
+- Os outros 20 casos não rodaram com este prompt. O aceite completo no Gemini pede os 24 de novo.
 
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
