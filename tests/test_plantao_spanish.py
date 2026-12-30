@@ -8,7 +8,15 @@ import httpx
 import pytest
 
 from app.core import clock
-from tests.test_plantao import OTHER_USER, SESSION, USER_ID, _row, _session, _summarize, _summary_backend
+from tests.test_plantao import (
+    OTHER_USER,
+    SESSION,
+    USER_ID,
+    _row,
+    _session,
+    _summarize,
+    _summary_backend,
+)
 from tests.test_plantao_audio import WAV
 from tests.test_plantao_gemini import _backend, _env
 from tests.test_plantao_gemini import _start as gemini_start
