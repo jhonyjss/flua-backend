@@ -451,7 +451,8 @@ _ES_ORDINARY_LIFE = (
     r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
 # Not "matarme de risa" nor "desaparecer de la ciudad", but "desaparecer de este mundo".
 _ES_LAUGH_OR_WORK = r"(?! (?:de (?:la )?risa|de rir|estudiando|trabajando|trabalhando)\b)"
-_ES_GET_AWAY = r"(?! (?![^.!?]{0,60}\b(?:mundo|vida)\b)(?:de|del|da|do|en|em|no|na)\b)"
+_ES_GET_AWAY = (r"(?! (?![^.!?]{0,60}\b(?:mundo|vida|nada|todo|tudo|aqu[íi])\b)"
+                r"(?:de|del|da|do|no|na|e[nm] (?:el|la|los|las|una?|o|a|uma?))\b)")
 _ES_TO_DIE = (rf"(?:morirme|(?:matarme|me matar){_ES_LAUGH_OR_WORK}|(?:desaparecer|sumir){_ES_GET_AWAY}|"
               r"(?:morir|morrer)(?! de\b))\b")
 _ES_DISTRESS = re.compile(
@@ -460,6 +461,7 @@ _ES_DISTRESS = re.compile(
     rf"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar{_ES_LAUGH_OR_WORK}|(?:morir|morrer)(?! de\b))\b|"
     r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
     r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
+    r"\bacabar (?:con|com) (?:mi vida|(?:a )?minha vida|(?:todo|tudo)(?= ?(?:[.!?,;…]|$)))|"
     r"\b(?:hacerme daño|me machucar|lastimarme|cortarme las venas|quitarme la vida|tirar (?:a )?minha vida)\b", re.IGNORECASE)
 # What Flua gives in that case. From him, 188 is a price or a bus.
 _ES_CARE = re.compile(r"\bcvv\b|\b188\b", re.IGNORECASE)
@@ -628,18 +630,50 @@ _ES_BEFORE_INFINITIVE = frozenset(map(_without_written_accents, (
     "debo debes debe debemos deben sé sabes sabe sabemos saben").split()))
 
 
-def _es_wrong_place(after: str, left: list[str], right: list[str]) -> bool:
-    """"voy en la playa", "voy del cine", "estoy a la playa"."""
+_ES_PREPOSITION = {"a": "a", "al": "a", "en": "en", "de": "de", "del": "de", "con": "con", "por": "por", "para": "para"}
+_ES_VERB_OF_PLACE = _ES_ESTAR.union(*(
+    present | past for present, past in _ES_VERBS if present & {"vivo", "trabajo", "estudio", "como", "bebo", "compro"}))
+_ES_SEES_SOMEONE = frozenset().union(*(present | past for present, past in _ES_VERBS if present & {"veo", "conozco"}))
+_ES_PEOPLE = frozenset("madre padre mamá papá hermano hermana hermanos hermanas amigo amiga amigos amigas primo prima primos "
+                       "primas abuelo abuela tío tía hijo hija hijos hijas novio novia profesor profesora".split())
+_ES_HOURS = frozenset("una dos tres cuatro cinco seis siete ocho nueve diez once doce".split())
+
+
+def _es_right_preposition(preposition: str, left: list[str], right: list[str]) -> bool:
+    """The few uses the review may teach. A preposition is right by its verb, so any other swap is a guess."""
+    said = [_without_written_accents(word) for word in left if word not in _ES_NO_SUBJECT]
+    verb = next((word for word in reversed(said) if word in _ES_KNOWN_VERBS), "")
+    beside = bool(said) and said[-1] == verb  # nothing but "hoy" between the verb and the preposition
+    transport = bool(_ES_TRANSPORT & set(right[:2]))
+    part_of_day = right[:1] == ["la"] and bool({"mañana", "tarde", "noche"} & set(right[1:2]))
+    hour = right[:1] in (["la"], ["las"]) and bool(_ES_HOURS & set(right[1:2]))
+    if preposition == "a":
+        return (hour or beside and verb in _ES_IR and not transport
+                or beside and verb in _ES_SEES_SOMEONE and bool(_ES_PEOPLE & set(right[1:2])))
+    if preposition == "en":
+        return not hour and not part_of_day and (
+            beside and verb in _ES_IR and transport
+            or verb in _ES_VERB_OF_PLACE and not (_ES_PEOPLE | {"vacaciones", "de"}) & set(right[:2]))
+    if preposition == "de":
+        return (beside and verb in _ES_SER - _ES_IR and not hour and not _ES_WHEN & set(right[:1])
+                or bool(left) and left[-1] in {"antes", "después", "cerca", "lejos"})
+    return preposition == "por" and part_of_day
+
+
+def _es_wrong_place(after: str, left: list[str]) -> bool:
+    """"voy na playa" is "a la playa", never "en la playa"."""
     said = [word for word in left if word not in _ES_NO_SUBJECT]
-    verb = _without_written_accents(said[-1]) if said else ""
-    if verb in _ES_IR:
-        return after == "del" or after == "en" and not _ES_TRANSPORT & set(right[:2])
-    return verb in _ES_ESTAR and after in {"a", "al"}
+    return after == "en" and bool(said) and _without_written_accents(said[-1]) in _ES_IR
+
+
+def _es_new_clause(left: list[str]) -> bool:
+    """"quien puede habla mucho": the verb after "puede" is of "quien", not of "puede"."""
+    return left[0] in {"quien", "quién", "lo"} or len(left) > 1 and left[1] == "que" and left[0] in {"el", "la", "los", "las"}
 
 
 def _es_wants_infinitive(left: list[str]) -> bool:
     """"voy a comer", "tengo que comer": never "voy a como"."""
-    if not left:
+    if not left or _es_new_clause(left):
         return False
     previous = _without_written_accents(left[-1])
     return (previous in _ES_BEFORE_INFINITIVE
@@ -701,12 +735,13 @@ def _es_before_a_verb(left: list[str], right: list[str]) -> bool:
 
 
 def _supported_es_edit(before: list[str], after: list[str], left: list[str], right: list[str]) -> bool:
-    if after and (_es_disagrees(after[-1], [*left, *after[:-1]], right)
-                  or _es_wrong_place(after[0], left, [*after[1:], *right])):
+    if after and _es_disagrees(after[-1], [*left, *after[:-1]], right):
         return False
     if len(before) == 1 and _ES_CONTRACTIONS.get(before[0]) == after:
         # "estoy no trabajo": after a verb it is the place, as in "hoy no trabajo" it is not.
         place = bool(left) and right[:1] == ["trabajo"] and _without_written_accents(left[-1]) in _ES_CONJUGATED
+        if _es_wrong_place(after[0], left):
+            return False
         return before[0] not in {"no", "nos"} or place or not _es_before_a_verb(left, right)
     if max(len(before), len(after)) > 1:
         return False
@@ -716,6 +751,12 @@ def _supported_es_edit(before: list[str], after: list[str], left: list[str], rig
         job = not left and right[:1] == ["trabajo"]  # "la trabajo es difícil": the thing, not "I work it"
         if before and after and {*before, *after} & {"la", "los", "las", "os", "lo"} and not job and (
                 _es_before_a_verb(left, right) or "lo" in {*before, *after} and {*before, *after} & {"la", "los", "las"}):
+            return False
+        said, taught = (_ES_PREPOSITION.get(word) for word in ((*before, "")[0], (*after, "")[0]))
+        # "con mi madre", "para mi madre" and "por mi madre" each mean something else: never traded for another.
+        if taught and taught != said and (
+                said in {"con", "por", "para"} or taught == "por" and said in {"a", "en"}  # "en la noche" is right too
+                or not _es_right_preposition(taught, left, right)):
             return False
         return (*before, *after) not in _ES_SOUND_ALIKE
     if not before or not after:
@@ -739,6 +780,8 @@ def _supported_es_edit(before: list[str], after: list[str], left: list[str], rig
         return True
     for present, past in _ES_VERBS:
         if old in present | past and (new in present or new in past):
+            if left and _es_new_clause(left) and (old in _ES_CONJUGATED) != (new in _ES_CONJUGATED):
+                return False
             if _es_wants_infinitive(left):
                 return new not in _ES_CONJUGATED
             if not _es_agrees(old, new, left, right):
