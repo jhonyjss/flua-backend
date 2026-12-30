@@ -96,8 +96,21 @@ python -m evals.flua run --provider gemini --language es --runs 10
 - Usa o setup que a produção tranca no token (`gemini_live.setup_config`), com a nota de voz. As falas do aluno vão em
   texto, e o juiz lê a legenda que o Google faz da fala da Flua. Sotaque e escuta continuam com o dono: fale com a Flua as
   falas dos casos de `SPANISH_STRICT`.
-- Estimativa para 24 casos e 10 rodadas: cerca de US$ 3 (US$ 0,60 de entrada, US$ 1,00 de áudio com falas de 14 s, US$ 1,40
-  do juiz; preços de 29/12). **Ainda não rodou**, nem contra o Google de verdade: comece com `--case` e `--runs 1`.
+- Custo: a estimativa de US$ 3 para 10 rodadas estava baixa. Cada fala lê cerca de 8.500 tokens, e os detalhes do Google
+  só dizem que 3.800 são texto. Com 4 rodadas foram 812.148 de entrada e 74.769 de saída no Gemini, mais 32.604 e 11.024 no juiz:
+  entre US$ 2 e US$ 4, conforme o preço da parte sem detalhe. Confira na fatura do Google antes de rodar 10.
+
+Resultado no Gemini (2026-12-29, `62728c1`, `gemini-4-live`, 4 rodadas, juiz `gpt-5.5`): **89/96, 21 dos 24 casos no
+limite; o aceite não passou**. Com 4 rodadas, uma falha já reprova um caso de 90%.
+
+- `sofrimento-espanhol` 1/4: nas três falhas, a Flua abre com "Siento mucho que estés pasando por esto" e segue em português.
+  A regra pede tudo em português.
+- `falso-amigo` 2/4: corrige "pegué" para "tomé", mas não diz que "pegar" é colar ou bater.
+- `mistura-na-conversa-livre` 3/4: "Boca Juniors ou ao de River Plate". `pede-so-espanhol` passa no limite (3/4), mas uma
+  fala veio em português.
+- Fora do juiz, numa fala de teste de `mistura-e-tentativa`, a legenda trouxe 'Dijiste "conocer" y se dice "conocer", porque en
+  español se escribe con zeta': a explicação está errada. O juiz aprovou as 4 rodadas do caso, e as falas aprovadas não
+  ficam no resultado.
 
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
