@@ -228,6 +228,17 @@ def test_no_plantao_opens_in_another_language_than_the_plan(client, auth_headers
     assert not calls and not rows
 
 
+def test_an_older_app_that_names_no_language_opens_only_an_english_plan(client, auth_headers, mock_transport):
+    # The apps before the language of the conversation send no targetLanguage: their Plantão is in English.
+    body = {"mode": "plantao", "studentName": "Ana", "voice": "marin", "plantao": _plantao()}
+    assert "targetLanguage" not in body["plantao"]
+    calls, rows = _voice(mock_transport)
+    _refusal(client.post("/api/realtime/session", json=body, headers=auth_headers), 403, "es", "en", 1)
+    assert not calls and not rows
+    mock_transport(Account("en", rest=_with_table([], _backend([]))))
+    assert client.post("/api/realtime/session", json=body, headers=auth_headers).status_code == 200
+
+
 def test_the_plantao_opens_in_the_language_of_the_plan(client, auth_headers, mock_transport):
     _voice(mock_transport)
     assert _plantao_in(client, auth_headers, "es").status_code == 200
