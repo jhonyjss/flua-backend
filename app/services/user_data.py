@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from app.core.config import get_settings
 from app.schemas.users import (
     DashboardStats,
+    PlanLanguage,
     RecentSession,
     SkillAverages,
     SkillWeeklyPoint,
@@ -24,7 +25,7 @@ from app.schemas.users import (
     UpdateProfileRequest,
     UserProfile,
 )
-from app.services import revenuecat
+from app.services import plan_language, revenuecat
 from app.services import supabase_admin as db
 
 
@@ -73,16 +74,42 @@ def build_profile_update(body: UpdateProfileRequest) -> dict:
 COURSE_UNAVAILABLE = {"code": "course_unavailable", "message": "O curso de espanhol ainda não está disponível."}
 
 
+def _unavailable(course: str | None) -> bool:
+    return course == "es" and not get_settings().spanish_enabled
+
+
+async def _changes_course(user_id: str, course: str) -> bool:
+    saved = await get_profile(user_id)
+    return saved is None or saved.targetLanguage != course
+
+
 async def update_profile(user_id: str, body: UpdateProfileRequest) -> UserProfile | None:
-    if body.targetLanguage == "es" and not get_settings().spanish_enabled:
-        # Only the change to Spanish is refused: the site sends the course with every save of the profile.
-        saved = await get_profile(user_id)
-        if saved is None or saved.targetLanguage != "es":
+    course = body.targetLanguage
+    # Only a change of course is refused: the site sends the course with every save of the profile.
+    if course and (_unavailable(course) or plan_language.enabled()) and await _changes_course(user_id, course):
+        if _unavailable(course):
             raise HTTPException(409, COURSE_UNAVAILABLE)
+        await plan_language.require(user_id, course, status=409)
     values = build_profile_update(body)
     if values:
-        await db.update("profiles", {"id": user_id}, values)
+        try:
+            await db.update("profiles", {"id": user_id}, values)
+        except HTTPException as err:
+            raise await plan_language.refused_by_database(user_id, course, err) if course else err
     return await get_profile(user_id)
+
+
+async def switch_language(user_id: str, language: str) -> PlanLanguage | None:
+    """The change of course that a subscriber confirmed: it spends the switch of the next 12 months. An account with no
+    live plan, or a server with the lock off, changes as in the profile."""
+    if plan_language.enabled():
+        if _unavailable(language) and await _changes_course(user_id, language):
+            raise HTTPException(409, COURSE_UNAVAILABLE)
+        return await plan_language.switch(user_id, language)
+    # Portuguese is taught in English; the other two, in Portuguese.
+    body = UpdateProfileRequest(targetLanguage=language, explanationLanguage="en" if language == "pt" else "pt")
+    profile = await update_profile(user_id, body)
+    return PlanLanguage(language=profile.targetLanguage) if profile else None
 
 
 def compute_dashboard_stats(
