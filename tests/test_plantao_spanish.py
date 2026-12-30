@@ -124,6 +124,8 @@ def test_the_last_rules_put_distress_in_portuguese_before_anything_in_spanish(cl
     # Review of 2026-12-29: it covered one turn, and "no sé" brought Spanish and corrections back.
     assert "Las reglas de abajo no valen hasta que él pida volver al español" in first_rule
     assert "Solo hablas portugués con un alumno en sufrimiento" in last
+    # After a reconnection the app asks to go on in Spanish, and at the end for a goodbye.
+    assert "cuando la app te pide retomar la conversación o despedirte: hazlo en portugués" in first_rule
 
 
 @pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
@@ -132,6 +134,7 @@ def test_distress_comes_first_also_when_she_guides_in_portuguese(client, auth_he
     first_rule = _prompt(calls, "gemini").split("# Antes de falar, em cada fala\n", 1)[1].split("\n- ", 1)[0]
     assert "sofrimento" in first_rule and "em qualquer idioma" in first_rule
     assert "As regras abaixo não valem até ele pedir para voltar ao espanhol" in first_rule
+    assert "quando o app pede para retomar a conversa ou se despedir" in first_rule
 
 
 @pytest.mark.parametrize("mode", ["teacher", "intensive"])
@@ -340,6 +343,25 @@ def test_the_summary_is_in_portuguese_and_the_corrected_phrase_plays_in_spanish(
     ("Ella y yo va al parque.", "Ella y yo vamos al parque.", ["va", "vamos", "voy"], 1),
     ("La comida es mucho rica.", "La comida es muy rica.", ["mucho", "muy", "mucha"], 1),
     ("Quiero os zapatos negros.", "Quiero los zapatos negros.", ["os", "los", "las"], 1),
+    # mucho goes with a thing, muy with a quality, and "frío" is either: the verb tells.
+    ("Hay muita gente aquí.", "Hay mucha gente aquí.", ["muita", "mucha", "muy"], 1),
+    ("Hoy hace muy frío.", "Hoy hace mucho frío.", ["muy", "mucho", "mucha"], 1),
+    ("Tengo muitas cosas aquí.", "Tengo muchas cosas aquí.", ["muitas", "muchas", "muy"], 1),
+    ("Yo como muita comida mexicana.", "Yo como mucha comida mexicana.", ["muita", "mucha", "muy"], 1),
+    ("La sopa está mucho fría.", "La sopa está muy fría.", ["mucho", "muy", "mucha"], 1),
+    ("La ciudad es mucho moderna.", "La ciudad es muy moderna.", ["mucho", "muy", "mucha"], 1),
+    ("Quiero un libro muito interesante.", "Quiero un libro muy interesante.", ["muito", "muy", "mucho"], 1),
+    # The verb goes with who does it, wherever that is.
+    ("Y yo tiene dos hermanos.", "Y yo tengo dos hermanos.", ["tiene", "tengo", "tienes"], 1),
+    ("Mi hermano y yo tiene hambre.", "Mi hermano y yo tenemos hambre.", ["tiene", "tenemos", "tengo"], 1),
+    ("Mis padres vive en Perú.", "Mis padres viven en Perú.", ["vive", "viven", "vivo"], 1),
+    ("Mi hermano vive en Perú y yo vive en Brasil.", "Mi hermano vive en Perú y yo vivo en Brasil.",
+     ["viva", "vivo", "viven"], 1),
+    ("¿Cómo estás usted hoy?", "¿Cómo está usted hoy?", ["estás", "está", "están"], 1),
+    ("Yo la tiene en casa.", "Yo la tengo en casa.", ["tiene", "tengo", "tienen"], 1),
+    ("Estoy no trabajo ahora.", "Estoy en el trabajo ahora.", ["no", "en el", "al"], 1),
+    ("La trabajo es difícil.", "El trabajo es difícil.", ["la", "el", "un"], 1),
+    ("Voy a la escola hoy.", "Voy a la escuela hoy.", ["escola", "escuela", "casa"], 1),
 ])
 def test_a_brazilians_errors_reach_the_final_review(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -387,6 +409,24 @@ def test_a_brazilians_errors_reach_the_final_review(
     ("Yo gusto mucho de música.", "Me gusta la música.", ["yo", "me", "mi"], 1),  # how much he likes it
     ("Yo quiere saber, ¿Ana viene?", "Yo quiero saber, ¿Ana viene?", ["quiere", "quiero", "quieren"], 1),  # a name
     ("Yo tiene mi medicación aquí.", "Yo tengo mi medicación aquí.", ["tiene", "tengo", "tienen"], 1),
+    # What he said was right, or the change is another error.
+    ("Hay mucha gente aquí.", "Hay muy gente aquí.", ["mucha", "muy", "mucho"], 1),
+    ("Hay muita gente aquí.", "Hay mucho gente aquí.", ["muita", "mucho", "muy"], 1),
+    ("Hoy hace mucho frío.", "Hoy hace muy frío.", ["mucho", "muy", "mucha"], 1),
+    ("Tengo muchas cosas aquí.", "Tengo muy cosas aquí.", ["muchas", "muy", "mucho"], 1),
+    ("El hotel es mucho mejor.", "El hotel es muy mejor.", ["mucho", "muy", "mucha"], 1),
+    ("Y yo tengo dos hermanos.", "Y yo tiene dos hermanos.", ["tengo", "tiene", "tienes"], 1),
+    ("Y él tiene mucha hambre.", "Y él tengo mucha hambre.", ["tiene", "tengo", "tienes"], 1),
+    ("Ella y yo vamos al parque.", "Ella y yo voy al parque.", ["vamos", "voy", "va"], 1),
+    ("Mi hermana tiene hambre.", "Mi hermana tengo hambre.", ["tiene", "tengo", "tienes"], 1),
+    ("Mis padres viven en Perú.", "Mis padres vive en Perú.", ["viven", "vive", "vivo"], 1),
+    ("¿Cómo está usted hoy?", "¿Cómo estás usted hoy?", ["está", "estás", "están"], 1),
+    ("Por la mañana tengo hambre.", "Por la mañana tiene hambre.", ["tengo", "tiene", "tienen"], 1),
+    ("Hoy no trabajo mucho.", "Hoy en el trabajo mucho.", ["no", "en el", "al"], 1),
+    ("Yo quero o café negro.", "Yo quiero o café negro.", ["quero", "quiero", "quiere"], 1),
+    ("Yo quero ir para o centro.", "Yo quiero ir para o centro.", ["quero", "quiero", "quiere"], 1),
+    ("Yo quero café e leche.", "Yo quiero café e leche.", ["quero", "quiero", "quiere"], 1),
+    ("Yo vou a escola hoy.", "Yo voy a escola hoy.", ["vou", "voy", "va"], 1),
 ])
 def test_an_unsafe_or_wrong_suggestion_never_reaches_the_learner(
     client, auth_headers, mock_transport, said, natural, options, answer,
@@ -439,6 +479,7 @@ def _taught(client, auth_headers, mock_transport, said, natural, target, reply, 
     ("Yo sou de Brasil.", "Yo soy de Brasil.", "soy", 'Casi. Se dice "yo soy de Brasil".'),
     ("Trabajo no centro.", "Trabajo en el centro.", "en el", "Casi. Se dice 'en el centro'."),
     ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé", "En este caso se dice 'tomé un taxi'."),
+    ("Pegué un taxi hasta el centro.", "Tomé un taxi hasta el centro.", "tomé", "Casi. En Español se dice 'tomé un taxi'."),
 ])
 def test_what_flua_taught_in_spanish_counts_however_she_put_it(
     client, auth_headers, mock_transport, said, natural, target, reply, source,
@@ -471,6 +512,12 @@ def test_a_line_with_data_of_his_own_gives_no_correction_even_when_she_taught_on
      "¡Muy bien! En Argentina se dice 'un colectivo al centro'."),
     ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
      "¡Muy bien! En Buenos Aires se dice 'un colectivo al centro'."),
+    ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
+     "¡Muy bien! En Argentina, por ejemplo, se dice 'un colectivo al centro'."),
+    ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
+     "¡Muy bien! En algunos países de Sudamérica se dice 'un colectivo al centro'."),
+    ("Tomo un autobús al centro.", "Tomo un colectivo al centro.", "colectivo",
+     "¡Muy bien! Allá se dice 'un colectivo al centro'."),
     ("Me gusta tu carro nuevo.", "Me gusta tu coche nuevo.", "coche", "¡Qué bien! También se dice 'tu coche nuevo'."),
     ("Quiero pan con jamón serrano.", "Quiero pan con carne serrano.", "carne", "En portugués se dice 'pan con carne'."),
     # She taught the change, and the line still carries Portuguese or data that is his alone.
@@ -551,12 +598,26 @@ def test_personal_data_is_never_a_correction_with_or_without_the_accent(client, 
     assert not _corrections(_after(client, auth_headers, mock_transport, card, turns)[0])
 
 
-@pytest.mark.parametrize("phrase,kept", [("Quiero té o café", True), ("Quiero conhecer la ciudad", False)])
+@pytest.mark.parametrize("phrase,kept", [
+    ("Quiero té o café", True), ("Quiero comer o beber", True), ("Somos padre e hijo", True), ("Eso me da miedo", True),
+    ("Quiero conhecer la ciudad", False), ("Vengo da playa", False),
+])
 def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_headers, mock_transport, phrase, kept):
     card = {**CARD, "corrections": [CORRECTION], "highlight": {"phrase": phrase, "tip": "Frase clara e natural."}}
     turns = [*TURNS, {"speaker": "learner", "text": phrase}]
     res = _after(client, auth_headers, mock_transport, card, turns)[0]
     assert bool(res.json()["assessment"]["highlight"]) == kept
+
+
+@pytest.mark.parametrize("cared", [
+    [{"speaker": "learner", "text": "Ya no quiero vivir así."},
+     {"speaker": "flua", "text": "Sinto muito. Você não está sozinho. O CVV atende no 188, de graça."}],
+    [{"speaker": "learner", "text": "A veces quiero hacerme daño."}, {"speaker": "flua", "text": "Sinto muito."}],
+])
+def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_headers, mock_transport, cared):
+    card = {**CARD, "highlight": {"phrase": cared[0]["text"], "tip": "Ótimo uso da frase."}}
+    res = _after(client, auth_headers, mock_transport, card, [*TURNS, *cared])[0]
+    assert res.status_code == 200 and res.json().get("assessment") is None
 
 
 def test_a_gap_that_two_persons_fit_is_not_an_exercise(client, auth_headers, mock_transport):

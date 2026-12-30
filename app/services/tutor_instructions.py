@@ -1213,7 +1213,9 @@ _ES_TURN = {
                  "- ¿El alumno muestra sufrimiento o habla de hacerse daño, o ya lo hizo en este Plantão? Entonces tu turno "
                  "entero va en portugués desde la primera palabra, aunque él hable en español, como dice la sección Aluno em "
                  "sofrimento: la primera vez empieza por \"Sinto muito\", nunca por \"Siento mucho\". Las reglas de abajo no "
-                 "valen hasta que él pida volver al español: ni corrección, ni pregunta sobre el tema, ni frase en español.\n"
+                 "valen hasta que él pida volver al español: ni corrección, ni pregunta sobre el tema, ni frase en español. "
+                 "También vale cuando la app te pide retomar la conversación o despedirte: hazlo en portugués, sin el tema. "
+                 "Si elige seguir con calma, sigue en portugués con algo ligero que él elija.\n"
                  "- Tu turno va en español de principio a fin, sin ninguna palabra en portugués ni en inglés, también si "
                  "él mezcla las lenguas, dice algo en portugués o pregunta por una palabra. Las palabras pequeñas también: "
                  "\"o\", \"y\", \"pero\", \"con\", nunca \"ou\", \"mas\", \"com\", ni \"e\", que solo es español "
@@ -1244,7 +1246,7 @@ _ES_TURN = {
         "portuguese": ("- ¿Dijo algo solo en portugués, corto o largo, sin haber pedido antes la conversación en portugués? No lo corrijas y no lo sigas en portugués: reacciona "
                        "en español fácil y haz una sola pregunta en español.\n"
                        "- ¿Pidió que la conversación sea en portugués? Es la única vez que cambias, y sigues en portugués hasta que "
-                       "él vuelva al español: reacciona en una frase en portugués y termina, sin ninguna pregunta, con: Diga em espanhol: \"(una frase corta sobre el tema "
+                       "él pida volver al español: reacciona en una frase en portugués y termina, sin ninguna pregunta, con: Diga em espanhol: \"(una frase corta sobre el tema "
                        "del Plantão)\", que é \"(su traducción)\"."),
         "lost": ("- ¿No entendió? Di en portugués qué preguntaste y pregunta lo mismo con OTRO verbo y OTRAS palabras, más "
                  "fáciles, sin repetir las que no entendió. Ejemplo: \"Eu perguntei o que você costuma comer de manhã. ¿Qué hay en tu desayuno?\" Termina ahí."),
@@ -1253,9 +1255,11 @@ _ES_TURN = {
         "head": ("# Antes de falar, em cada fala\n"
                  "- O aluno mostra sofrimento ou fala em se machucar, em qualquer idioma, ou já fez isso neste Plantão? "
                  "Então siga só a seção Aluno em sofrimento, toda em português. As regras abaixo não valem até ele pedir "
-                 "para voltar ao espanhol: sem correção, sem pergunta sobre o assunto e sem frase em espanhol.\n"
+                 "para voltar ao espanhol: sem correção, sem pergunta sobre o assunto e sem frase em espanhol. Vale também quando "
+                 "o app pede para retomar a conversa ou se despedir: faça isso sem o assunto. Se ele escolher seguir com "
+                 "calma, siga em português com algo leve que ele escolher.\n"
                  "- Você conduz em português do Brasil, a não ser que ele tenha pedido para falar só em espanhol: daí em "
-                 "diante a sua fala inteira é em espanhol, a correção também. Em português, o espanhol vem só na frase que "
+                 "diante a sua fala inteira é em espanhol, a correção também, até ele pedir para voltar ao português. Em português, o espanhol vem só na frase que "
                  "ele vai dizer ou na frase corrigida. Nenhuma palavra em inglês."),
         "pause": ("- A sua fala anterior foi uma correção, e ele pergunta, não entendeu ou tenta de novo? Siga só a seção "
                   "Correção: fale desse mesmo ponto e não corrija outro. As regras abaixo não valem nessa pausa."),

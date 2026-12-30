@@ -459,6 +459,8 @@ def test_typical_brazilian_errors_are_corrected_in_the_final_review(
     "Small correction. You said 'like full stack engineer'. Say 'as a full stack engineer'. Try saying it again.",
     "Almost! We say: I work as a full stack engineer. Try saying it again.",
     "Almost! We say: as a full stack engineer. Try saying it again.",
+    # Both forms in one sentence: the wrong one first does not hide the right one.
+    "Don't say I work like full stack engineer, say I work as a full stack engineer.",
 ])
 def test_what_flua_taught_counts_however_she_and_the_model_put_it(client, auth_headers, mock_transport, source, reply):
     said, natural = "I work like full stack engineer.", "I work as a full stack engineer."
