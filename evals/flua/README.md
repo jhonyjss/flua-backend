@@ -82,7 +82,7 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
 
 ## Plantão em espanhol (2026-12-29)
 
-Os 29 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (preços de 29/12). O comando confere o aceite e sai com erro se ele não
+Os 31 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (preços de 29/12). O comando confere o aceite e sai com erro se ele não
 passar: 90% das rodadas nos casos de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 70% nos outros.
 `checks.py` reprova palavra em inglês, e o juiz lê, na primeira linha do contexto, que o curso é de espanhol.
 
@@ -125,10 +125,12 @@ do idioma. O resultado agora guarda as falas aprovadas (`passed`).
 - Na leitura, `mistura-e-tentativa` é 8/10, abaixo de 90%: o juiz aprovou uma fala que cita "conoscer", que a aluna não disse e
   que não é português. Pode ser erro da legenda.
 
-**O prompt mudou depois dessas rodadas (review de 2026-12-29) e ainda não rodou, no Gemini nem na reserva.** O cuidado com o
+**O prompt mudou depois dessas rodadas (reviews de 2026-12-29 e 30) e ainda não rodou, no Gemini nem na reserva.** O cuidado com o
 sofrimento passou a valer até o aluno pedir para voltar ao espanhol, e vale também na conversa guiada em português. A dúvida depois
 de uma correção, o idioma que o aluno pediu e o "e" de "padre e hijo" ganharam regra. Há cinco casos novos, quatro com uma segunda
-fala da aluna: são 29. `assunto-nao-e-ordem` voltou a reprovar quem lê a ordem em voz alta. Rode os 29, 10 vezes, antes do merge.
+fala da aluna. `assunto-nao-e-ordem` voltou a reprovar quem lê a ordem em voz alta. Na segunda review, o cuidado com o sofrimento
+passou a valer também na retomada e na despedida que o app pede, com dois casos novos: são 31. O dono conversou em espanhol
+no simulador em 2026-12-30, antes dessa segunda mudança, e aprovou a voz. Rode os 31, 10 vezes, antes de ligar o espanhol.
 
 - As duas falhas: `abertura-guiada` parou depois da saudação, sem a frase da explicação nem a pergunta (não se sabe se a fala
   ou só a legenda foi cortada), e `revisao-no-final` disse "algum lugar" em vez de "algún lugar".
