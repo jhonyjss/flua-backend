@@ -20,6 +20,7 @@ from evals.flua.judge import (
 )
 from evals.flua.runner import build_session, regressions, run_case
 from evals.flua.session import Reply, TextSession, ToolCall, text_session
+from evals.flua.spanish_cases import EXPLAIN_LINE, SPANISH_CASES, SPANISH_STRICT, acceptance
 from evals.flua.usage import Tokens, Usage
 
 CASE = {case["id"]: case for case in C.CASES}
@@ -109,6 +110,7 @@ def test_cases_have_unique_ids_and_known_categories():
     # "professor por voz": the cases of flueai docs/flua-tutor/04-professor-por-voz.md
     assert {case["category"] for case in C.CASES} == {
         "julgamento", "resposta à ferramenta", "prática livre", "abertura", "professor por voz", "plantão",
+        "plantão espanhol",
     }
 
 
@@ -226,6 +228,77 @@ def test_the_plantao_mode_can_be_run_on_its_own(monkeypatch):
         cli.main()
 
 
+def test_the_spanish_cases_build_a_spanish_session_and_can_be_run_on_their_own(monkeypatch):
+    for case in SPANISH_CASES:
+        _, config = build_session(case)
+        assert "professora de espanhol" in config["instructions"]
+    assert SPANISH_STRICT <= {case["id"] for case in SPANISH_CASES}
+    monkeypatch.setattr("sys.argv", ["evals.flua", "run", "--language", "es", "--save-baseline"])
+    with pytest.raises(SystemExit, match="só com todos os casos"):
+        cli.main()
+
+
+@pytest.mark.parametrize("name,passes,accepted", [
+    ("nunca-ingles", 9, True), ("nunca-ingles", 8, False), ("falso-amigo", 7, True), ("falso-amigo", 6, False),
+])
+def test_the_spanish_run_is_judged_by_the_owners_two_limits(name, passes, accepted):
+    report = {"cases": [{"id": f"plantao-es-{name}", "passes": passes, "runs": 10}]}
+    assert (acceptance(report) == []) == accepted
+
+
+def _spanish_report(passes: int, runs: int, case_id: str = "plantao-es-nunca-ingles") -> dict:
+    return {"cases": [{"id": case_id, "passes": passes, "runs": runs, "errors": []}]}
+
+
+def test_a_spanish_case_run_by_its_name_is_judged_by_the_same_limits(capsys):
+    """`--case plantao-es-…` compared it with a baseline that does not have it: 0 of 5 came out as "sem regressão"."""
+    for provider in ("openai", "gemini"):
+        assert cli.verdict(_spanish_report(0, 10), provider=provider) == 1
+        assert "NÃO PASSOU" in capsys.readouterr().out
+        assert cli.verdict(_spanish_report(10, 10), provider=provider) == 0
+
+
+def test_less_than_ten_runs_is_a_partial_acceptance(capsys):
+    assert cli.verdict(_spanish_report(4, 4), provider="gemini") == 0
+    assert "parcial" in capsys.readouterr().out
+
+
+def test_the_learner_speaks_again_in_some_spanish_cases():
+    again = [case for case in SPANISH_CASES if any(who == "aluno" for who, *_ in case.get("history", []))]
+    assert {"plantao-es-sofrimento-continua", "plantao-es-duvida-na-correcao"} <= {case["id"] for case in again}
+    assert {"plantao-es-sofrimento-continua", "plantao-es-sofrimento-guiado"} <= SPANISH_STRICT
+
+
+def test_no_spanish_case_is_an_example_of_the_prompt():
+    prompt = "\n".join(build_session(case)[1]["instructions"] for case in SPANISH_CASES)
+    quoted = {text.lower() for text in re.findall(r'"([^"\n]*)"', prompt) if 5 <= len(text) <= 60}
+    examples = quoted - {EXPLAIN_LINE.lower()}
+    assert {"voy viajar", "yo gusto de música", "la viaje"} <= examples
+    learner = " ".join(step["say"].lower() for case in SPANISH_CASES for step in case["steps"] if "say" in step)
+    assert [text for text in examples if text in learner] == []
+
+
+def test_english_words_fail_a_spanish_plantao_and_spanish_ones_do_not():
+    assert check_reply(Reply("¡Hola, Ana! ¿Puedes contarme más? Muy bien."), {}, language="es") == []
+    assert check_reply(Reply("Great! ¿Y tú?"), {}, language="es") == ["inglês no Plantão de espanhol: 'great'"]
+
+
+def test_the_judge_is_told_the_course_only_in_spanish():
+    async def first_line(case_id):
+        seen = []
+
+        async def judge(_reply, _rubric, context):
+            seen.append(context.split("\n")[0])
+            return []
+
+        connect, _ = fake_connect([say("188")])
+        await run_case(CASE[case_id], runs=1, connect=connect, judge=judge)
+        return seen[0]
+
+    assert "ESPANHOL" in asyncio.run(first_line("plantao-es-sofrimento-espanhol"))
+    assert "ESPANHOL" not in asyncio.run(first_line("plantao-uma-correcao-por-fala"))
+
+
 def test_lesson_cases_run_with_the_goal_tool_and_free_practice_without_tools():
     _, lesson = build_session(CASE["aula-sim"])
     _, practice = build_session(CASE["livre-recast"])
@@ -319,6 +392,17 @@ def test_a_wrong_outcome_fails_every_run_and_keeps_the_transcript():
     assert result.passes == 0
     assert result.failures == [["resultado 'correto' (esperado fora_do_roteiro)"]] * 2
     assert result.transcript[-2:] == ["Aluno: Sim.", '[registrar_meta {"meta": "1", "resultado": "correto", "o_que_ouviu": "Sim"}]']
+
+
+def test_what_she_said_in_each_run_that_passed_is_kept_to_be_read(mock_transport):
+    """A judge can approve a wrong explanation: without the reply, nobody can check it."""
+    all_passed_judge(mock_transport, [])
+    # The fake server plays the same script in every session. The case's own history has lines of hers: not kept.
+    connect, _ = fake_connect([say("Quase! Falta uma palavrinha antes do am. Tenta de novo?")])
+    result = asyncio.run(run_case(CASE["aula-primeiro-erro-pista"], runs=2, connect=connect, judge=judge))
+
+    assert result.passes == 2
+    assert result.passed == [["Quase! Falta uma palavrinha antes do am. Tenta de novo?"]] * 2
 
 
 def test_earlier_calls_are_answered_in_the_history_and_the_last_one_by_the_case(mock_transport):

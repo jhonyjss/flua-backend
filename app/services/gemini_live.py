@@ -36,8 +36,17 @@ PLANTAO_TOKEN_TIMEOUT_S = 5.0
 # The Plantão's voice, as a part of its own after the prompt (the OpenAI prompt and its eval stay as they are).
 # Gemini's native-audio models pick the language themselves and take no language code; what steers them is the
 # instruction. The prompt is mostly Portuguese, which pulled an accent into Flua's English.
-# It follows the conversation's language: English with Portuguese explanations, or Portuguese with English phrases.
-PLANTAO_VOICE_NOTES = {
+# By the language being learned, then by the one guiding: English with Portuguese explanations, or Portuguese with
+# English phrases. A language with no note of its own is an error, never English.
+_PORTUGUESE_NOTE = (
+    "Teach Brazilian Portuguese. Speak it naturally with a native Brazilian accent. "
+    "Use English only for guidance as specified in the conversation rules."
+)
+_SPANISH_ACCENT = (
+    "a neutral Latin American accent, like a native speaker: never let Portuguese vowels, nasal sounds or rhythm "
+    "into your Spanish"
+)
+PLANTAO_VOICE_NOTES = {"en": {
     "en": (
         "Voice: speak English like a native speaker from the United States, with an American accent. "
         "When you explain in Portuguese, speak natural Brazilian Portuguese. The learner's language choice "
@@ -48,7 +57,13 @@ PLANTAO_VOICE_NOTES = {
         "Voice: speak natural Brazilian Portuguese. When you say English words or phrases, "
         "pronounce them with an American accent."
     ),
-}
+}, "es": {
+    "es": (
+        f"Voice: speak Spanish with {_SPANISH_ACCENT}. When you explain in Portuguese, speak natural Brazilian "
+        "Portuguese. The learner's language choice follows the Troca de idioma section."
+    ),
+    "pt": f"Voice: speak natural Brazilian Portuguese. When you say Spanish words or phrases, use {_SPANISH_ACCENT}.",
+}, "pt": {"en": _PORTUGUESE_NOTE, "pt": _PORTUGUESE_NOTE}}
 # Legacy sessions have a fixed setup margin. Relay credentials use only the bounded opening window.
 # Google's CreateAuthTokenConfig rejects further messages at expiry. Immediate socket closure is optional.
 TOKEN_LIFETIME = timedelta(minutes=30)
@@ -150,10 +165,7 @@ def setup_config(instructions: str, req: RealtimeSessionRequest) -> dict:
     if mode == "guided_lesson":
         config["tools"] = [{"functionDeclarations": [_guided_tool()]}]
     elif mode == "plantao":
-        note = PLANTAO_VOICE_NOTES[req.plantao.language]
-        if req.plantao.targetLanguage == "pt":
-            note = ("Teach Brazilian Portuguese. Speak it naturally with a native Brazilian accent. "
-                    "Use English only for guidance as specified in the conversation rules.")
+        note = PLANTAO_VOICE_NOTES[req.plantao.targetLanguage][req.plantao.language]
         config["systemInstruction"]["parts"].append({"text": note})
     return config
 

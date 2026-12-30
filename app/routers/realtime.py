@@ -29,6 +29,7 @@ from app.services import (
     voice_metrics,
     voice_minutes,
 )
+from app.services.user_data import COURSE_UNAVAILABLE
 
 router = APIRouter(prefix="/api/realtime", tags=["realtime"])
 logger = logging.getLogger(__name__)
@@ -131,6 +132,8 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     of reach opens nothing (503 plantao_unavailable). A self-harm topic gets 422 topic_needs_care (care and the
     CVV); any other flagged topic 422 topic_refused. Every refusal here comes before the free reservation and the
     Plantão's trace row, so neither is written."""
+    if body.plantao.targetLanguage == "es" and not get_settings().spanish_enabled:
+        raise HTTPException(409, COURSE_UNAVAILABLE)
     try:
         if body.plantao.walletVersion:
             if body.pipelineMode:
@@ -219,7 +222,7 @@ async def create_session(
     if budget:
         balance = budget.seconds
     connect_within = min(plantao.FREE_CONNECT_SECONDS, budget.seconds) if budget and budget.kind == "free" else None
-    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
+    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage != "en" or budget.kind == "wallet")
     try:
         relay = budget is not None and budget.kind == "wallet"
         result, fallback_reason = await _mint_voice(
@@ -229,7 +232,7 @@ async def create_session(
             if not result.get("clientSecret") or not budget.attempt_id:
                 raise HTTPException(502, plantao.UNAVAILABLE)
             result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
-        # Portuguese reviews require a trace. Fail before issuing the reservation,
+        # Portuguese and Spanish reviews require a trace. Fail before issuing the reservation,
         # so the existing cancellation path can release it on a failed write.
         if record_before_issue and result.get("clientSecret"):
             await _record_session(user, body, result, fallback_reason)
