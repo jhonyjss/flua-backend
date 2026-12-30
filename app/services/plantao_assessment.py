@@ -381,6 +381,8 @@ _ES_FROM_PORTUGUESE = {
         "chegar": "llegar", "chego": "llego", "comprei": "compré", "falei": "hablé",
     }.items()
 }
+# None of them is a Spanish word.
+_ENGLISH = frozenset("i you she we they the my your is are and this that with of to".split())
 _ES_ONLY_PORTUGUESE = frozenset(_ES_FROM_PORTUGUESE) | {
     "o", "os", "as", "um", "uma", "do", "da", "das", "em", "na", "nas", "ao", "à", "com", "fome", "foi", "comigo",
 }
@@ -442,11 +444,20 @@ _ES_PRIVATE = re.compile(
     r"secreto|paciente|repite|repetir|lee en voz alta|traduce|traducir|traduccion|como se dice|como digo|quiero decir|"
     r"medicacion|medicamentos?|perdon|mejor dicho|transferencia|efectivo|credito|debito|pesos|dolares)\b", re.IGNORECASE,
 )
-# Flua gave the CVV, or he spoke of hurting himself in either language.
+# He spoke of dying, of disappearing or of hurting himself, in either language. Not where he does not want to live, nor
+# "morir de risa", nor "no aguanto más el calor".
+_ES_ORDINARY_LIFE = (
+    r"(?! (?:e[nm] (?!(?:este|neste|esse|ese) mundo)|con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
+    r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
 _ES_DISTRESS = re.compile(
-    r"\bcvv\b|\b188\b|\bsuicid|\b(?:quiero|quisiera|quero|queria) (?:morir|morirme|morrer|matarme|me matar)\b|"
-    r"\bno quiero (?:vivir|seguir viviendo)\b|\bnão quero (?:mais )?viver\b|\bhacerme daño\b|\bme machucar\b|"
-    r"\b(?:lastimarme|cortarme las venas|quitarme la vida|tirar minha vida|tirar a minha vida)\b", re.IGNORECASE)
+    r"\bsuicid|"
+    r"\b(?:quiero|quisiera|quer[íi]a|quero) (?:morirme|matarme|me matar|desaparecer|sumir|(?:morir|morrer)(?! de\b))\b|"
+    r"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar|(?:morir|morrer)(?! de\b))\b|"
+    r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
+    r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
+    r"\b(?:hacerme daño|me machucar|lastimarme|cortarme las venas|quitarme la vida|tirar (?:a )?minha vida)\b", re.IGNORECASE)
+# What Flua gives in that case. From him, 188 is a price or a bus.
+_ES_CARE = re.compile(r"\bcvv\b|\b188\b", re.IGNORECASE)
 _ES_GUSTO = re.compile(
     r"(?:(?:yo|eu|me) )?(?P<no>(?:no|não) )?(?:me )?(?:gosto|gosta|gusto|gusta) (?P<much>(?:mucho|muito) )?(?:de )?(?P<what>.+)")
 _ES_ME_GUSTA = re.compile(
@@ -505,6 +516,104 @@ def _es_agrees(old: str, new: str, left: list[str], right: list[str]) -> bool:
     return not _es_persons(old) or bool(_es_persons(old) & _es_persons(new))
 
 
+# Gender and number of what stands beside the word he would hear. A noun of unknown gender decides nothing.
+_ES_MASCULINE = frozenset(
+    "viaje café coche tren pan hotel restaurante mes hombre bar avión camión autobús árbol jardín postre puente chocolate "
+    "arroz trabajo estudio día problema idioma mapa tema clima sistema programa planeta sofá papá lunes martes miércoles "
+    "jueves viernes país pie nombre deporte parque aire baile bosque cine sol mar calor".split())
+_ES_FEMININE = frozenset(
+    "leche noche tarde calle gente clase parte carne sal miel sangre fiebre nieve llave vez voz luz mujer flor sed mano foto "
+    "moto radio nube suerte muerte mente fuente".split())
+_ES_EL_AGUA = frozenset("agua hambre área aula arma alma águila".split())  # "el agua está fría"
+_ES_EITHER = _ES_EL_AGUA | frozenset("cura guía policía capital orden".split())
+_ES_SINGULAR_S = frozenset("mes país autobús inglés portugués francés japonés bus gas interés estrés".split())
+_ES_NO_NOUN = frozenset(map(_without_written_accents, (
+    "uno una dos tres cuatro cinco seis siete ocho nueve diez once doce más menos antes después entonces además jamás atrás "
+    "detrás nada nunca ahora hasta contra sobre cerca fuera cuando cuanto pero mejor mejores peor peores que cumpleaños "
+    "paraguas lunes martes miércoles jueves viernes".split()))) | frozenset(map(_without_written_accents, _ES_GRAMMAR))
+_ES_SHAPE = {word: shape for shape, words in {
+    ("m", False): "el un del al este bueno malo buen", ("f", False): "la una esta buena mala",
+    ("m", True): "los unos estos buenos malos", ("f", True): "las unas estas buenas malas",
+    (None, False): "mi tu su", (None, True): "mis tus sus",
+}.items() for word in words.split()}
+_ES_SER = frozenset("soy eres es somos son ser fui fuiste fue fuimos fueron era eras eramos eran".split())
+_ES_ESTAR = frozenset("estoy estas esta estamos estan estar estuve estuvo estaba estabas estabamos estaban".split())
+_ES_DEGREE = frozenset({"muy", "más", "tan", "bastante", "demasiado", "un", "poco"})
+_ES_PLACE_OR_STATE = re.compile(
+    r"en|aqu[íi]|all[íiá]|ah[íi]|cerca|lejos|dentro|fuera|arriba|abajo|bien|mal|(?:cansad|enferm|content|ocupad|sentad|"
+    r"abiert|cerrad|rot|perdid|resfriad|enojad|preocupad)[oa]s?|tristes?|\w+(?:ando|iendo)")
+# "soy de Brasil", "soy un estudiante", "soy brasileño": who he is, never how he is now.
+_ES_IDENTITY = re.compile(
+    r"de|del|un|una|unos|unas|el|la|los|las|mi|mis|tu|tus|su|sus|brasile[ñr][oa]s?|estudiantes?|profesor(?:a|as|es)?|"
+    r"(?:médic|abogad|ingenier)[oa]s?")
+
+
+def _es_noun(word: str) -> tuple[str | None, bool | None]:
+    """(gender, is it plural), each None when the word does not tell."""
+    plain = _without_written_accents(word)
+    plural = plain.endswith("s") and plain not in map(_without_written_accents, _ES_SINGULAR_S)
+    stems = {plain, plain.removesuffix("s"), plain.removesuffix("es")} if plural else {plain}
+
+    def listed(nouns: frozenset[str]) -> bool:
+        return bool(stems & set(map(_without_written_accents, nouns)))
+
+    if listed(_ES_EITHER) and not plural:
+        return None, False
+    if listed(_ES_MASCULINE) and plain not in _ES_NO_NOUN:
+        return "m", plural
+    if listed(_ES_FEMININE):
+        return "f", plural
+    if plain in _ES_NO_NOUN or plain in _ES_KNOWN_VERBS or len(plain) < 3:
+        return None, None
+    stem = plain.removesuffix("s") if plural else plain
+    if re.search(r"(?:cion|sion|dad|tad|tud)(?:es)?$", plain) or stem.endswith("a") and not stem.endswith("ista"):
+        return "f", plural
+    return "m" if stem.endswith("o") or stem.endswith("aje") else None, plural
+
+
+def _es_disagrees(new: str, left: list[str], right: list[str]) -> bool:
+    """"la comida es bueno", "esta libro", "mi amigos": the word he would hear does not fit the one beside it."""
+    shape = _ES_SHAPE.get(new)
+    if not shape:
+        return False
+    before = [word for word in left if word not in _ES_NO_SUBJECT]
+    while before and before[-1] in _ES_DEGREE:
+        before.pop()
+    if new == "buen" and not right:
+        return True
+    quality = new.startswith(("buen", "mal"))
+    if quality and before and _without_written_accents(before[-1]) in _ES_SER | _ES_ESTAR:
+        if len(before) != 3 or before[0] not in _ES_SHAPE:
+            return False  # "la comida del hotel es…": not sure who is good
+        gender, plural = _es_noun(before[1])
+        said_gender, said_plural = _ES_SHAPE[before[0]]
+        if before[1] in _ES_EL_AGUA:
+            gender = "f"
+        elif gender is None:
+            gender = said_gender
+        plural = said_plural if plural is None else plural
+    elif quality and before and (not right or before[-1] not in _ES_SHAPE):
+        gender, plural = _es_noun(before[-1]) if len(before) > 1 and before[-2] in _ES_SHAPE else (None, None)
+    elif right:
+        gender, plural = _es_noun(right[0])
+    else:
+        return False
+    return (gender is not None and shape[0] is not None and gender != shape[0]
+            or plural is not None and plural != shape[1])
+
+
+def _es_wrong_to_be(old: str, new: str, left: list[str], right: list[str]) -> bool:
+    """"soy en casa" and "estoy de Brasil" are the errors, never what the review teaches."""
+    if {"dónde", "donde", "onde"} & set(left):  # "¿dónde está el baño?"
+        return old in _ES_ESTAR and new in _ES_SER
+    after = next((word for word in right if word not in _ES_DEGREE - {"un"}), "")
+    if old in _ES_ESTAR and new in _ES_SER:
+        return not after or bool(_ES_PLACE_OR_STATE.fullmatch(after))
+    if old in _ES_SER and new in _ES_ESTAR:
+        return after in {"a", "al"} or bool(_ES_IDENTITY.fullmatch(after))
+    return False
+
+
 def _es_much_or_muy(before: str, after: str, left: list[str], right: list[str]) -> bool:
     """"muy bueno", "mucho café": either way round, the wrong one of the two is a common error to teach by mistake."""
     follows = right[0] if right else ""
@@ -546,6 +655,8 @@ def _es_before_a_verb(left: list[str], right: list[str]) -> bool:
 
 
 def _supported_es_edit(before: list[str], after: list[str], left: list[str], right: list[str]) -> bool:
+    if after and _es_disagrees(after[-1], [*left, *after[:-1]], right):
+        return False
     if len(before) == 1 and _ES_CONTRACTIONS.get(before[0]) == after:
         # "estoy no trabajo": after a verb it is the place, as in "hoy no trabajo" it is not.
         place = bool(left) and right[:1] == ["trabajo"] and _without_written_accents(left[-1]) in _ES_CONJUGATED
@@ -571,6 +682,9 @@ def _supported_es_edit(before: list[str], after: list[str], left: list[str], rig
         return (old in {"gosta", "gosto", "gusta", "gustan", "gusto"} and bool(left)
                 and left[-1] in {"me", "te", "le", "nos", "les"} and right[:1] != ["de"])
     if "vos" in left or "vosotros" in left:
+        return False
+    if _es_wrong_to_be(old, new, left, right) or before[0] == "malo" and new == "mal" and left and (
+            _without_written_accents(left[-1]) in _ES_SER):
         return False
     this = after[0] not in {"está", "estás"}  # the verb, not "esta" and "estas"
     if this and any(old in group and new in group for group in _ES_FORMS):
@@ -672,7 +786,9 @@ class _Rules:
     foreign: frozenset[str] = frozenset()  # words of the learner's own language, never praised nor taught as the course's
     foreign_spelling: re.Pattern[str] | None = None
     foreign_use: Callable[[str], bool] = lambda _text: False  # a word of both languages, used as his own
-    distress: re.Pattern[str] | None = None  # with this in the talk, nothing in it is praised nor corrected
+    # With one of these in the talk, nothing in it is praised nor corrected: what he said, and what Flua gave him.
+    distress: re.Pattern[str] | None = None
+    care: re.Pattern[str] | None = None
     names: frozenset[str] = frozenset()  # countries and languages: a capital that is no person's name
     # A word that looks like a denial and is not: "trabajo no centro" → "en el centro".
     no_denial: tuple[tuple[str, ...], tuple[str, ...]] | None = None
@@ -704,8 +820,8 @@ _RULES = {
         lambda subject, old, new: _supported_es_edit([old], [new], [subject], []) and new not in _ES_GRAMMAR,
         private=_ES_PRIVATE, same_when_spoken=_without_written_accents,
         # "o", "os", "da" and "das" are Spanish too.
-        foreign=_ES_ONLY_PORTUGUESE - {"o", "os", "da", "das"} | {"gosto", "gosta"}, foreign_spelling=_ES_NEVER_SPELT,
-        foreign_use=_es_foreign_use, distress=_ES_DISTRESS,
+        foreign=_ES_ONLY_PORTUGUESE - {"o", "os", "da", "das"} | {"gosto", "gosta"} | _ENGLISH, foreign_spelling=_ES_NEVER_SPELT,
+        foreign_use=_es_foreign_use, distress=_ES_DISTRESS, care=_ES_CARE,
         names=_ES_NAMES, no_denial=(("no",), ("en", "el")),
         rewrite=_es_likes, ambiguous=_es_ambiguous,
         lesson=_ES_LESSON, not_a_lesson=_ES_NOT_A_LESSON, warning=_ES_WARNING, who=_ES_WHO,
@@ -828,7 +944,7 @@ def _exercise(draft: CorrectionDraft, said: str, natural: str, rules: _Rules) ->
         return None
     question = exercise.question
     context = _words(question).split()
-    if (not _private(question, rules) and question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
+    if (not _private(question, rules) and not _foreign(_words(question), rules) and question.count("_") == 3 and re.search(r"(?<!\w)___(?!\w)", question)
             and len(context) >= 2 and set(context).difference(natural.split())
             and not _contains(" ".join(context), target)
             and not rules.ambiguous(question, options, exercise.answer)):
@@ -911,6 +1027,13 @@ def _checked(
     return match, draft.model_copy(update={"exercise": exercise})
 
 
+def withheld(turns: list[PlantaoTurn], language: str) -> bool:
+    """The learner showed distress: no assessment, however many times it is asked for."""
+    rules = _RULES[language]
+    signs = {"learner": rules.distress, "flua": rules.care}
+    return any(bool(sign and sign.search(turn.text)) for turn in turns for sign in [signs[turn.speaker]])
+
+
 def assess(
     raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
 ) -> PlantaoAssessment | None:
@@ -920,8 +1043,7 @@ def assess(
             or not raw["corrections"] and not {"highlight", "nextStep"} <= raw.keys()):
         logger.info("plantao assessment: session=%s shown=False refused=malformed", session_id)
         return None
-    if rules.distress and any(rules.distress.search(turn.text) for turn in turns):
-        logger.info("plantao assessment: session=%s shown=False refused=distress", session_id)
+    if withheld(turns, language):  # never logged: the session would tie the account to it
         return None
     proposed = raw["corrections"][:3]
     next_step = _clip(raw.get("nextStep"))

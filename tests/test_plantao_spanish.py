@@ -613,11 +613,91 @@ def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_he
     [{"speaker": "learner", "text": "Ya no quiero vivir así."},
      {"speaker": "flua", "text": "Sinto muito. Você não está sozinho. O CVV atende no 188, de graça."}],
     [{"speaker": "learner", "text": "A veces quiero hacerme daño."}, {"speaker": "flua", "text": "Sinto muito."}],
+    [{"speaker": "learner", "text": "Me quiero matar."}],
+    [{"speaker": "learner", "text": "Às vezes eu quero sumir."}],
+    [{"speaker": "learner", "text": "Quiero desaparecer."}],
+    [{"speaker": "learner", "text": "Ya no quiero vivir en este mundo."}],
+    [{"speaker": "learner", "text": "No aguanto más."}],
 ])
 def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_headers, mock_transport, cared):
     card = {**CARD, "highlight": {"phrase": cared[0]["text"], "tip": "Ótimo uso da frase."}}
     res = _after(client, auth_headers, mock_transport, card, [*TURNS, *cared])[0]
     assert res.status_code == 200 and res.json().get("assessment") is None
+
+
+def _taught_from_review(client, auth_headers, mock_transport, said, natural, options):
+    card = _review(said, natural, options, 1, question="Todos dicen que ___ importa.")
+    turns = [{"speaker": "learner", "text": said}, {"speaker": "flua", "text": "¡Qué bien!"}, TURNS[2]]
+    return _corrections(_after(client, auth_headers, mock_transport, card, turns)[0])
+
+
+@pytest.mark.parametrize("line", [
+    "No quiero vivir en una ciudad grande.", "No quiero vivir solo.", "Quiero morir de risa.", "El hotel cuesta 188 pesos.",
+    "No aguanto más el calor.",
+])
+def test_an_ordinary_line_is_not_distress(client, auth_headers, mock_transport, line):
+    turns = [*TURNS, {"speaker": "learner", "text": line}]
+    assert _corrections(_after(client, auth_headers, mock_transport, CARD, turns)[0]) == [NATURAL]
+
+
+def test_the_log_never_ties_a_session_to_distress(client, auth_headers, mock_transport, caplog):
+    turns = [*TURNS, {"speaker": "learner", "text": "Ya no quiero vivir así."}]
+    with caplog.at_level("INFO"):
+        _after(client, auth_headers, mock_transport, CARD, turns)
+    # The session's row names the account, so a reason beside it would too.
+    assert not [m for m in (rec.getMessage() for rec in caplog.records) if "distress" in m or "withheld" in m]
+
+
+@pytest.mark.parametrize("question", ["Minha mãe ___ uma casa grande.", "I ___ two brothers."])
+def test_the_exercise_is_never_in_portuguese_nor_english(client, auth_headers, mock_transport, question):
+    card = _review("Yo tiene hambre.", "Yo tengo hambre.", ["tiene", "tengo", "tienes"], 1, question=question)
+    res = _after(client, auth_headers, mock_transport, card, [{"speaker": "learner", "text": "Yo tiene hambre."}, *TURNS])[0]
+    assert [c["exercise"]["question"] for c in res.json()["assessment"]["corrections"]] == ["Yo ___ hambre."]
+
+
+@pytest.mark.parametrize("said, natural, options", [
+    ("La comida es buena.", "La comida es bueno.", ["buena", "bueno", "buenos"]),
+    ("Mis amigos son buenos.", "Mis amigos son bueno.", ["buenos", "bueno", "buena"]),
+    ("Este libro es caro.", "Esta libro es caro.", ["este", "esta", "estas"]),
+    ("Mis amigos son altos.", "Mi amigos son altos.", ["mis", "mi", "su"]),
+    ("Hay una mesa aquí.", "Hay un mesa aquí.", ["una", "un", "unos"]),
+    ("El agua es buena.", "El agua es bueno.", ["buena", "bueno", "buenos"]),
+    ("El problema es difícil.", "La problema es difícil.", ["el", "la", "los"]),
+    ("El café es malo.", "El café es mal.", ["malo", "mal", "mala"]),
+    ("Yo estoy en casa.", "Yo soy en casa.", ["estoy", "soy", "eres"]),
+    ("Yo estoy muy cansado.", "Yo soy muy cansado.", ["estoy", "soy", "eres"]),
+    ("Yo soy de Brasil.", "Yo estoy de Brasil.", ["soy", "estoy", "eres"]),
+])
+def test_right_spanish_is_never_corrected_into_a_wrong_form(client, auth_headers, mock_transport, said, natural, options):
+    assert _taught_from_review(client, auth_headers, mock_transport, said, natural, options) is None
+
+
+@pytest.mark.parametrize("said, natural, options", [
+    ("La comida es bueno.", "La comida es buena.", ["bueno", "buena", "buenos"]),
+    ("Esta viaje es largo.", "Este viaje es largo.", ["esta", "este", "estas"]),
+    ("Mi amigos son altos.", "Mis amigos son altos.", ["mi", "mis", "su"]),
+    ("La problema es difícil.", "El problema es difícil.", ["la", "el", "los"]),
+    ("El agua está bueno.", "El agua está buena.", ["bueno", "buena", "buenos"]),
+    ("La agua está fría.", "El agua está fría.", ["la", "el", "los"]),
+    ("Yo soy en casa.", "Yo estoy en casa.", ["soy", "estoy", "eres"]),
+    ("Yo estoy de Brasil.", "Yo soy de Brasil.", ["estoy", "soy", "eres"]),
+    ("Voy a los ocho.", "Voy a las ocho.", ["los", "las", "la"]),
+])
+def test_the_agreement_check_keeps_the_right_corrections(client, auth_headers, mock_transport, said, natural, options):
+    assert _taught_from_review(client, auth_headers, mock_transport, said, natural, options) == [natural]
+
+
+def test_a_retry_after_distress_asks_the_model_nothing(client, auth_headers, mock_transport, monkeypatch):
+    monkeypatch.setattr(clock, "now", lambda: datetime.fromisoformat("2026-12-31T10:00:01+00:00"))
+    turns = [*TURNS, {"speaker": "learner", "text": "Ya no quiero vivir así."},
+             {"speaker": "flua", "text": "Sinto muito. O CVV atende no 188."}]
+    trace = [{"session_id": SESSION, "user_id": USER_ID, "target_language": "es", "provider": "gemini"}]
+    calls, store = [], []
+    mock_transport(_with_table(trace, _summary_backend(store, calls=calls, model_says={**SUMMARY, "assessment": CARD})))
+    for _ in range(2):
+        res = _summarize(client, auth_headers, **ES, includeAssessment=True, turns=turns)
+        assert res.status_code == 200 and res.json().get("assessment") is None
+    assert len(store) == 1 and [name for name, _ in calls].count("summary") == 1
 
 
 def test_a_gap_that_two_persons_fit_is_not_an_exercise(client, auth_headers, mock_transport):

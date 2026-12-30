@@ -714,10 +714,11 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
             if kept.get("target_language", "en") != req.targetLanguage:
                 raise SummaryRefused(UNKNOWN_SESSION)
             summary = _bound(kept["summary"])
+            turns = _window(req)
             if (not req.includeAssessment or not _same_form(kept, req)
+                    or plantao_assessment.withheld(turns, req.targetLanguage)
                     or not _allow_assessment_retry(kept, user_id, session_id)):
                 return summary
-            turns = _window(req)
             try:
                 raw = await _ask_summary(req, turns, retry=True)
             except Exception as err:
