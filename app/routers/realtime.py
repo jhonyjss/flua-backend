@@ -21,6 +21,7 @@ from app.services import (
     guided_access,
     learner_transcript,
     lesson_timer,
+    plan_language,
     plantao,
     plantao_ticket,
     plantao_wallet,
@@ -125,6 +126,15 @@ async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> bo
     return True
 
 
+async def _require_plan_language(user_id: str, language: str) -> None:
+    try:
+        await plan_language.require(user_id, language)
+    except HTTPException as err:
+        if err.status_code == 403:
+            raise
+        raise plantao.PlantaoUnavailable from err
+
+
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
@@ -154,8 +164,13 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
         form = body.plantao
         check_target = form.walletVersion or form.resume or form.openaiOnly or "targetLanguage" in form.model_fields_set
-        if check_target and not await plantao.matches_target(user.id, form):
-            raise HTTPException(422, {"code": "plantao_target_mismatch"})
+        if check_target or plan_language.enabled():
+            opened_in = await plantao.opened_in(user.id, form)
+            if opened_in is None:
+                # A Plantão already open goes on in its language after a switch: its own clock ends it.
+                await _require_plan_language(user.id, form.targetLanguage)
+            elif opened_in != form.targetLanguage:
+                raise HTTPException(422, {"code": "plantao_target_mismatch"})
         verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
@@ -215,6 +230,8 @@ async def create_session(
             )
     # The server's remaining time also bounds credential validity where the provider supports it.
     balance: int | None = None
+    if body.mode in ("lesson", "guided_lesson"):
+        await plan_language.require_for_lesson(user.id, body.language)
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
     free_lesson = await _guard_site_lesson(body, user) if body.mode == "lesson" else False

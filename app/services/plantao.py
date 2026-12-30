@@ -330,13 +330,13 @@ SESSIONS_TABLE = "plantao_sessions"
 TRACE_TIMEOUT_S = 2.0
 
 
-async def matches_target(user_id: str, form: PlantaoSession) -> bool:
-    """Verify an existing session before issuing a voice credential, including provider fallback."""
+async def opened_in(user_id: str, form: PlantaoSession) -> str | None:
+    """The course of this Plantão when the server already opened it (a Retomada or the reserve); None for a new one."""
     try:
         row = await db.select_one(SESSIONS_TABLE, {"user_id": user_id, "session_id": str(form.sessionId)})
     except Exception as err:
         raise PlantaoUnavailable from err
-    return row is None or row.get("target_language", "en") == form.targetLanguage
+    return row.get("target_language", "en") if row else None
 
 
 async def trace_session(

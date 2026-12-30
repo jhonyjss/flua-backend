@@ -77,7 +77,21 @@ class CompletedLessons(BaseModel):
     lessonIds: list[str]
 
 
-class SubscriptionInfo(BaseModel):
+class PlanLanguage(BaseModel):
+    """The language a live plan covers (services/plan_language.py). Empty while the lock is off."""
+
+    language: str | None = None
+    languageLocked: bool = False
+    # Switches the subscriber still has: one every 12 months. With none left, when the next one comes.
+    languageChangesLeft: int | None = None
+    languageNextChangeAt: str | None = None
+
+
+class SwitchLanguageRequest(BaseModel):
+    language: Literal["en", "es", "pt"]
+
+
+class SubscriptionInfo(PlanLanguage):
     isSubscribed: bool = False
     planLevel: str | None = None
     planName: str | None = None
