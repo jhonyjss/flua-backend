@@ -35,6 +35,14 @@ def extract_response_text(data: dict[str, Any]) -> str:
     return "".join(parts)
 
 
+def reasoning_fields(model: str) -> dict[str, Any]:
+    """The Responses API `reasoning` field for a text call (config.openai_text_reasoning_effort)."""
+    effort = get_settings().openai_text_reasoning_effort.strip()
+    if not effort or model.startswith("gpt-4"):
+        return {}
+    return {"reasoning": {"effort": effort}}
+
+
 async def chat_responses(
     messages: list[dict[str, str]],
     *,
@@ -43,12 +51,14 @@ async def chat_responses(
     temperature: float = 0.7,
 ) -> str:
     settings = get_settings()
+    model = model or settings.openai_voice_model
     payload = {
-        "model": model or settings.openai_voice_model,
+        "model": model,
         "input": messages,
         "max_output_tokens": max_tokens,
         "temperature": temperature,
         "store": False,
+        **reasoning_fields(model),
     }
     async with http_client(timeout=20.0) as client:
         res = await client.post(

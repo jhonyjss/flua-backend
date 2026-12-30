@@ -882,7 +882,8 @@ def test_the_model_reads_the_conversation_and_answers_in_json(client, auth_heade
     mock_transport(_summary_backend([], calls=calls, plan_level="pro_monthly"))
     _summarize(client, auth_headers)
     body = next(body for kind, body in calls if kind == "summary")
-    assert body["model"] == "gpt-4o-mini"
+    assert body["model"] == "gpt-6-luna"
+    assert body["reasoning"] == {"effort": "none"}
     assert body["store"] is False
     assert body["text"]["format"]["type"] == "json_schema"
     assert LEARNER_LINE in json.dumps(body["input"])
