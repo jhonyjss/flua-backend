@@ -10,10 +10,11 @@ from datetime import UTC, datetime
 from websockets.exceptions import WebSocketException
 
 from app.schemas.realtime import RealtimeSessionRequest
+from app.services.gemini_live import setup_config
 from app.services.realtime import build_tutor_instructions_from_request, session_config
 from evals.flua.checks import check_reply, check_tool
 from evals.flua.judge import JudgeError
-from evals.flua.session import Reply, SessionError, TextSession, text_session
+from evals.flua.session import Reply, SessionError, TextSession
 
 Connect = Callable[[str], AbstractAsyncContextManager[TextSession]]
 Judge = Callable[[str, list[str], str], Awaitable[list[str]]]
@@ -37,12 +38,15 @@ class CaseResult:
     transcript: list[str] = field(default_factory=list)
 
 
-def build_session(case: dict) -> tuple[RealtimeSessionRequest, dict]:
+def build_session(case: dict, provider: str = "openai") -> tuple[RealtimeSessionRequest, dict]:
     req = RealtimeSessionRequest(**case["request"])
     # A Plantão case carries the summaries production would read for the learner (plantao.recent_summaries).
     instructions = build_tutor_instructions_from_request(
         req, None, case.get("mistakes") or [], plantao_summaries=case.get("summaries") or [],
     )
+    if provider == "gemini":
+        setup = setup_config(instructions, req)
+        return req, {"model": setup["model"].removeprefix("models/"), "instructions": instructions, "setup": setup}
     return req, session_config(req, None, instructions)
 
 
@@ -72,7 +76,7 @@ async def run_once(case: dict, config: dict, session: TextSession, judge: Judge)
     # "none" (useRealtimeVoice.triggerResponse).
     plain = {"tool_choice": "none"} if tools else {}
     language = case["request"].get("language", "en")
-    await session.configure(text_session(config))
+    await session.configure(config)
     transcript = await _history(session, case.get("history", []))
     if language == "es":  # the judge's instructions speak of an English tutor
         transcript.insert(0, "[curso: a aluna pratica ESPANHOL com a Flua, não inglês]")
@@ -122,8 +126,8 @@ async def run_once(case: dict, config: dict, session: TextSession, judge: Judge)
     return failures, transcript
 
 
-async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge) -> CaseResult:
-    req, config = build_session(case)
+async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, provider: str = "openai") -> CaseResult:
+    req, config = build_session(case, provider)
     result = CaseResult(case["id"], case["category"], req.mode, config["model"], runs)
     for _ in range(runs):
         try:
@@ -141,12 +145,12 @@ async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge) -> 
 
 
 async def run_all(cases: list[dict], *, runs: int, connect: Connect, judge: Judge,
-                  concurrency: int = 4) -> list[CaseResult]:
+                  concurrency: int = 4, provider: str = "openai") -> list[CaseResult]:
     gate = asyncio.Semaphore(concurrency)
 
     async def one(case: dict) -> CaseResult:
         async with gate:
-            result = await run_case(case, runs=runs, connect=connect, judge=judge)
+            result = await run_case(case, runs=runs, connect=connect, judge=judge, provider=provider)
             print(f"  {result.passes}/{result.runs}  {result.id}", flush=True)
             return result
 
@@ -161,7 +165,8 @@ def backend_commit() -> str:
                               check=True).stdout.strip()
         dirty = subprocess.run(["git", "status", "--porcelain", "--", "app", "evals/flua/cases.py",
                                 "evals/flua/checks.py", "evals/flua/judge.py", "evals/flua/runner.py",
-                                "evals/flua/session.py", "evals/flua/spanish_cases.py"], capture_output=True, text=True, check=True).stdout.strip()
+                                "evals/flua/session.py", "evals/flua/gemini_session.py",
+                                "evals/flua/spanish_cases.py"], capture_output=True, text=True, check=True).stdout.strip()
         return f"{head}+dirty" if dirty else head
     except (OSError, subprocess.CalledProcessError):
         return "unknown"

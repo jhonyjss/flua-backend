@@ -86,10 +86,20 @@ Os 24 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (
 passar: 90% das rodadas nos casos de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 70% nos outros.
 `checks.py` reprova palavra em inglês, e o juiz lê, na primeira linha do contexto, que o curso é de espanhol.
 
-A avaliação roda só na OpenAI, em texto. O Gemini, que é a voz principal do Plantão, depende da escuta do dono: fale com
-a Flua as falas dos casos de `SPANISH_STRICT`.
+O Gemini é a primeira voz do Plantão, e a OpenAI é a reserva. Rode os mesmos casos e o mesmo juiz nele (precisa de
+`GEMINI_API_KEY`; só o Plantão, porque a aula tem ferramenta):
 
-Resultado (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
+```bash
+python -m evals.flua run --provider gemini --language es --runs 10
+```
+
+- Usa o setup que a produção tranca no token (`gemini_live.setup_config`), com a nota de voz. As falas do aluno vão em
+  texto, e o juiz lê a legenda que o Google faz da fala da Flua. Sotaque e escuta continuam com o dono: fale com a Flua as
+  falas dos casos de `SPANISH_STRICT`.
+- Estimativa para 24 casos e 10 rodadas: cerca de US$ 3 (US$ 0,60 de entrada, US$ 1,00 de áudio com falas de 14 s, US$ 1,40
+  do juiz; preços de 29/12). **Ainda não rodou**, nem contra o Google de verdade: comece com `--case` e `--runs 1`.
+
+Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
 - `ed45e00`: 135/240, 11 dos 24 casos no limite. `0879cf2`: 172/240, 16 dos 24. Entre as duas, o prompt ganhou a seção
   final "Antes de hablar, en cada turno", a abertura passou a ser pedida em espanhol, e três rubricas mudaram: a frase

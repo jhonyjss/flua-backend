@@ -86,8 +86,8 @@ class TextSession:
             if event.get("type") == event_type:
                 return event
 
-    async def configure(self, session: dict) -> None:
-        await self._send({"type": "session.update", "session": session})
+    async def configure(self, config: dict) -> None:
+        await self._send({"type": "session.update", "session": text_session(config)})
         await self._until("session.updated")
 
     async def _item(self, item: dict) -> None:

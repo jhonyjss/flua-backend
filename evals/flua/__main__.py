@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from evals.flua import audit as audit_mod
+from evals.flua import gemini_session
 from evals.flua.cases import CASES
 from evals.flua.judge import JudgeError, ask, judge, judge_model
 from evals.flua.runner import error_count, regressions, report, run_all, summary
@@ -21,19 +22,23 @@ BASELINE = HERE / "baseline.json"
 RESULTS = HERE / "results"
 
 
-def _keys() -> str:
+def _keys(provider: str = "openai") -> str:
     settings = get_settings()
     needed = [("OPENAI_API_KEY", settings.openai_api_key)]
+    if provider == "gemini":
+        needed.append(("GEMINI_API_KEY", settings.gemini_api_key))
     if judge_model().startswith("claude"):
         needed.append(("ANTHROPIC_API_KEY", settings.anthropic_api_key))
     missing = [name for name, value in needed if not value]
     if missing:
         sys.exit(f"Defina {' e '.join(missing)} (no ambiente ou no .env do backend).")
-    return settings.openai_api_key
+    return settings.gemini_api_key if provider == "gemini" else settings.openai_api_key
 
 
 async def _run(args: argparse.Namespace) -> int:
-    api_key = _keys()
+    gemini = args.provider == "gemini"
+    if gemini and args.save_baseline:
+        sys.exit("O baseline é da OpenAI: uma rodada no Gemini não o substitui. Compare com --against.")
     if args.save_baseline and (args.case or args.mode or args.language):
         sys.exit("--save-baseline só com todos os casos: um baseline parcial deixaria os outros sem conferência.")
     cases = [case for case in CASES
@@ -42,10 +47,14 @@ async def _run(args: argparse.Namespace) -> int:
              and (not args.language or case["request"].get("language", "en") == args.language)]
     if not cases:
         sys.exit("Nenhum caso com esses filtros.")
+    if gemini and any(case["request"]["mode"] != "plantao" for case in cases):
+        sys.exit("No Gemini a avaliação só roda o Plantão: use --language es, --mode plantao ou --case.")
+    api_key = _keys(args.provider)
+    dial = gemini_session.connect if gemini else connect
 
     @asynccontextmanager
     async def open_session(model: str):
-        async with connect(model, api_key) as session:
+        async with dial(model, api_key) as session:
             yield session
 
     # A judge without credit or with a bad key would lose every judged run: find out before paying for the voice.
@@ -55,8 +64,10 @@ async def _run(args: argparse.Namespace) -> int:
         sys.exit(f"O juiz ({judge_model()}) não respondeu: {err}")
 
     print(f"{len(cases)} casos × {args.runs} rodadas")
-    results = await run_all(cases, runs=args.runs, connect=open_session, judge=judge, concurrency=args.concurrency)
+    results = await run_all(cases, runs=args.runs, connect=open_session, judge=judge, concurrency=args.concurrency,
+                            provider=args.provider)
     current = report(results, runs=args.runs)
+    current["provider"] = args.provider
     RESULTS.mkdir(exist_ok=True)
     out = RESULTS / f"{datetime.now(UTC):%Y%m%d-%H%M%S}.json"
     out.write_text(json.dumps(current, ensure_ascii=False, indent=2))
@@ -76,6 +87,8 @@ async def _run(args: argparse.Namespace) -> int:
         problems = acceptance(current)
         print("aceite do espanhol: " + ("NÃO PASSOU" if problems else "passou"), *problems, sep="\n  - ")
         return 1 if problems else 0
+    if gemini and not args.against:
+        return 0
     against = Path(args.against) if args.against else BASELINE
     if against.exists():
         problems = regressions(current, json.loads(against.read_text()))
@@ -104,6 +117,8 @@ def main() -> int:
     run = sub.add_parser("run", help="roda os casos e compara com o baseline")
     run.add_argument("--mode", choices=["lesson", "guided_lesson", "free_practice", "plantao"])
     run.add_argument("--language", choices=["en", "es"], help="só os casos do curso deste idioma")
+    run.add_argument("--provider", choices=["openai", "gemini"], default="openai",
+                     help="a voz que responde; o Gemini, a primeira do Plantão, só roda o Plantão")
     run.add_argument("--case", action="append", help="id do caso (repetível)")
     # The baseline's run count by default: results only compare at the same count.
     run.add_argument("--runs", type=int, default=json.loads(BASELINE.read_text())["runs"] if BASELINE.exists() else 5)
