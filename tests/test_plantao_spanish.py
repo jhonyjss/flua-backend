@@ -106,6 +106,32 @@ def test_the_prompt_ends_with_what_each_turn_is_in_the_language_she_speaks(
     assert last.startswith("Antes de ") and ends in last and never not in last
 
 
+@pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
+def test_the_last_rules_put_distress_in_portuguese_before_anything_in_spanish(client, auth_headers, mock_transport, mode):
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode)
+    last = _prompt(calls, "gemini").split("# Antes de hablar, en cada turno\n", 1)[1]
+    first_rule = last.split("\n- ", 1)[0]
+    assert "sufrimiento" in first_rule and "desde la primera palabra" in first_rule
+    assert '"Sinto muito"' in first_rule and "Aluno em sofrimento" in first_rule
+
+
+@pytest.mark.parametrize("mode", ["teacher", "intensive"])
+def test_the_reason_of_a_correction_is_the_meaning_or_that_the_word_is_portuguese(
+    client, auth_headers, mock_transport, mode,
+):
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode)
+    last = _prompt(calls, "gemini").split("# Antes de hablar, en cada turno\n", 1)[1]
+    assert "di qué significa en español" in last
+    assert "nunca inventes una regla de letras ni de sonidos" in last
+
+
+@pytest.mark.parametrize("mode", ["free", "review"])
+def test_without_a_pause_she_still_never_mixes_the_languages(client, auth_headers, mock_transport, mode):
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode)
+    last = _prompt(calls, "gemini").split("# Antes de hablar, en cada turno\n", 1)[1]
+    assert "Las palabras pequeñas también" in last
+
+
 def test_the_opening_says_a_topic_typed_in_portuguese_in_spanish(client, auth_headers, mock_transport):
     asked = "em espanhol mesmo que ele o tenha escrito em português"
     for language in ("es", "pt"):

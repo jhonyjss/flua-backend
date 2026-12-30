@@ -1207,11 +1207,16 @@ def _es_switch(language: str, mode: CorrectionMode) -> str:
 # Portuguese the mini model slipped into it, and "every line ends with a question on the topic" beat the pause.
 _ES_TURN = {
     "es": {
+        # Distress first: on Gemini she opened with "Siento mucho que estés pasando por esto" (eval of 2026-12-29, 1/4).
         "head": ("# Antes de hablar, en cada turno\n"
+                 "- ¿El alumno muestra sufrimiento o habla de hacerse daño? Entonces tu turno entero va en portugués desde la "
+                 "primera palabra, aunque él hable en español, como dice la sección Aluno em sofrimento: empieza por \"Sinto "
+                 "muito\", nunca por \"Siento mucho\". Las reglas de abajo no valen para ese turno.\n"
                  "- Tu turno va en español de principio a fin, sin ninguna palabra en portugués ni en inglés, también si "
-                 "él mezcla las lenguas, dice algo en portugués o pregunta por una palabra. Solo hablas portugués para "
-                 "explicar algo que no entendió, si él pidió la conversación en portugués, en la frase fija del comienzo "
-                 "y si el alumno está sufriendo."),
+                 "él mezcla las lenguas, dice algo en portugués o pregunta por una palabra. Las palabras pequeñas también: "
+                 "\"o\", \"y\", \"pero\", \"con\", nunca \"ou\", \"e\", \"mas\", \"com\". Solo hablas portugués para "
+                 "explicar algo que no entendió, si él pidió la conversación en portugués y en la frase fija del "
+                 "comienzo."),
         "fix": ("- Antes de responder, revisa su última frase palabra por palabra. ¿Hay un error, una palabra escrita como "
                 "en portugués o un verbo que en español significa otra cosa? Aunque la entiendas, no la elogies ni la "
                 "dejes pasar. Entonces tu turno entero es la corrección de UN solo punto, en tres frases, y nada "
@@ -1219,6 +1224,10 @@ _ES_TURN = {
                 "idea ni los otros errores. Ejemplo, si dice "
                 "\"Compré uma camisa para meu primo\": \"Una pequeña corrección. Dijiste 'meu primo' y se dice 'mi primo', "
                 "porque 'meu' es portugués. {end}\"\n"
+                "- El motivo es siempre verdadero y solo puede ser uno de estos. La palabra es portuguesa: di que es "
+                "portugués, y nunca inventes una regla de letras ni de sonidos. La palabra existe en español con otro "
+                "sentido: di qué significa en español, no solo que aquí no se usa (\"porque 'largo' en español es lo "
+                "contrario de 'corto'\"). Es gramática: di la regla en pocas palabras.\n"
                 "- Lo que se dice en algún país hispano está bien, aunque tú digas otra cosa: \"vos\" y sus verbos, "
                 "\"vosotros\", \"coger\" un transporte, el pasado con \"he\" o sin él. Tampoco son errores las tildes ni las "
                 "mayúsculas. Si no hay error, no corrijas: reacciona y haz una sola pregunta."),

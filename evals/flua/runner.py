@@ -36,6 +36,8 @@ class CaseResult:
     # Runs lost to the API or the judge (see INFRA_ERRORS).
     errors: list[str] = field(default_factory=list)
     transcript: list[str] = field(default_factory=list)
+    # What Flua said in each run that passed: the judge can approve a wrong explanation, and a person has to see it.
+    passed: list[list[str]] = field(default_factory=list)
 
 
 def build_session(case: dict, provider: str = "openai") -> tuple[RealtimeSessionRequest, dict]:
@@ -141,6 +143,9 @@ async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, pro
             result.transcript = transcript
         else:
             result.passes += 1
+            before = sum(1 for entry in case.get("history", []) if entry[0] == "flua")
+            said = [line.removeprefix("Flua: ") for line in transcript if line.startswith("Flua: ")]
+            result.passed.append(said[before:])
     return result
 
 
