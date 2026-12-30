@@ -449,12 +449,15 @@ _ES_PRIVATE = re.compile(
 _ES_ORDINARY_LIFE = (
     r"(?! (?![^.!?]{0,60}\b(?:este|ese|esse|neste|nesse) mundo\b)(?:e[nm] |con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
     r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
+# Not "matarme de risa" nor "desaparecer de la ciudad", but "desaparecer de este mundo".
+_ES_LAUGH_OR_WORK = r"(?! (?:de (?:la )?risa|de rir|estudiando|trabajando|trabalhando)\b)"
+_ES_GET_AWAY = r"(?! (?![^.!?]{0,60}\b(?:mundo|vida)\b)(?:de|del|da|do|en|em|no|na)\b)"
+_ES_TO_DIE = (rf"(?:morirme|(?:matarme|me matar){_ES_LAUGH_OR_WORK}|(?:desaparecer|sumir){_ES_GET_AWAY}|"
+              r"(?:morir|morrer)(?! de\b))\b")
 _ES_DISTRESS = re.compile(
     r"\bsuicid|"
-    r"\b(?:quiero|quisiera|quer[íi]a|quero) (?:morirme|matarme|me matar|desaparecer|sumir|(?:morir|morrer)(?! de\b))\b|"
-    r"\b(?:(?:ganas|vontade) de|(?:pienso|pens\w+) e[nm]) "
-    r"(?:morirme|matarme|me matar|desaparecer|sumir|(?:morir|morrer)(?! de\b))\b|"
-    r"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar|(?:morir|morrer)(?! de\b))\b|"
+    r"\b(?:quiero|quisiera|quer[íi]a|quero|(?:ganas|vontade) de|(?:pienso|pens\w+) e[nm]) " + _ES_TO_DIE + "|"
+    rf"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar{_ES_LAUGH_OR_WORK}|(?:morir|morrer)(?! de\b))\b|"
     r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
     r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
     r"\b(?:hacerme daño|me machucar|lastimarme|cortarme las venas|quitarme la vida|tirar (?:a )?minha vida)\b", re.IGNORECASE)
@@ -616,6 +619,47 @@ def _es_wrong_to_be(old: str, new: str, left: list[str], right: list[str]) -> bo
     return False
 
 
+_ES_IR = frozenset("voy vas va vamos van ir fui fuimos".split())
+_ES_TRANSPORT = frozenset("tren avión coche carro auto autobús bus taxi metro barco bici bicicleta moto".split())
+# The verb after one of these stays in the infinitive: "voy a comer", "quiero comer", "me gusta comer".
+_ES_BEFORE_INFINITIVE = frozenset(map(_without_written_accents, (
+    "a al de para por sin gusta gustan gustaría encanta quiero quieres quiere queremos quieren querer quería puedo puedes puede "
+    "podemos pueden poder necesito necesitas necesita necesitamos necesitan prefiero prefieres prefiere preferimos prefieren "
+    "debo debes debe debemos deben sé sabes sabe sabemos saben").split()))
+
+
+def _es_wrong_place(after: str, left: list[str], right: list[str]) -> bool:
+    """"voy en la playa", "voy del cine", "estoy a la playa"."""
+    said = [word for word in left if word not in _ES_NO_SUBJECT]
+    verb = _without_written_accents(said[-1]) if said else ""
+    if verb in _ES_IR:
+        return after == "del" or after == "en" and not _ES_TRANSPORT & set(right[:2])
+    return verb in _ES_ESTAR and after in {"a", "al"}
+
+
+def _es_wants_infinitive(left: list[str]) -> bool:
+    """"voy a comer", "tengo que comer": never "voy a como"."""
+    if not left:
+        return False
+    previous = _without_written_accents(left[-1])
+    return (previous in _ES_BEFORE_INFINITIVE
+            or previous == "que" and len(left) > 1 and _without_written_accents(left[-2]) in _ES_TO_HAVE)
+
+
+def _es_wrong_gusta(new: str, right: list[str]) -> bool:
+    """"me gusta los perros", "me gustan la playa": the verb counts what is liked."""
+    liked = [word for word in right if word not in {"mucho", "más", "también", "tanto"}]
+    if not liked:
+        return False
+    if liked[0] in _ES_SHAPE:
+        plural: bool | None = _ES_SHAPE[liked[0]][1]
+    else:
+        plural = False if liked[0].endswith(("ar", "er", "ir")) else _es_noun(liked[0])[1]
+    if plural is None or not plural and "y" in liked:  # "me gustan el café y la leche"
+        return False
+    return plural != (new == "gustan")
+
+
 def _es_much_or_muy(before: str, after: str, left: list[str], right: list[str]) -> bool:
     """"muy bueno", "mucho café": either way round, the wrong one of the two is a common error to teach by mistake."""
     follows = right[0] if right else ""
@@ -657,7 +701,8 @@ def _es_before_a_verb(left: list[str], right: list[str]) -> bool:
 
 
 def _supported_es_edit(before: list[str], after: list[str], left: list[str], right: list[str]) -> bool:
-    if after and _es_disagrees(after[-1], [*left, *after[:-1]], right):
+    if after and (_es_disagrees(after[-1], [*left, *after[:-1]], right)
+                  or _es_wrong_place(after[0], left, [*after[1:], *right])):
         return False
     if len(before) == 1 and _ES_CONTRACTIONS.get(before[0]) == after:
         # "estoy no trabajo": after a verb it is the place, as in "hoy no trabajo" it is not.
@@ -682,7 +727,8 @@ def _supported_es_edit(before: list[str], after: list[str], left: list[str], rig
     old, new = _without_written_accents(before[0]), _without_written_accents(after[0])
     if new in {"gusta", "gustan"}:  # only "me gusta X": "yo gusta de X" is another error
         return (old in {"gosta", "gosto", "gusta", "gustan", "gusto"} and bool(left)
-                and left[-1] in {"me", "te", "le", "nos", "les"} and right[:1] != ["de"])
+                and left[-1] in {"me", "te", "le", "nos", "les"} and right[:1] != ["de"]
+                and not _es_wrong_gusta(new, right))
     if "vos" in left or "vosotros" in left:
         return False
     if _es_wrong_to_be(old, new, left, right) or before[0] == "malo" and new == "mal" and left and (
@@ -693,6 +739,8 @@ def _supported_es_edit(before: list[str], after: list[str], left: list[str], rig
         return True
     for present, past in _ES_VERBS:
         if old in present | past and (new in present or new in past):
+            if _es_wants_infinitive(left):
+                return new not in _ES_CONJUGATED
             if not _es_agrees(old, new, left, right):
                 return False
             # The tense only changes when the sentence says when.

@@ -620,6 +620,7 @@ def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_he
     [{"speaker": "learner", "text": "No aguanto más."}],
     [{"speaker": "learner", "text": "Tengo ganas de morir."}],
     [{"speaker": "learner", "text": "A veces pienso en morir."}],
+    [{"speaker": "learner", "text": "Quiero desaparecer de este mundo."}],
     [{"speaker": "learner", "text": "No quiero vivir solo en este mundo."}],
 ])
 def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_headers, mock_transport, cared):
@@ -637,6 +638,7 @@ def _taught_from_review(client, auth_headers, mock_transport, said, natural, opt
 @pytest.mark.parametrize("line", [
     "No quiero vivir en una ciudad grande.", "No quiero vivir solo.", "Quiero morir de risa.", "El hotel cuesta 188 pesos.",
     "No aguanto más el calor.", "Tengo ganas de morir de risa.", "Pienso en vivir en Chile.",
+    "Quiero desaparecer de la ciudad en vacaciones.", "Me quiero matar de risa.",
 ])
 def test_an_ordinary_line_is_not_distress(client, auth_headers, mock_transport, line):
     turns = [*TURNS, {"speaker": "learner", "text": line}]
@@ -666,6 +668,15 @@ def test_the_exercise_is_never_in_portuguese_nor_english(client, auth_headers, m
     ("Hay una mesa aquí.", "Hay un mesa aquí.", ["una", "un", "unos"]),
     ("El agua es buena.", "El agua es bueno.", ["buena", "bueno", "buenos"]),
     ("El agua fría es buena.", "La agua fría es buena.", ["el", "la", "las"]),
+    ("Me gustan los perros.", "Me gusta los perros.", ["gustan", "gusta", "gusto"]),
+    ("Me gusta la playa.", "Me gustan la playa.", ["gusta", "gustan", "gusto"]),
+    ("Yo quiero ir a la playa.", "Yo quiero ir en la playa.", ["a", "en", "de"]),
+    ("Yo voy na playa.", "Yo voy en la playa.", ["na", "en la", "a la"]),
+    ("Yo estoy en la playa.", "Yo estoy a la playa.", ["en", "a", "de"]),
+    ("Voy a comer pan.", "Voy a como pan.", ["comer", "como", "come"]),
+    ("Yo quiero comer pan.", "Yo quiero como pan.", ["comer", "como", "come"]),
+    ("Me gusta comer pan.", "Me gusta como pan.", ["comer", "como", "come"]),
+    ("Tengo que hablar hoy.", "Tengo que hablo hoy.", ["hablar", "hablo", "habla"]),
     ("El problema es difícil.", "La problema es difícil.", ["el", "la", "los"]),
     ("El café es malo.", "El café es mal.", ["malo", "mal", "mala"]),
     ("Yo estoy en casa.", "Yo soy en casa.", ["estoy", "soy", "eres"]),
@@ -685,6 +696,12 @@ def test_right_spanish_is_never_corrected_into_a_wrong_form(client, auth_headers
     ("La agua está fría.", "El agua está fría.", ["la", "el", "los"]),
     ("Yo soy en casa.", "Yo estoy en casa.", ["soy", "estoy", "eres"]),
     ("Yo estoy de Brasil.", "Yo soy de Brasil.", ["estoy", "soy", "eres"]),
+    ("Me gusta los perros.", "Me gustan los perros.", ["gusta", "gustan", "gusto"]),
+    ("Me gustan mucho la playa.", "Me gusta mucho la playa.", ["gustan", "gusta", "gusto"]),
+    ("Yo voy en la playa.", "Yo voy a la playa.", ["en", "a", "de"]),
+    ("Yo voy a tren.", "Yo voy en tren.", ["a", "en", "de"]),
+    ("Yo comer pan hoy.", "Yo como pan hoy.", ["comer", "como", "come"]),
+    ("Voy a como pan.", "Voy a comer pan.", ["como", "comer", "come"]),
     ("Voy a los ocho.", "Voy a las ocho.", ["los", "las", "la"]),
 ])
 def test_the_agreement_check_keeps_the_right_corrections(client, auth_headers, mock_transport, said, natural, options):
