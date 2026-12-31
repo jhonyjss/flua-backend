@@ -227,6 +227,16 @@ def test_with_spanish_off_nothing_opens_and_nothing_is_spent(client, auth_header
     assert not calls and not rows
 
 
+@pytest.mark.parametrize("listed,status", [(True, 200), (False, 409)])
+def test_in_the_pilot_only_a_listed_account_opens_the_spanish_plantao(
+    client, auth_headers, mock_transport, monkeypatch, listed, status,
+):
+    _env(monkeypatch, SPANISH_ENABLED="false", SPANISH_USER_IDS=USER_ID if listed else "11111111-1111-1111-1111-111111111111")
+    res, calls, _ = _open(client, auth_headers, mock_transport)
+    assert res.status_code == status
+    assert bool(calls) is listed
+
+
 def test_a_session_that_could_not_be_recorded_gives_no_voice_and_spends_no_free_minutes(client, auth_headers, mock_transport):
     # Before the migration the table refuses the language: the read works, the write does not.
     held = {}

@@ -70,12 +70,12 @@ def build_profile_update(body: UpdateProfileRequest) -> dict:
     return values
 
 
-# Spanish is off on this server (SPANISH_ENABLED): neither the course nor its Plantão opens.
+# Spanish is off for this account (SPANISH_ENABLED, SPANISH_USER_IDS): neither the course nor its Plantão opens.
 COURSE_UNAVAILABLE = {"code": "course_unavailable", "message": "O curso de espanhol ainda não está disponível."}
 
 
-def _unavailable(course: str | None) -> bool:
-    return course == "es" and not get_settings().spanish_enabled
+def _unavailable(course: str | None, user_id: str) -> bool:
+    return course == "es" and not get_settings().spanish_for(user_id)
 
 
 async def _changes_course(user_id: str, course: str) -> bool:
@@ -86,8 +86,8 @@ async def _changes_course(user_id: str, course: str) -> bool:
 async def update_profile(user_id: str, body: UpdateProfileRequest) -> UserProfile | None:
     course = body.targetLanguage
     # Only a change of course is refused: the site sends the course with every save of the profile.
-    if course and (_unavailable(course) or plan_language.enabled()) and await _changes_course(user_id, course):
-        if _unavailable(course):
+    if course and (_unavailable(course, user_id) or plan_language.enabled()) and await _changes_course(user_id, course):
+        if _unavailable(course, user_id):
             raise HTTPException(409, COURSE_UNAVAILABLE)
         await plan_language.require(user_id, course, status=409)
     values = build_profile_update(body)
@@ -103,7 +103,7 @@ async def switch_language(user_id: str, language: str) -> PlanLanguage | None:
     """The change of course that a subscriber confirmed: it spends the switch of the next 12 months. An account with no
     live plan, or a server with the lock off, changes as in the profile."""
     if plan_language.enabled():
-        if _unavailable(language) and await _changes_course(user_id, language):
+        if _unavailable(language, user_id) and await _changes_course(user_id, language):
             raise HTTPException(409, COURSE_UNAVAILABLE)
         return await plan_language.switch(user_id, language)
     # Portuguese is taught in English; the other two, in Portuguese.
