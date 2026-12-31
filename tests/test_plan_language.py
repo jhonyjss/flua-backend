@@ -182,6 +182,15 @@ def test_no_switch_to_spanish_while_it_is_off(client, auth_headers, mock_transpo
     assert account.profile["target_language"] == "en" and account.state["changesLeft"] == 1
 
 
+@pytest.mark.parametrize("lock", ["true", "false"])
+def test_a_pilot_account_switches_to_spanish_while_it_is_off_for_the_others(client, auth_headers, mock_transport, monkeypatch, lock):
+    _env(monkeypatch, SPANISH_ENABLED="false", SPANISH_USER_IDS=USER_ID, SUBSCRIPTION_LANGUAGE_LOCK_ENABLED=lock)
+    account = Account("en", trigger=False)
+    mock_transport(account)
+    assert client.post(SWITCH, json={"language": "es"}, headers=auth_headers).status_code == 200
+    assert account.profile["target_language"] == "es"
+
+
 def test_an_unknown_language_is_not_a_switch(client, auth_headers, mock_transport):
     account = Account("es")
     mock_transport(account)

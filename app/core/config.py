@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     # The Spanish course: off, PATCH /profile refuses the change to it (services/user_data.py). The site also
     # writes target_language straight to Supabase, which this does not stop. Results already made are always saved.
     spanish_enabled: bool = False
+    # The pilot: with SPANISH_ENABLED off, these accounts (comma-separated ids, empty = none) have the course anyway.
+    spanish_user_ids: str = ""
     # One language per subscription (services/plan_language.py). On only after flueai's migration
     # 20261230000100_subscription_language.sql; the database's own lock is another migration, after this.
     subscription_language_lock_enabled: bool = False
@@ -153,6 +155,10 @@ class Settings(BaseSettings):
     @property
     def gemini_live_users(self) -> set[str]:
         return {u.strip().lower() for u in self.gemini_live_user_ids.split(",") if u.strip()}
+
+    def spanish_for(self, user_id: str) -> bool:
+        pilot = {u.strip().lower() for u in self.spanish_user_ids.split(",") if u.strip()}
+        return self.spanish_enabled or user_id.lower() in pilot
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -142,7 +142,7 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     of reach opens nothing (503 plantao_unavailable). A self-harm topic gets 422 topic_needs_care (care and the
     CVV); any other flagged topic 422 topic_refused. Every refusal here comes before the free reservation and the
     Plantão's trace row, so neither is written."""
-    if body.plantao.targetLanguage == "es" and not get_settings().spanish_enabled:
+    if body.plantao.targetLanguage == "es" and not get_settings().spanish_for(user.id):
         raise HTTPException(409, COURSE_UNAVAILABLE)
     try:
         if body.plantao.walletVersion:
