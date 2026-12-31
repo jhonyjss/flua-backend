@@ -18,8 +18,8 @@ ELEVENLABS_VOICES = {
     "default": "VslWhLYTjGjfnDx9VCj3",
 }
 
-OPENAI_VOICES = {"sarah": "nova", "james": "onyx", "emily": "shimmer", "default": "nova"}
-OPENAI_DIRECT_VOICES = {"alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"}
+# Flua's voice wherever a client still asks for OpenAI speech (see _synthesize_chunk).
+FLUA_GOOGLE_VOICE = "chirp3hd_Kore"
 
 DEEPGRAM_VOICES = {
     "sarah": "aura-2-asteria-en",
@@ -106,6 +106,11 @@ async def synthesize(text: str, provider: str, voice_id: str, language_code: str
 async def _synthesize_chunk(text: str, provider: str, voice_id: str, language_code: str) -> bytes:
     settings = get_settings()
 
+    if provider == "openai":
+        # OpenAI's speech endpoint (gpt-4o-mini-tts) shuts down on 2027-01-06. Flua speaks with Google's
+        # Chirp 3 HD Kore instead, the same character as her Gemini voice in the Plantão.
+        provider, voice_id = "google", FLUA_GOOGLE_VOICE
+
     if provider == "google":
         if not settings.google_tts_api_key:
             raise HTTPException(500, "GOOGLE_TTS_API_KEY not configured")
@@ -133,19 +138,6 @@ async def _synthesize_chunk(text: str, provider: str, voice_id: str, language_co
                 headers={"xi-api-key": settings.elevenlabs_api_key},
             )
         _raise_for_provider(res, "ElevenLabs")
-        return res.content
-
-    if provider == "openai":
-        if not settings.openai_api_key:
-            raise HTTPException(500, "OPENAI_API_KEY not configured")
-        voice = voice_id if voice_id in OPENAI_DIRECT_VOICES else OPENAI_VOICES.get(voice_id, "nova")
-        async with http_client(timeout=60.0) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/audio/speech",
-                json={"model": "gpt-4o-mini-tts", "voice": voice, "input": text, "response_format": "mp3"},
-                headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-            )
-        _raise_for_provider(res, "OpenAI TTS")
         return res.content
 
     if provider == "deepgram":
