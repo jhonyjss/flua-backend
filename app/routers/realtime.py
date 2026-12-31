@@ -21,6 +21,7 @@ from app.services import (
     guided_access,
     learner_transcript,
     lesson_timer,
+    plan_language,
     plantao,
     plantao_ticket,
     plantao_wallet,
@@ -29,6 +30,7 @@ from app.services import (
     voice_metrics,
     voice_minutes,
 )
+from app.services.user_data import COURSE_UNAVAILABLE
 
 router = APIRouter(prefix="/api/realtime", tags=["realtime"])
 logger = logging.getLogger(__name__)
@@ -124,6 +126,15 @@ async def _guard_site_lesson(body: RealtimeSessionRequest, user: AuthUser) -> bo
     return True
 
 
+async def _require_plan_language(user_id: str, language: str) -> None:
+    try:
+        await plan_language.require(user_id, language)
+    except HTTPException as err:
+        if err.status_code == 403:
+            raise
+        raise plantao.PlantaoUnavailable from err
+
+
 async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> plantao.Budget:
     """Plantão com a Flua: subscribers with minutes left this month, or an account with the free Plantão
     minutes (or a Retomada of a session that reserved them, within its time); then the topic's moderation.
@@ -131,6 +142,8 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
     of reach opens nothing (503 plantao_unavailable). A self-harm topic gets 422 topic_needs_care (care and the
     CVV); any other flagged topic 422 topic_refused. Every refusal here comes before the free reservation and the
     Plantão's trace row, so neither is written."""
+    if body.plantao.targetLanguage == "es" and not get_settings().spanish_enabled:
+        raise HTTPException(409, COURSE_UNAVAILABLE)
     try:
         if body.plantao.walletVersion:
             if body.pipelineMode:
@@ -151,8 +164,13 @@ async def _guard_plantao(body: RealtimeSessionRequest, user: AuthUser) -> planta
             raise HTTPException(status_code=403, detail=PLANTAO_FREE_SPENT)
         form = body.plantao
         check_target = form.walletVersion or form.resume or form.openaiOnly or "targetLanguage" in form.model_fields_set
-        if check_target and not await plantao.matches_target(user.id, form):
-            raise HTTPException(422, {"code": "plantao_target_mismatch"})
+        if check_target or plan_language.enabled():
+            opened_in = await plantao.opened_in(user.id, form)
+            if opened_in is None:
+                # A Plantão already open goes on in its language after a switch: its own clock ends it.
+                await _require_plan_language(user.id, form.targetLanguage)
+            elif opened_in != form.targetLanguage:
+                raise HTTPException(422, {"code": "plantao_target_mismatch"})
         verdict = await plantao.moderate_topic(body.plantao.topic)
     except plantao.PlantaoUnavailable as err:
         raise HTTPException(status_code=503, detail=plantao.UNAVAILABLE) from err
@@ -212,6 +230,8 @@ async def create_session(
             )
     # The server's remaining time also bounds credential validity where the provider supports it.
     balance: int | None = None
+    if body.mode in ("lesson", "guided_lesson"):
+        await plan_language.require_for_lesson(user.id, body.language)
     if body.mode == "guided_lesson":
         balance = await _guard_guided_lesson(body.lessonId, user)
     free_lesson = await _guard_site_lesson(body, user) if body.mode == "lesson" else False
@@ -219,7 +239,7 @@ async def create_session(
     if budget:
         balance = budget.seconds
     connect_within = min(plantao.FREE_CONNECT_SECONDS, budget.seconds) if budget and budget.kind == "free" else None
-    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage == "pt" or budget.kind == "wallet")
+    record_before_issue = body.mode == "plantao" and (body.plantao.targetLanguage != "en" or budget.kind == "wallet")
     try:
         relay = budget is not None and budget.kind == "wallet"
         result, fallback_reason = await _mint_voice(
@@ -229,7 +249,7 @@ async def create_session(
             if not result.get("clientSecret") or not budget.attempt_id:
                 raise HTTPException(502, plantao.UNAVAILABLE)
             result = plantao_ticket.protect(result, user.id, str(body.plantao.sessionId), budget.attempt_id)
-        # Portuguese reviews require a trace. Fail before issuing the reservation,
+        # Portuguese and Spanish reviews require a trace. Fail before issuing the reservation,
         # so the existing cancellation path can release it on a failed write.
         if record_before_issue and result.get("clientSecret"):
             await _record_session(user, body, result, fallback_reason)

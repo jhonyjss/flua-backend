@@ -1,12 +1,21 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, StrictBool, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field, StrictBool, StringConstraints, model_validator
 
-PlantaoTarget = Literal["en", "pt"]
+PlantaoTarget = Literal["en", "es", "pt"]
+# The language guiding a Plantão: the one being learned (immersion) or the one the learner already speaks.
+PlantaoGuidance = Literal["en", "es", "pt"]
+_GUIDANCE: dict[str, tuple[str, ...]] = {"en": ("en", "pt"), "es": ("es", "pt"), "pt": ("pt", "en")}
 CorrectionMode = Literal["free", "teacher", "intensive", "review"]
 PlantaoLevel = Literal["starting", "basic", "intermediate", "advanced"]
 WalletVersion = Annotated[int, Field(strict=True, ge=1, le=1)]
+
+
+def require_guidance(target: str, language: str) -> None:
+    """A pair no Plantão has is refused (422), never opened in another language."""
+    if language not in _GUIDANCE[target]:
+        raise ValueError("language cannot guide this targetLanguage")
 
 
 class PlantaoContext(BaseModel):
@@ -51,13 +60,18 @@ class PlantaoSummaryRequest(BaseModel):
 
     sessionId: UUID
     topic: str = Field(min_length=1, max_length=120)
-    language: Literal["en", "pt"]
+    language: PlantaoGuidance
     targetLanguage: PlantaoTarget = "en"
     level: PlantaoLevel
     turns: list[PlantaoTurn] = Field(max_length=400)
     includeAssessment: StrictBool = False
     firstConversation: StrictBool = False
     correctionMode: CorrectionMode = "teacher"
+
+    @model_validator(mode="after")
+    def _guidance(self) -> "PlantaoSummaryRequest":
+        require_guidance(self.targetLanguage, self.language)
+        return self
 
 
 Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=140)]
@@ -122,7 +136,7 @@ class PlantaoHistoryItem(BaseModel):
     createdAt: AwareDatetime
     topic: str = Field(max_length=120)
     level: PlantaoLevel
-    language: Literal["en", "pt"]
+    language: PlantaoGuidance
     targetLanguage: PlantaoTarget = "en"
     correctionMode: CorrectionMode | None
     seconds: int | None

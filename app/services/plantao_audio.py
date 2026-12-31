@@ -70,11 +70,14 @@ async def _kore(text: str, language: str) -> bytes:
     return base64.b64decode(audio, validate=True)
 
 
+_SPOKEN = {"en": "American English", "es": "Latin American Spanish", "pt": "Brazilian Portuguese"}
+
+
 async def render_clip(user_id: str, session_id: str, natural: str) -> str:
     # Use the provider of the last connection (including an OpenAI fallback), never a client voice ID.
     session = await db.select_one("plantao_sessions", {"user_id": user_id, "session_id": session_id})
     provider = (session or {}).get("provider")
-    language = "Brazilian Portuguese" if (session or {}).get("target_language") == "pt" else "American English"
+    language = _SPOKEN[(session or {}).get("target_language", "en")]
     # OpenAI's speech endpoint (gpt-4o-mini-tts) shuts down on 2027-01-06, so a Plantão that fell back to
     # OpenAI also gets its correction clip in Kore, the Plantão's Gemini voice.
     if provider in ("gemini", "openai"):

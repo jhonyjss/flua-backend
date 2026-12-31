@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.schemas.plantao import CorrectionMode, PlantaoTarget, WalletVersion
+from app.schemas.plantao import CorrectionMode, PlantaoGuidance, PlantaoTarget, WalletVersion, require_guidance
 
 RealtimeVoice = Literal[
     "alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse",
@@ -71,7 +71,7 @@ class PlantaoSession(BaseModel):
     # Made by the app when the learner taps "Começar conversa"; keys the time and the summary.
     sessionId: UUID
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-    language: Literal["en", "pt"]
+    language: PlantaoGuidance
     targetLanguage: PlantaoTarget = "en"
     level: Literal["starting", "basic", "intermediate", "advanced"]
     # The app's own reserve (ADR 0004): its Gemini session did not connect, so it asks again for the same Plantão on
@@ -80,6 +80,11 @@ class PlantaoSession(BaseModel):
     walletVersion: WalletVersion | None = None
     resume: bool = Field(False, strict=True)
     correctionMode: CorrectionMode = "teacher"
+
+    @model_validator(mode="after")
+    def _guidance(self) -> "PlantaoSession":
+        require_guidance(self.targetLanguage, self.language)
+        return self
 
 
 class RealtimeSessionRequest(BaseModel):

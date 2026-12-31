@@ -15,6 +15,7 @@ from app.services import plantao, plantao_wallet, revenuecat
 from app.services import supabase_admin as db
 from app.services.battle_catalog import catalog
 from app.services.plantao_portuguese import PORTUGUESE_PROMPTS, portuguese_cards
+from app.services.plantao_spanish import SPANISH_PROMPTS, spanish_cards
 
 logger = logging.getLogger(__name__)
 PACKS = {"flueai_plantao_20": 1200, "flueai_plantao_60": 3600, "flueai_plantao_120": 7200}
@@ -151,10 +152,19 @@ async def wallet(user: AuthUser) -> dict:
     }
 
 
+_BANKS = {"en": lambda: catalog()["A1"], "es": spanish_cards, "pt": portuguese_cards}
+
+
+def _deck_language(prompt: str) -> str:
+    if prompt in SPANISH_PROMPTS:
+        return "es"
+    return "pt" if prompt in PORTUGUESE_PROMPTS else "en"
+
+
 def _deck(target: str = "en") -> list[dict]:
     # The server grades a fresh, private deck. Existing trail results contain client-reported scores.
     questions = []
-    bank = portuguese_cards() if target == "pt" else catalog()["A1"]
+    bank = _BANKS[target]()
     for item in _rng.sample(bank, 5):
         indices = _rng.sample(range(3), 3)
         questions.append({
@@ -178,5 +188,5 @@ async def challenge(user: AuthUser, answer: ChallengeAnswer | None = None, *, ta
         raise HTTPException(409, "Challenge no longer open")
     if answer is None and result.get("questions"):
         # Never relabel a review just because the account has switched courses.
-        result["targetLanguage"] = "pt" if result["questions"][0]["prompt"] in PORTUGUESE_PROMPTS else "en"
+        result["targetLanguage"] = _deck_language(result["questions"][0]["prompt"])
     return result

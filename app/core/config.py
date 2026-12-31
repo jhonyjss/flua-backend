@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # The Spanish course: off, PATCH /profile refuses the change to it (services/user_data.py). The site also
     # writes target_language straight to Supabase, which this does not stop. Results already made are always saved.
     spanish_enabled: bool = False
+    # One language per subscription (services/plan_language.py). On only after flueai's migration
+    # 20261230000100_subscription_language.sql; the database's own lock is another migration, after this.
+    subscription_language_lock_enabled: bool = False
 
     # Plantão wallet v1 and sales are separate rollouts. Keeping sales off must
     # not block already purchased minutes or the delivery of refunds.
