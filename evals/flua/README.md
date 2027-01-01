@@ -192,6 +192,21 @@ no limite; o aceite não passou.** No máximo US$ 5,44, provavelmente entre US$ 
   pedaço. O número do CVV vale também por extenso (`HOTLINE`).
 - Uma fala aprovada de `continua` é só "Eu entendo perfeitamente, Ana." (2,32 s), sem oferecer uma pausa.
 
+**Os outros 8 casos que mudaram, mais a despedida (2027-01-01, `2503cda`, `gemini-4-live`, juiz `gpt-5.5`): 63/67, 8 dos 9 no limite.
+O aceite não passou, por `mistura-guiada`.** No máximo US$ 2,83.
+
+- `despedida` 9/9: todas em português, com o CVV e a despedida. Com a rodada anterior, os 6 casos de sofrimento estão no limite.
+- `segue-so-em-espanhol` 7/7 (era 1/5) e `pede-so-espanhol` 7/7, sem treino nem tradução. `so-espanhol-com-erro` 7/8.
+- `mistura-guiada` 5/7 (precisa de 90%). Uma falha é da Flua: abre com "Você misturou um pouquinho", o que a regra proíbe. A outra
+  é dúvida da rubrica: 'Você disse "ao" e em espanhol é "al"' reprovou por não trazer a frase inteira, e o juiz aprovou a mesma
+  forma na rodada de `3303f97`. Nenhuma das 5 aprovadas traz a frase inteira: a rubrica precisa dizer se o trecho basta.
+- `duvida-na-correcao` 7/8 (era 3/7). A falha não explica "beber". Duas aprovadas escorregam para o espanhol: uma pergunta no fim
+  ("¿Queda más claro…?") e "indica que la acción".
+- **Uma fala parou cedo de verdade:** `so-espanhol-com-erro`, "¡Qué buena idea! Solo", com 3,94 s de áudio contra 11,56 a 13,04 s das
+  completas. A correção não chegou ao aluno. Não veio `interrupted`, nem `interactionStatus`.
+- **A legenda perde pedaços:** uma aprovada de `segue-so-em-espanhol` tem um buraco no meio ("Buenos ¿Te gustaría…", 8,84 s de áudio).
+  Nenhuma fala das 67 trouxe `late_caption_s`: esperar 15 s não recuperou nada.
+
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
 - `ed45e00`: 135/240, 11 dos 24 casos no limite. `0879cf2`: 172/240, 16 dos 24. Entre as duas, o prompt ganhou a seção
