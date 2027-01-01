@@ -149,7 +149,8 @@ async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, pro
             result.errors.append(f"{type(err).__name__}: {err}")
             continue
         result.replies.append({"passed": not failures, "said": [
-            {"text": reply.text, "audio_s": reply.audio_s, "end": reply.end} for reply in said
+            {"text": reply.text, "audio_s": reply.audio_s, "end": reply.end,
+             **({} if reply.late_caption_s is None else {"late_caption_s": reply.late_caption_s})} for reply in said
         ]})
         if failures:
             result.failures.append(failures)

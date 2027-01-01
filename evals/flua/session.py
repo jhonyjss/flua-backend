@@ -44,6 +44,7 @@ class Reply:
     calls: list[ToolCall] = field(default_factory=list)
     # Voice only (Gemini): how long she spoke and what Google said of the end, to tell a cut voice from a cut caption.
     audio_s: float | None = None
+    late_caption_s: float | None = None  # how long after the end of the turn the last piece of her caption came
     end: str = ""
 
 

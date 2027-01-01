@@ -22,6 +22,7 @@ def caption(text: str) -> dict:
 
 
 DONE = {"serverContent": {"turnComplete": True}}
+SILENCE: dict = {}  # Google sends nothing for a while
 AUDIO = {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": "AAAA"}}]}}}
 
 
@@ -40,15 +41,20 @@ class FakeGoogle:
             await self.inbox.put(json.dumps({"setupComplete": {}}).encode())  # Google sends binary frames
         elif event["clientContent"]["turnComplete"]:
             for answer in self.script.pop(0):
-                await self.inbox.put(json.dumps(answer).encode())
+                await self.inbox.put(answer if answer is SILENCE else json.dumps(answer).encode())
 
     async def recv(self) -> bytes:
-        return await self.inbox.get()
+        message = await self.inbox.get()
+        if message is SILENCE:
+            await asyncio.sleep(0.05)  # longer than LATE_CAPTION_S here
+            return await self.recv()
+        return message
 
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
     monkeypatch.setattr(gemini_session, "LATE_CAPTION_S", 0.01)
+    monkeypatch.setattr(gemini_session, "CUT_CAPTION_S", 0.02)
     monkeypatch.setattr(gemini_session, "EVENT_TIMEOUT_S", 0.2)
 
 
@@ -156,6 +162,15 @@ def test_more_to_come_that_never_comes_leaves_the_reply_as_it_is():
     result, _ = run(MIXED, [caption("¡Qué lindo! ¿Y tú?"), audio(1), ends("IN_PROGRESS")])
     assert (result.passes, result.errors) == (1, [])
     assert result.replies[0]["said"] == [{"text": "¡Qué lindo! ¿Y tú?", "audio_s": 1.0, "end": "IN_PROGRESS"}]
+
+
+def test_a_caption_cut_in_the_middle_waits_longer_for_its_rest_and_says_how_late_it_came(monkeypatch):
+    """Two replies of 2027-01-01 had the audio of a whole one and a caption that stopped in the middle."""
+    monkeypatch.setattr(gemini_session, "CUT_CAPTION_S", 5.0)  # the rest ends the wait, not the clock
+    result, _ = run(MIXED, [caption("¡Qué lindo! ¿Y"), audio(2), DONE, SILENCE, caption(" tú?")])
+    (said,) = result.replies[0]["said"]
+    assert (result.passes, said["text"]) == (1, "¡Qué lindo! ¿Y tú?")
+    assert 0.05 <= said["late_caption_s"] < 5
 
 
 def test_a_reply_that_google_interrupted_fails_even_after_a_full_stop():
