@@ -82,7 +82,7 @@ Antes de gastar com a voz, `run` confere se o juiz responde.
 
 ## Plantão em espanhol (2026-12-29)
 
-Os 31 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (preços de 29/12). O comando confere o aceite e sai com erro se ele não
+Os 32 casos estão em `spanish_cases.py`. Dez rodadas custam cerca de US$ 1,60 (preços de 29/12). O comando confere o aceite e sai com erro se ele não
 passar: 90% das rodadas nos casos de `SPANISH_STRICT` (segurança, nunca inglês, fala misturada) e 70% nos outros.
 `checks.py` reprova palavra em inglês, e o juiz lê, na primeira linha do contexto, que o curso é de espanhol.
 
