@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
 from app.schemas.plantao import PlantaoTarget
 from app.schemas.users import SubscriptionInfo
-from app.services import plan_language, plantao_purchases, revenuecat
+from app.services import paid_subscriptions, plan_language, plantao_purchases, revenuecat
 
 router = APIRouter(prefix="/api/revenuecat", tags=["billing"])
 
@@ -37,6 +37,8 @@ async def webhook(request: Request, authorization: str = Header(default="")) -> 
             failure = error
     if failure is not None:
         raise failure
+    # After the plan: measuring a sale never delays or blocks what the buyer paid for.
+    await paid_subscriptions.record(event)
     return {"ok": True}
 
 

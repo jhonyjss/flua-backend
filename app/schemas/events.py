@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 # The events the app sends today (flueai-app src/services/analytics/events.ts). Documentation only:
 # any name in the table's format is accepted, so an app release that adds an event before this list
-# does not lose the rest of its batch.
+# does not lose the rest of its batch. `subscription_purchase` is reserved for the server and dropped.
 KNOWN_EVENTS = (
     "screen_view",
     "paywall_view",
