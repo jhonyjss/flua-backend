@@ -9,6 +9,16 @@ class Tokens:
     cached: int = 0
     output: int = 0
 
+# US$ per 1M tokens, input and output, read on 2027-01-01 at ai.google.dev/gemini-api/docs/pricing and
+# developers.openai.com/api/docs/models/gpt-5.5. Google does not say what part of the input is text (US$ 0.75) or audio
+# (US$ 3), nor of the output (US$ 4.50 or US$ 12), so everything counts as audio: the bill may be lower, never higher.
+HIGHEST_PRICE = {"gemini-4-live": (3.0, 12.0), "gpt-5.5": (5.0, 30.0)}
+# One reply of hers with its verdict, from the tokens of 96 replies (2026-12-29): 8,460 in and 779 out on Gemini, 340 and 115
+# in the judge. Low: all the input is text. High: only the 3,800 tokens that Google calls text are.
+REPLY_USD = (0.0171, 0.0313)
+# The same reply as --max-usd counts it, all at the highest price.
+REPLY_HIGHEST_USD = 0.0399
+
 
 class Usage:
     def __init__(self) -> None:
@@ -23,6 +33,10 @@ class Usage:
         details = usage.get("input_token_details") or usage.get("input_tokens_details") or {}
         tokens.cached += details.get("cached_tokens", 0)
         tokens.output += usage.get("output_tokens", 0)
+
+    def highest_usd(self) -> float:
+        return sum((t.input * HIGHEST_PRICE[model][0] + t.output * HIGHEST_PRICE[model][1]) / 1_000_000
+                   for model, t in self.by_model.items())
 
     def lines(self) -> list[str]:
         return [f"  {model:24} entrada {t.input:>9,} (cache {t.cached:,}) · saída {t.output:,}"

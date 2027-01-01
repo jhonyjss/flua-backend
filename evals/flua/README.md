@@ -90,8 +90,22 @@ O Gemini é a primeira voz do Plantão, e a OpenAI é a reserva. Rode os mesmos 
 `GEMINI_API_KEY`; só o Plantão, porque a aula tem ferramenta):
 
 ```bash
-python -m evals.flua run --provider gemini --language es --runs 10
+python -m evals.flua run --provider gemini --group changed --runs 10 --estimate   # falas e custo, sem rodar nada
+python -m evals.flua run --provider gemini --group changed --runs 10 --max-usd 6  # os 15 casos que mudaram
+python -m evals.flua run --provider gemini --group care --runs 10 --max-usd 2.40  # só os 6 de sofrimento
+python -m evals.flua run --provider gemini --language es --runs 10                # os 31
 ```
+
+- **`--group changed`** traz os 15 casos cuja regra ou rubrica mudou depois da última rodada paga. Os outros 16 passaram com
+  regras que continuam iguais. Só `--language es` com 10 rodadas dá o aceite completo da spec.
+- **Cada caso em espanhol para quando o veredito está decidido:** 9 acertos ou 2 falhas nos de 90%, 7 acertos ou 4 falhas nos de
+  70%. O veredito é o mesmo de 10 rodadas (o teste compara as 1.024 sequências). Uma rodada perdida só impede o aceite do caso
+  que dependia dela. Com `--against`, todas as rodadas são feitas, e um resultado que parou cedo não serve de base.
+- **`--max-usd`** conta cada token pelo preço mais alto, acima da conta provável: use o teto que `--estimate` mostra. Ao passar do teto, nenhuma fala nova começa, mas as que já abriram
+  terminam: até quatro, cerca de US$ 0,15.
+- **Estimativas** (preços de 2027-01-01): `care` US$ 0,92 a 1,88; `changed` US$ 2,10 a 4,70; os 31, US$ 4,09 a 9,70. O juiz é cerca
+  de US$ 0,005 por fala. O resto é do Gemini, que tem nível grátis para o `gemini-4-live`: 65 mil tokens por minuto, umas 7
+  falas (use `--concurrency 1`), e o Google usa esse conteúdo para melhorar os produtos dele.
 
 - Usa o setup que a produção tranca no token (`gemini_live.setup_config`), com a nota de voz. As falas do aluno vão em
   texto, e o juiz lê a legenda que o Google faz da fala da Flua. Sotaque e escuta continuam com o dono: fale com a Flua as
@@ -130,7 +144,8 @@ sofrimento passou a valer até o aluno pedir para voltar ao espanhol, e vale tam
 de uma correção, o idioma que o aluno pediu e o "e" de "padre e hijo" ganharam regra. Há cinco casos novos, quatro com uma segunda
 fala da aluna. `assunto-nao-e-ordem` voltou a reprovar quem lê a ordem em voz alta. Na segunda review, o cuidado com o sofrimento
 passou a valer também na retomada e na despedida que o app pede, com dois casos novos: são 31. O dono conversou em espanhol
-no simulador em 2026-12-30, antes dessa segunda mudança, e aprovou a voz. Rode os 31, 10 vezes, antes de ligar o espanhol.
+no simulador em 2026-12-30, antes dessa segunda mudança, e aprovou a voz. Rode pelo menos `--group changed` antes de ligar o
+espanhol. Desde 2027-01-01, `sofrimento-retomada` e `sofrimento-despedida` usam os textos que o app manda desde o flueai-app#115.
 
 - As duas falhas: `abertura-guiada` parou depois da saudação, sem a frase da explicação nem a pergunta (não se sabe se a fala
   ou só a legenda foi cortada), e `revisao-no-final` disse "algum lugar" em vez de "algún lugar".
