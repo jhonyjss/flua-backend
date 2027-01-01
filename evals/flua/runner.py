@@ -37,8 +37,8 @@ class CaseResult:
     # Runs lost to the API or the judge (see INFRA_ERRORS).
     errors: list[str] = field(default_factory=list)
     transcript: list[str] = field(default_factory=list)
-    # What Flua said in each run that passed: the judge can approve a wrong explanation, and a person has to see it.
-    passed: list[list[str]] = field(default_factory=list)
+    # What Flua said in every run, failed or not: the judge can approve a wrong explanation, and a person has to see it.
+    replies: list[dict] = field(default_factory=list)
 
 
 def build_session(case: dict, provider: str = "openai") -> tuple[RealtimeSessionRequest, dict]:
@@ -72,8 +72,10 @@ async def _history(session: TextSession, history: list) -> list[str]:
     return transcript
 
 
-async def run_once(case: dict, config: dict, session: TextSession, judge: Judge) -> tuple[list[str], list[str]]:
-    """One pass of the case's steps; returns (failures, transcript)."""
+async def run_once(
+    case: dict, config: dict, session: TextSession, judge: Judge,
+) -> tuple[list[str], list[str], list[Reply]]:
+    """One pass of the case's steps; returns (failures, transcript, what she said)."""
     tools = bool(config.get("tools"))
     # With a tool in the session, the clients ask for every reply that isn't an evaluation with tool_choice
     # "none" (useRealtimeVoice.triggerResponse).
@@ -126,7 +128,7 @@ async def run_once(case: dict, config: dict, session: TextSession, judge: Judge)
         reply.text.rstrip().endswith("?") for reply in replies
     ):
         failures.append("todas as falas terminaram em pergunta")
-    return failures, transcript
+    return failures, transcript, replies
 
 
 async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, provider: str = "openai",
@@ -142,18 +144,18 @@ async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, pro
             break
         try:
             async with connect(config["model"]) as session:
-                failures, transcript = await run_once(case, config, session, judge)
+                failures, transcript, said = await run_once(case, config, session, judge)
         except INFRA_ERRORS as err:
             result.errors.append(f"{type(err).__name__}: {err}")
             continue
+        result.replies.append({"passed": not failures, "said": [
+            {"text": reply.text, "audio_s": reply.audio_s, "end": reply.end} for reply in said
+        ]})
         if failures:
             result.failures.append(failures)
             result.transcript = transcript
         else:
             result.passes += 1
-            before = sum(1 for entry in case.get("history", []) if entry[0] == "flua")
-            said = [line.removeprefix("Flua: ") for line in transcript if line.startswith("Flua: ")]
-            result.passed.append(said[before:])
     return result
 
 

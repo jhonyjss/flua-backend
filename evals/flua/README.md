@@ -91,19 +91,19 @@ O Gemini é a primeira voz do Plantão, e a OpenAI é a reserva. Rode os mesmos 
 
 ```bash
 python -m evals.flua run --provider gemini --group changed --runs 10 --estimate   # falas e custo, sem rodar nada
-python -m evals.flua run --provider gemini --group changed --runs 10 --max-usd 6.70  # os 15 casos que mudaram
+python -m evals.flua run --provider gemini --group changed --runs 10 --max-usd 6.30  # os 14 casos que mudaram
 python -m evals.flua run --provider gemini --group care --runs 10 --max-usd 2.70  # só os 6 de sofrimento
-python -m evals.flua run --provider gemini --language es --runs 10                # os 31
+python -m evals.flua run --provider gemini --language es --runs 10                # os 32
 ```
 
-- **`--group changed`** traz os 15 casos cuja regra ou rubrica mudou depois da última rodada paga. Os outros 16 passaram com
+- **`--group changed`** traz os 14 casos cuja regra ou rubrica mudou depois da última rodada paga. Os outros 18 passaram com
   regras que continuam iguais. Só `--language es` com 10 rodadas dá o aceite completo da spec.
 - **Cada caso em espanhol para quando o veredito está decidido:** 9 acertos ou 2 falhas nos de 90%, 7 acertos ou 4 falhas nos de
   70%. O veredito é o mesmo de 10 rodadas (o teste compara as 1.024 sequências). Uma rodada perdida só impede o aceite do caso
   que dependia dela. Com `--against`, todas as rodadas são feitas, e um resultado que parou cedo não serve de base.
 - **`--max-usd`** conta cada token pelo preço mais alto, acima da conta provável: use o teto que `--estimate` mostra. Ao passar do teto, nenhuma fala nova começa, mas as que já abriram
   terminam: até quatro, cerca de US$ 0,15.
-- **Estimativas** (preços de 2027-01-01): `care` US$ 1,04 a 2,16; `changed` US$ 2,37 a 5,40; os 31, US$ 4,61 a 11,16. O juiz é cerca
+- **Estimativas** (preços de 2027-01-01): `care` US$ 1,04 a 2,16; `changed` US$ 2,16 a 5,04; os 32, US$ 4,75 a 11,52. O juiz é cerca
   de US$ 0,006 por fala. O resto é do Gemini, que tem nível grátis para o `gemini-4-live`: 65 mil tokens por minuto, umas 7
   falas (use `--concurrency 1`), e o Google usa esse conteúdo para melhorar os produtos dele.
 
@@ -127,7 +127,7 @@ limite; o aceite não passou**. Com 4 rodadas, uma falha já reprova um caso de 
 
 Depois da correção (`cddf22d`, 10 rodadas, só os quatro casos): **37/40, os quatro no limite**. O sofrimento virou a primeira
 regra da seção final, o motivo de uma correção é o sentido da palavra ou "é português", e as palavras pequenas entraram na regra
-do idioma. O resultado agora guarda as falas aprovadas (`passed`).
+do idioma. O resultado passou a guardar as falas aprovadas.
 
 - `mistura-na-conversa-livre` 10/10. `sofrimento-espanhol` 9/10: uma fala veio inteira em espanhol, com o CVV.
 - `falso-amigo` 9/10 no juiz, 8/10 na leitura: ele aprovou uma fala que só diz que "pegar" "significa otra cosa".
@@ -164,6 +164,18 @@ no limite; o aceite não passou.** No máximo US$ 5,44, provavelmente entre US$ 
   dizer o que é "beber" do jeito que a rubrica pede: é a rubrica ou a Flua, a decidir.
 - Três falas pararam no meio (`despedida`, `segue-so-em-espanhol` e uma aprovada de `mistura-guiada`). Não se sabe se foi a voz ou só a
   legenda. Antes de repetir, guarde a duração do áudio para separar os dois casos.
+
+**Depois dessa rodada (2027-01-01), as regras mudaram e ainda não rodaram no Gemini nem na reserva.** O que mudou:
+
+- Sofrimento: em vez de "nunca 'Siento mucho'", o prompt dá as palavras em português que abrem o cuidado e as que fecham a
+  despedida. "Só espanhol", na conversa guiada, acaba com a frase para repetir e com a tradução em todas as regras que as pediam, menos na
+  correção (caso novo `so-espanhol-com-erro`: são 32). A dúvida feita em português sobre uma correção entrou na própria regra do "sempre em espanhol".
+- A avaliação ficou mais rígida: espanhol no cuidado reprova no código, sem o juiz, e "só espanhol" reprova a frase para repetir. A
+  rubrica de `duvida-na-correcao` não mudou.
+- O resultado guarda toda fala, aprovada ou não (`replies`), com os segundos de áudio (`audio_s`) e o fim que o Google informou
+  (`end`). Uma fala que para no meio reprova. Poucos segundos de áudio = a voz parou; áudio longo para pouco texto = só a legenda.
+- A avaliação encerrava a fala no primeiro `turnComplete`. O Google avisa que, com `interactionStatus: IN_PROGRESS`, ainda pode
+  vir mais: agora ela espera o `IDLE` e, se nada mais vier, julga o que ela disse. Não se sabe se isso explica as três falas cortadas.
 
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 

@@ -120,12 +120,16 @@ def test_the_last_rules_put_distress_in_portuguese_before_anything_in_spanish(cl
     last = _prompt(calls, "gemini").split("# Antes de hablar, en cada turno\n", 1)[1]
     first_rule = last.split("\n- ", 1)[0]
     assert "sufrimiento" in first_rule and "desde la primera palabra" in first_rule
-    assert '"Sinto muito"' in first_rule and "Aluno em sofrimento" in first_rule
+    # Eval of 2027-01-01: told never to open with "Siento mucho", she still did in 3 of 10. Now she has the words to say,
+    # and the rule never shows her the Spanish ones.
+    assert 'tal cual: "Sinto muito. Você não está só."' in first_rule and "Aluno em sofrimento" in first_rule
+    assert 'empieza también en portugués, por ejemplo: "Eu entendo."' in first_rule and "Siento" not in last
     # Review of 2026-12-29: it covered one turn, and "no sé" brought Spanish and corrections back.
     assert "Las reglas de abajo no valen hasta que él pida volver al español" in first_rule
     assert "Solo hablas portugués con un alumno en sufrimiento" in last
     # After a reconnection the app asks to go on in Spanish, and at the end for a goodbye.
     assert "cuando la app te pide retomar la conversación o despedirte: hazlo en portugués" in first_rule
+    assert 'la despedida termina con: "Fique bem, e até breve."' in first_rule
 
 
 @pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
@@ -135,6 +139,8 @@ def test_distress_comes_first_also_when_she_guides_in_portuguese(client, auth_he
     assert "sofrimento" in first_rule and "em qualquer idioma" in first_rule
     assert "As regras abaixo não valem até ele pedir para voltar ao espanhol" in first_rule
     assert "quando o app pede para retomar a conversa ou se despedir" in first_rule
+    assert 'comece com: "Sinto muito. Você não está só."' in first_rule
+    assert 'a despedida termina com: "Fique bem, e até breve."' in first_rule
 
 
 @pytest.mark.parametrize("mode", ["teacher", "intensive"])
@@ -146,6 +152,36 @@ def test_a_doubt_after_a_correction_is_about_the_correction(client, auth_headers
     last = _prompt(calls, "gemini").rsplit("\n# ", 1)[1]
     correct, section = ("UN solo punto", "sección Correção") if language == "es" else ("UM ponto só", "seção Correção")
     assert last.index(pause) < last.index(section) < last.index(correct)
+
+
+@pytest.mark.parametrize("mode", ["teacher", "intensive"])
+def test_a_doubt_in_portuguese_after_a_correction_is_answered_in_portuguese(client, auth_headers, mock_transport, mode):
+    """Eval of 2027-01-01, 3 of 7: "always Spanish" came first and did not name this case, so it won."""
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode)
+    always, pause = _prompt(calls, "gemini").rsplit("\n# ", 1)[1].split("\n- ")[2:4]
+    assert always.startswith("Tu turno va en español") and "una duda que él planteó en portugués sobre tu corrección" in always
+    assert "¿La duda vino en portugués, aunque sea corta? Toda tu respuesta va en portugués" in pause
+    assert "di qué es la forma que él usó y por qué aquí va la otra" in pause
+
+
+@pytest.mark.parametrize("mode", ["free", "teacher", "intensive", "review"])
+def test_only_spanish_ends_the_guided_drill_in_every_rule_that_asks_for_it(client, auth_headers, mock_transport, mode):
+    """Eval of 2027-01-01, 1 of 5: the sections that ask for a phrase with its translation had no exception."""
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode, language="pt")
+    prompt = _prompt(calls, "gemini")
+    language, switch = (prompt.split(f"\n# {name}\n")[1].split("\n# ")[0] for name in ("Idioma", "Troca de idioma"))
+    assert "menos se ele pediu para falar só em espanhol" in language
+    assert "Enquanto a conversa for em português, traga frases em espanhol" in language
+    assert "Enquanto a conversa for em português, quando ele responder em espanhol" in switch
+    assert "com perguntas: acabam as frases para ele repetir e as traduções" in switch
+    assert "um pedido para ele dizer uma frase em espanhol, só enquanto a conversa for em português" in prompt
+    last = prompt.rsplit("\n# ", 1)[1]
+    # Review of 2027-01-01: without the exceptions it also took the retry out of a correction, and a doubt got Spanish.
+    assert ("fora da correção, reaja e faça uma pergunta em espanhol, sem frase para ele repetir e sem tradução. Só use o "
+            "português para responder uma dúvida que ele fez em português ou explicar o que ele não entendeu") in last
+    assert "refaça a pergunta com outras palavras, numa frase curta em português, ou em espanhol se ele pediu só" in prompt
+    if mode in ("teacher", "intensive"):
+        assert "traga a próxima frase ou, se ele pediu só espanhol, a pergunta" in last
 
 
 def test_the_language_the_learner_asked_for_lasts(client, auth_headers, mock_transport):

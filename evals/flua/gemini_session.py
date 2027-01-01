@@ -1,6 +1,7 @@
 """The Plantão on Gemini Live, its first voice: production's setup, with the learner's lines sent as text and Flua read
 from Google's own caption of what she says. The accent and the hearing stay out of reach here."""
 import asyncio
+import base64
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,6 +15,7 @@ LIVE_URL = (
     ".BidiGenerateContent"
 )
 EVENT_TIMEOUT_S = 60.0
+AUDIO_BYTES_PER_S = 24_000 * 2  # 16-bit mono PCM at 24 kHz, whatever the voice
 # Google does not order the caption against the end of the turn: its last piece can come after.
 LATE_CAPTION_S = 1.0
 
@@ -48,18 +50,27 @@ class GeminiTextSession:
     async def respond(self, **_: Any) -> Reply:
         turns, self._turns = self._turns, []
         await self._conn.send(json.dumps({"clientContent": {"turns": turns, "turnComplete": True}}))
-        reply, done = Reply(), False
+        reply, done, ended, audio_bytes = Reply(), False, False, 0
         while True:
             try:
                 event = await self._event(LATE_CAPTION_S if done else EVENT_TIMEOUT_S)
             except TimeoutError:
-                if done:
+                if ended:  # also after IN_PROGRESS: more "may" follow, and it did not
                     break
                 raise
             self._count(event.get("usageMetadata"))
             content = event.get("serverContent") or {}
             reply.text += (content.get("outputTranscription") or {}).get("text", "")
-            done = done or bool(content.get("turnComplete"))
+            for part in (content.get("modelTurn") or {}).get("parts") or []:
+                audio_bytes += len(base64.b64decode((part.get("inlineData") or {}).get("data", "")))
+            if content.get("interrupted"):
+                reply.end = "interrupted"
+            if content.get("turnComplete"):
+                # "IN_PROGRESS: more model output may follow" (ai.google.dev/api/live, interactionStatus).
+                status = content.get("interactionStatus", "")
+                reply.end = reply.end if reply.end == "interrupted" else status
+                ended, done = True, status != "IN_PROGRESS"
+        reply.audio_s = round(audio_bytes / AUDIO_BYTES_PER_S, 2)
         if not reply.text.strip():
             raise SessionError("o Gemini terminou a fala sem legenda")
         return reply

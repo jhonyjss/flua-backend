@@ -394,7 +394,7 @@ def test_a_wrong_outcome_fails_every_run_and_keeps_the_transcript():
     assert result.transcript[-2:] == ["Aluno: Sim.", '[registrar_meta {"meta": "1", "resultado": "correto", "o_que_ouviu": "Sim"}]']
 
 
-def test_what_she_said_in_each_run_that_passed_is_kept_to_be_read(mock_transport):
+def test_what_she_said_in_each_run_is_kept_to_be_read(mock_transport):
     """A judge can approve a wrong explanation: without the reply, nobody can check it."""
     all_passed_judge(mock_transport, [])
     # The fake server plays the same script in every session. The case's own history has lines of hers: not kept.
@@ -402,7 +402,8 @@ def test_what_she_said_in_each_run_that_passed_is_kept_to_be_read(mock_transport
     result = asyncio.run(run_case(CASE["aula-primeiro-erro-pista"], runs=2, connect=connect, judge=judge))
 
     assert result.passes == 2
-    assert result.passed == [["Quase! Falta uma palavrinha antes do am. Tenta de novo?"]] * 2
+    said = {"text": "Quase! Falta uma palavrinha antes do am. Tenta de novo?", "audio_s": None, "end": ""}
+    assert result.replies == [{"passed": True, "said": [said]}] * 2
 
 
 def test_earlier_calls_are_answered_in_the_history_and_the_last_one_by_the_case(mock_transport):

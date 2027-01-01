@@ -1,5 +1,6 @@
 """The eval on Gemini Live, the Plantão's first voice (evals/flua/gemini_session.py), faked at the WebSocket."""
 import asyncio
+import base64
 import json
 from contextlib import asynccontextmanager
 
@@ -114,6 +115,62 @@ def test_the_tokens_of_google_are_counted(monkeypatch):
     run(MIXED, [caption("¡Qué lindo! ¿Y tú?"),
                 {"usageMetadata": {"promptTokenCount": 5000, "cachedContentTokenCount": 1000, "responseTokenCount": 150}}, DONE])
     assert USAGE.by_model["gemini-4-live"] == Tokens(input=5000, cached=1000, output=150)
+
+
+def audio(seconds: float) -> dict:
+    """16-bit mono at 24 kHz, as Google sends it."""
+    data = base64.b64encode(bytes(int(seconds * 24_000) * 2)).decode()
+    return {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": data}}]}}}
+
+
+def ends(status: str) -> dict:
+    return {"serverContent": {"turnComplete": True, "interactionStatus": status}}
+
+
+def test_each_reply_is_saved_with_the_seconds_of_audio_and_how_it_ended():
+    result, _ = run(MIXED, [caption("¡Qué lindo! "), audio(1.5), caption("¿Y tú?"), audio(0.75), ends("IDLE")])
+    assert result.replies == [
+        {"passed": True, "said": [{"text": "¡Qué lindo! ¿Y tú?", "audio_s": 2.25, "end": "IDLE"}]},
+    ]
+
+
+def test_a_failed_run_keeps_what_she_said_too():
+    async def refuses(*_):
+        return ["reprovou"]
+
+    result, _ = run(MIXED, [caption("¡Qué lindo! ¿Y tú?"), audio(2), DONE], judge=refuses)
+    assert result.replies == [
+        {"passed": False, "said": [{"text": "¡Qué lindo! ¿Y tú?", "audio_s": 2.0, "end": ""}]},
+    ]
+
+
+def test_a_reply_goes_on_while_google_says_there_is_more_to_come():
+    """Google: turnComplete with IN_PROGRESS means that more output may follow, and only IDLE is the end."""
+    result, _ = run(MIXED, [caption("¡Qué lindo!"), audio(1), ends("IN_PROGRESS"), caption(" ¿Y tú?"), audio(1), ends("IDLE")])
+    assert [said["text"] for said in result.replies[0]["said"]] == ["¡Qué lindo! ¿Y tú?"]
+    assert result.replies[0]["said"][0]["audio_s"] == 2.0
+
+
+def test_more_to_come_that_never_comes_leaves_the_reply_as_it_is():
+    """"More output may follow", not must: what she said is judged, never lost."""
+    result, _ = run(MIXED, [caption("¡Qué lindo! ¿Y tú?"), audio(1), ends("IN_PROGRESS")])
+    assert (result.passes, result.errors) == (1, [])
+    assert result.replies[0]["said"] == [{"text": "¡Qué lindo! ¿Y tú?", "audio_s": 1.0, "end": "IN_PROGRESS"}]
+
+
+def test_a_reply_that_google_interrupted_fails_even_after_a_full_stop():
+    cut = {"serverContent": {"interrupted": True}}
+    result, _ = run(MIXED, [caption("¡Qué lindo!"), audio(1), cut, ends("IDLE")])
+    assert result.passes == 0 and "parou no meio" in result.failures[0][0] and "interrupted" in result.failures[0][0]
+
+
+def test_a_reply_that_stops_in_the_middle_fails_and_shows_its_seconds():
+    for text in ("Ana, sinto muito. Lembre-se", "¡Qué buena elección! El tango", 'Dijiste "mi hermana",'):
+        result, _ = run(MIXED, [caption(text), audio(1.5), ends("IDLE")])
+        assert result.passes == 0
+        assert any("parou no meio" in failure and "1.5 s" in failure for failure in result.failures[0])
+    for text in ("¡Qué lindo!", 'Se dice "mi hermana".', "Diga em espanhol: “Quiero ir.”", "Bueno…"):
+        assert run(MIXED, [caption(text), audio(1.5), ends("IDLE")])[0].passes == 1
 
 
 @pytest.mark.parametrize("extra,message", [
