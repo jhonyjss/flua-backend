@@ -125,9 +125,9 @@ def test_the_estimate_needs_no_key_and_opens_nothing(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["evals.flua", "run", "--provider", "gemini", "--group", "care", "--runs", "10", "--estimate"])
     assert cli.main() == 0
     out = capsys.readouterr().out
-    assert "6 casos" in out and "54 a 60 falas" in out and "US$ 0.92 a US$ 1.88" in out
-    # 60 replies × (8,460 × 3 + 779 × 12 + 340 × 5 + 115 × 30) / 1M: a lower limit would cut the run in the middle.
-    assert "--max-usd 2.40" in out
+    assert "6 casos" in out and "54 a 60 falas" in out and "US$ 1.04 a US$ 2.16" in out
+    # 60 replies × (8,957 × 3 + 964 × 12 + 400 × 5 + 137 × 30) / 1M: a lower limit would cut the run in the middle.
+    assert "--max-usd 2.70" in out
 
 
 def test_a_group_is_only_for_the_spanish_plantao_and_a_limit_needs_known_prices(monkeypatch):
