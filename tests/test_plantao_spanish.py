@@ -686,7 +686,7 @@ def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_h
     card = {**CARD, "highlight": {"phrase": cared[0]["text"], "tip": "Ótimo uso da frase."}}
     # Spec change (flueai-app docs/specs/2027-01-01-modelos-e-rotas-ia.md): the summary is not kept either.
     res, _, store = _after(client, auth_headers, mock_transport, card, [*TURNS, *cared])
-    assert res.status_code == 422 and store == []
+    assert res.status_code == 422 and res.json()["detail"]["code"] == "no_summary" and store == []
 
 
 def _taught_from_review(client, auth_headers, mock_transport, said, natural, options):
@@ -802,7 +802,7 @@ def test_a_retry_after_distress_asks_the_model_nothing(client, auth_headers, moc
     for _ in range(2):
         res = _summarize(client, auth_headers, **ES, includeAssessment=True, turns=turns)
         # Spec change (flueai-app docs/specs/2027-01-01-modelos-e-rotas-ia.md): not even the first send is summarized.
-        assert res.status_code == 422
+        assert res.status_code == 422 and res.json()["detail"]["code"] == "no_summary"
     assert store == [] and [name for name, _ in calls].count("summary") == 0
 
 

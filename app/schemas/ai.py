@@ -1,7 +1,7 @@
 """Pydantic schemas — parity with server/api/ai/* (Nuxt contracts)."""
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.bounds import LanguageTag, Phrase, Phrases, Tag, last
 
@@ -20,8 +20,21 @@ ImageQuality = Literal["fast", "hd", "4k"]
 SttProvider = Literal["deepgram", "whisper"]
 
 
+MAX_REQUEST_CHARS = 24_000
+
+
+class BoundedRequest(BaseModel):
+    """Its fields each have a ceiling, and so does their sum: the model is paid for the sum."""
+
+    @model_validator(mode="after")
+    def _fits_in_a_prompt(self):
+        if len(self.model_dump_json()) > MAX_REQUEST_CHARS:
+            raise ValueError(f"The request has more than {MAX_REQUEST_CHARS} characters")
+        return self
+
+
 # ── Grammar analysis ─────────────────────────────────────────────────
-class GrammarAnalysisRequest(BaseModel):
+class GrammarAnalysisRequest(BoundedRequest):
     userMessage: str = Field(min_length=1, max_length=2000)
     expectedPhrases: Phrases = []
     userLevel: UserLevel = "beginner"
@@ -83,7 +96,7 @@ class ConversationHistoryItem(BaseModel):
 ConversationHistory = Annotated[list[ConversationHistoryItem], last(20)]
 
 
-class ConversationResponseRequest(BaseModel):
+class ConversationResponseRequest(BoundedRequest):
     userMessage: str = Field(min_length=1, max_length=2000)
     conversationHistory: ConversationHistory = []
     scenario: ScenarioType | Phrase = "english-tutor"
@@ -113,7 +126,7 @@ class HelpLessonContext(BaseModel):
     grammarPoint: Phrase = ""
 
 
-class HelpAnswerRequest(BaseModel):
+class HelpAnswerRequest(BoundedRequest):
     npcQuestion: str = Field(min_length=1, max_length=2000)
     lessonContext: HelpLessonContext | None = None
     userLevel: UserLevel = "beginner"
@@ -128,7 +141,7 @@ class HelpAnswerResult(BaseModel):
 
 
 # ── Validate objective ───────────────────────────────────────────────
-class ValidateObjectiveRequest(BaseModel):
+class ValidateObjectiveRequest(BoundedRequest):
     userMessage: str = Field(min_length=1, max_length=2000)
     keyPhrases: list[Phrase] = Field(min_length=1, max_length=100)
     userLevel: Tag = "beginner"
@@ -182,7 +195,7 @@ class SessionHistoryItem(BaseModel):
     rating: float | None = None
 
 
-class LearningRecommendationsRequest(BaseModel):
+class LearningRecommendationsRequest(BoundedRequest):
     userLevel: UserLevel = "beginner"
     grammarProgress: list[GrammarProgressItem] = Field([], max_length=100)
     vocabularyStats: VocabularyStats = Field(default_factory=VocabularyStats)
@@ -221,7 +234,7 @@ class SuggestionsLessonContext(BaseModel):
     vocabularyWords: Phrases = []
 
 
-class GenerateSuggestionsRequest(BaseModel):
+class GenerateSuggestionsRequest(BoundedRequest):
     npcMessage: str = Field(min_length=1, max_length=2000)
     conversationHistory: ConversationHistory = []
     scenario: Phrase = "english-tutor"
@@ -245,7 +258,7 @@ class GenerateSuggestionsResult(BaseModel):
 
 
 # ── Dynamic examples ─────────────────────────────────────────────────
-class DynamicExamplesRequest(BaseModel):
+class DynamicExamplesRequest(BoundedRequest):
     topic: Phrase
     topicPt: Phrase = ""
     level: UserLevel = "beginner"

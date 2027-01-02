@@ -39,6 +39,11 @@ def spend(key: str, amount: int, limit: int, window_seconds: float = DAY_SECONDS
     return fits
 
 
+def give_back(key: str, amount: int) -> None:
+    """Correct an amount spent on an estimate; a negative one charges more."""
+    _spent[key].append((time.monotonic(), -amount))
+
+
 def reset_rate_limits() -> None:
     """Test helper."""
     _store.clear()

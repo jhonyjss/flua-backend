@@ -43,6 +43,7 @@ from app.schemas.plantao import (
 )
 from app.schemas.realtime import PlantaoSession
 from app.services import (
+    distress,
     free_perks,
     learning,
     lesson_timer,
@@ -720,7 +721,7 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
             summary = _bound(kept["summary"])
             turns = _window(req)
             if (not req.includeAssessment or not _same_form(kept, req)
-                    or plantao_assessment.withheld(req.turns)
+                    or distress.in_talk(req.turns)
                     or not _allow_assessment_retry(kept, user_id, session_id)):
                 return summary
             try:
@@ -740,7 +741,7 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
         # Older English clients may have no trace. A Portuguese or Spanish review requires a recorded one.
         if (trace or {}).get("target_language", "en") != req.targetLanguage:
             raise SummaryRefused(UNKNOWN_SESSION)
-        if plantao_assessment.withheld(req.turns):  # every turn, and before any of it leaves for OpenAI
+        if distress.in_talk(req.turns):  # every turn, and before any of it leaves for OpenAI
             raise SummaryRefused(NO_SUMMARY)
         if await moderate_topic(req.topic):  # the care answer is for the form; a summary is just dropped
             raise SummaryRefused(TOPIC_REFUSED)

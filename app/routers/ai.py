@@ -191,11 +191,12 @@ async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depe
     return await generate_image(body)
 
 
-MAX_AUDIO_BYTES = 2_000_000  # a 6 s take is about 100 KB; about one minute of 16 kHz PCM
+MAX_FILE_BYTES = 500_000  # a 6 s take of the app is about 100 KB
+MAX_PCM_BYTES = 2_000_000  # about one minute at 16 kHz
 AUDIO_TOO_LARGE = "Áudio grande demais"
 # The whole body: the audio, in base64 when it is JSON, plus the short text fields and the part headers.
-MAX_AUDIO_FORM_BYTES = MAX_AUDIO_BYTES + 64_000
-MAX_AUDIO_JSON_BYTES = MAX_AUDIO_BYTES * 4 // 3 + 64_000
+MAX_FORM_BYTES = MAX_FILE_BYTES + 64_000
+MAX_JSON_BYTES = MAX_PCM_BYTES * 4 // 3 + 64_000
 
 
 async def _read_audio_body(request: Request, max_bytes: int) -> None:
@@ -218,7 +219,7 @@ async def transcribe_route(
     user: AuthUser = Depends(rate_limited("stt", max_requests=120, window_seconds=60, per_day=400)),
 ) -> TranscribeResult:
     if "multipart/form-data" in request.headers.get("content-type", ""):
-        await _read_audio_body(request, MAX_AUDIO_FORM_BYTES)
+        await _read_audio_body(request, MAX_FORM_BYTES)
         form = await request.form(max_files=1, max_fields=8)
         language = _form_text(form, "language", max_length=10) or "en"
         if not re.fullmatch(LANGUAGE_PATTERN, language):
@@ -226,20 +227,20 @@ async def transcribe_route(
         audio = form.get("audio")
         if audio is None or isinstance(audio, str):
             return TranscribeResult(success=False, error="Áudio vazio")
-        data = await audio.read(MAX_AUDIO_BYTES + 1)
+        data = await audio.read(MAX_FILE_BYTES + 1)
         if not data:
             return TranscribeResult(success=False, error="Áudio vazio")
-        if len(data) > MAX_AUDIO_BYTES:
+        if len(data) > MAX_FILE_BYTES:
             raise HTTPException(413, AUDIO_TOO_LARGE)
-        return await stt.transcribe_file(data, audio.content_type or "audio/webm", language)
-    await _read_audio_body(request, MAX_AUDIO_JSON_BYTES)
+        return await stt.transcribe_file(user.id, data, audio.content_type or "audio/webm", language)
+    await _read_audio_body(request, MAX_JSON_BYTES)
     try:
         body = TranscribeJsonRequest.model_validate_json(await request.body())
     except ValidationError as err:
         raise HTTPException(422, "Invalid transcription request") from err
-    if len(body.audio) * 3 // 4 - body.audio[-2:].count("=") > MAX_AUDIO_BYTES:
+    if len(body.audio) * 3 // 4 - body.audio[-2:].count("=") > MAX_PCM_BYTES:
         raise HTTPException(413, AUDIO_TOO_LARGE)
-    return await stt.transcribe_json(body)
+    return await stt.transcribe_json(user.id, body)
 
 
 def _form_text(form, name: str, *, max_length: int, required: bool = False) -> str | None:
@@ -263,7 +264,7 @@ async def score_repeat_route(
     Multipart: audio, phrase, accepts (JSON list), eventId, itemId."""
     if "multipart/form-data" not in request.headers.get("content-type", ""):
         raise HTTPException(422, "Expected multipart/form-data")
-    await _read_audio_body(request, MAX_AUDIO_FORM_BYTES)
+    await _read_audio_body(request, MAX_FORM_BYTES)
     form = await request.form(max_files=1, max_fields=8)
     phrase = _form_text(form, "phrase", max_length=200, required=True)
     accepts = _form_text(form, "accepts", max_length=4000) or "[]"
@@ -280,10 +281,10 @@ async def score_repeat_route(
     audio = form.get("audio")
     if audio is None or isinstance(audio, str):
         raise HTTPException(422, "Áudio vazio")
-    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    data = await audio.read(MAX_FILE_BYTES + 1)
     if not data:
         raise HTTPException(422, "Áudio vazio")
-    if len(data) > MAX_AUDIO_BYTES:
+    if len(data) > MAX_FILE_BYTES:
         raise HTTPException(413, AUDIO_TOO_LARGE)
     scored = await repeat_scoring.score_repeat(
         user.id, data, audio.content_type or "audio/m4a", phrase, variations, event_id, item_id,
@@ -294,6 +295,7 @@ async def score_repeat_route(
 @router.post("/speech-correct", response_model=SpeechCorrectionResponse)
 async def speech_correct(
     body: SpeechCorrectionRequest,
-    user: AuthUser = Depends(rate_limited("speech-correct", max_requests=120, window_seconds=60, per_day=200)),
+    user: AuthUser = Depends(admin_guard),
 ) -> SpeechCorrectionResponse:
+    """Admins only: no client calls it, and it computes here, on the processor that carries the Plantões."""
     return await correct_speech(body)

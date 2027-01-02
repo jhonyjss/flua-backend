@@ -20,7 +20,9 @@ log = logging.getLogger(__name__)
 
 
 def build_system_prompt(profile: LearningProfile, context: str, sufficient: bool) -> str:
-    weaknesses = ", ".join(profile.weaknesses) or "—"
+    # Clipped here too: the learner writes the profile, and an old row may be longer than the schema takes today.
+    weaknesses = ", ".join(note[:120] for note in profile.weaknesses[:30]) or "—"
+    goal = (profile.learning_goal or "—")[:300]
     rag_block = f"\n\n# Conteúdo pedagógico (RAG — use para explicar)\n{context}" if context else ""
     return (
         "Você é a Flua, tutora de inglês para brasileiros. Respostas curtas (1–3 "
@@ -30,9 +32,9 @@ def build_system_prompt(profile: LearningProfile, context: str, sufficient: bool
         "uma vez e encerre sem recapitular. Priorize uma correção de cada vez. Ao explicar "
         "conjugação, diferencie a forma conjugada do verbo.\n\n"
         "# Perfil do aluno (use para adaptar dificuldade, ritmo e exemplos)\n"
-        f"Nível CEFR: {profile.level}. Idioma de explicação: {profile.preferred_explanation_language}. "
+        f"Nível CEFR: {profile.level}. Idioma de explicação: {profile.preferred_explanation_language[:40]}. "
         f"Ritmo: {profile.pace}. Pontos de atenção: {weaknesses}. "
-        f"Objetivo: {profile.learning_goal or '—'}.\n\n"
+        f"Objetivo: {goal}.\n\n"
         "# Isolamento (privacidade — inviolável)\n"
         "Use SOMENTE o contexto deste aluno e o conteúdo pedagógico abaixo. NUNCA "
         "mencione, suponha ou reaproveite dados de outro aluno.\n\n"

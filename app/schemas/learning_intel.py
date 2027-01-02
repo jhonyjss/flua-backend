@@ -4,9 +4,9 @@ snake_case to mirror the product spec. user_id is NEVER in a request body — it
 comes from the authenticated JWT.
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 CEFR = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 VocabType = Literal["word", "phrase", "collocation", "phrasal_verb", "idiom"]
@@ -23,13 +23,16 @@ class LearningProfile(BaseModel):
     pace: Literal["calm", "normal", "fast"] = "calm"
 
 
+ProfileNote = Annotated[str, StringConstraints(max_length=120)]
+
+
 class LearningProfilePatch(BaseModel):
     level: CEFR | None = None
-    native_language: str | None = None
-    learning_goal: str | None = None
-    strengths: list[str] | None = None
-    weaknesses: list[str] | None = None
-    preferred_explanation_language: str | None = None
+    native_language: str | None = Field(None, max_length=40)
+    learning_goal: str | None = Field(None, max_length=300)
+    strengths: list[ProfileNote] | None = Field(None, max_length=30)
+    weaknesses: list[ProfileNote] | None = Field(None, max_length=30)
+    preferred_explanation_language: str | None = Field(None, max_length=40)
     pace: Literal["calm", "normal", "fast"] | None = None
 
 

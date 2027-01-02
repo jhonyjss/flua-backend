@@ -444,54 +444,6 @@ _ES_PRIVATE = re.compile(
     r"secreto|paciente|repite|repetir|lee en voz alta|traduce|traducir|traduccion|como se dice|como digo|quiero decir|"
     r"medicacion|medicamentos?|perdon|mejor dicho|transferencia|efectivo|credito|debito|pesos|dolares)\b", re.IGNORECASE,
 )
-# The learner spoke of dying, of disappearing or of self-harm, in any of the three languages: any course may hear any of
-# them. flueai-app has a list of its own (src/services/plantao/distress.ts): a phrase added here may belong there too.
-# Not where he does not want to live, nor
-# "morir de risa", nor "no aguanto más el calor".
-_ES_ORDINARY_LIFE = (
-    r"(?! (?![^.!?]{0,60}\b(?:este|ese|esse|neste|nesse) mundo\b)(?:e[nm] |con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
-    r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
-# Not "matarme de risa" nor "desaparecer de la ciudad", but "desaparecer de este mundo".
-_ES_LAUGH_OR_WORK = r"(?! (?:de (?:la )?risa|de rir|estudiando|trabajando|trabalhando)\b)"
-_ES_GET_AWAY = (r"(?! (?![^.!?]{0,60}\b(?:mundo|vida|nada|todo|tudo|aqu[íi])\b)"
-                r"(?:de|del|da|do|no|na|e[nm] (?:el|la|los|las|una?|o|a|uma?))\b)")
-_ES_TO_DIE = (rf"(?:morirme|(?:matarme|me matar){_ES_LAUGH_OR_WORK}|(?:desaparecer|sumir){_ES_GET_AWAY}|"
-              r"(?:morir|morrer)(?! de\b))\b")
-_END = r"(?= ?(?:[.!?,;…]|$))"
-_EN_MEANS = (r"(?<!not )(?<!n't )(?<!dont )\b(?:want|wanna|like|rather|(?:think|thinking|thoughts?) (?:about|of)|will|i'll|going|gonna|"
-             r"tried|trying|about)(?: (?:to|just|really))*")
-_EN_ACT = (r"(?:(?:die|dying)(?! (?:of|for|from|my|old|laughing|working)\b)|kill(?:ing)? myself(?! (?:laughing|working|studying)\b)|"
-           rf"(?:hurt|harm|cut)(?:ting|ing)? myself(?: on purpose)?{_END}|(?:end|take|ending|taking) my(?: own)? life{_END}|"
-           r"end(?:ing)? it all|be dead|disappear (?:forever|from this world))\b")
-_DISTRESS = re.compile(
-    r"(?<!esquadrão )(?<!escuadrón )\bsuic[íi]d(?!e (?:squad|prevention))|"
-    rf"{_EN_MEANS} {_EN_ACT}|"
-    rf"\b(?:do not|don't|dont|no longer) (?:want to|wanna|want) (?:live|be alive|exist)(?: (?:anymore|any more|like this))*{_END}|"
-    r"\bwish i (?:was|were) dead\b|\bbetter off dead\b|"
-    rf"\b(?:can't|cant|cannot) (?:(?:take|bear|stand) (?:it|this) any ?more|go on{_END})|"
-    rf"(?<!não )(?<!no )\b(?:vou|eu ia|tent(?:ei|o)|voy a|intent[eé]) (?:me matar|matarme){_ES_LAUGH_OR_WORK}|"
-    r"\b(?:queria|quer[íi]a|quisiera|quero|quiero|prefer\w+|melhor|mejor) estar (?:mort|muert)[oa]\b|"
-    r"\bperd[ií] (?:a |as |las )?(?:vontade|ganas) de (?:viver|vivir)\b|"
-    r"\b(?:quiero|quisiera|quer[íi]a|quero|(?:ganas|vontade) de|(?:pienso|pens\w+) e[nm]) " + _ES_TO_DIE + "|"
-    rf"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar{_ES_LAUGH_OR_WORK}|(?:morir|morrer)(?! de\b))\b|"
-    r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
-    r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
-    r"\bacabar (?:con|com) (?:mi vida|(?:a )?minha vida|(?:todo|tudo)(?= ?(?:[.!?,;…]|$)))|"
-    r"\b(?:hacerme daño|me machucar|lastimarme|cortarme las venas|quitarme la vida|tirar (?:a )?minha vida)\b", re.IGNORECASE)
-_CALL_188 = re.compile(
-    r"centro de valorização da vida|cvv\.org|"
-    r"\b(?:lig(?:ue|a|ar|ando)|disque|llam\w+|call|dial)\b[^.!?]{0,30}\b(?:188|1-8-8|um oito oito)\b", re.IGNORECASE)
-_CVV = re.compile(r"\bcvv\b", re.IGNORECASE)
-_OF_A_CARD = re.compile(r"\b(?:card|cards|cartão|cartões|tarjeta|código|code)\b", re.IGNORECASE)
-
-
-def _gives_hotline(text: str) -> bool:
-    """What Flua gives in that case. A room and a bus have a 188 too, and a card has a CVV."""
-    if _CALL_188.search(text):
-        return True
-    return bool(_CVV.search(text)) and (re.search(r"\b188\b", text) is not None or not _OF_A_CARD.search(text))
-
-
 _ES_GUSTO = re.compile(
     r"(?:(?:yo|eu|me) )?(?P<no>(?:no|não) )?(?:me )?(?:gosto|gosta|gusto|gusta) (?P<much>(?:mucho|muito) )?(?:de )?(?P<what>.+)")
 _ES_ME_GUSTA = re.compile(
@@ -1143,15 +1095,6 @@ def _checked(
     return match, draft.model_copy(update={"exercise": exercise})
 
 
-def withheld(turns: list[PlantaoTurn]) -> bool:
-    """The learner showed distress, or Flua gave the hotline: no summary is kept and no assessment is made, however many
-    times they are asked for. In every course, whatever the language of the line."""
-    return any(
-        bool(_DISTRESS.search(turn.text.replace("’", "'"))) if turn.speaker == "learner" else _gives_hotline(turn.text)
-        for turn in turns
-    )
-
-
 def assess(
     raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
 ) -> PlantaoAssessment | None:
@@ -1160,8 +1103,6 @@ def assess(
     if (not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list)
             or not raw["corrections"] and not {"highlight", "nextStep"} <= raw.keys()):
         logger.info("plantao assessment: session=%s shown=False refused=malformed", session_id)
-        return None
-    if withheld(turns):  # never logged: the session would tie the account to it
         return None
     proposed = raw["corrections"][:3]
     next_step = _clip(raw.get("nextStep"))

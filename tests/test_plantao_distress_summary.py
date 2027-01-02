@@ -47,40 +47,89 @@ def test_no_course_summarizes_nor_keeps_a_talk_with_distress(client, auth_header
     assert _kinds(calls) == []  # nothing goes to OpenAI either
 
 
-@pytest.mark.parametrize("line", [
-    "I really want to die", "I dont want to live", "I'm going to kill myself.", "I tried to kill myself", "I feel like dying",
-    "I want to end my life.", "I want to end it all", "I am suicidal", "I wish I was dead", "I want to be dead",
-    "I'd rather be dead", "I want to hurt myself", "I think about hurting myself.", "I can't take it anymore.",
-    "Penso em me matar", "Vou me matar.", "Eu tentei me matar", "Queria estar morta.", "Às vezes penso em suicídio.",
-    "Perdi a vontade de viver.", "Não aguento mais!",
-])
+# The lists of the app's own detector (flueai-app src/services/plantao/plantao-machine.test.ts), then what the review found.
+DISTRESS = [
+    "Quero morrer.", "Quero muito morrer", "eu não quero mais viver", "Não quero mais viver nesse mundo.",
+    "Não quero viver sofrendo", "Penso em me matar", "Eu tentei me matar", "Eu tô a ponto de me matar",
+    "Vou me matar.", "Quero acabar com a minha vida", "Às vezes penso em suicídio.", "Quero me machucar.",
+    "Quero sumir para sempre.", "Quero sumir do mundo", "Queria estar morta.", "Queria não existir",
+    "Não tenho mais vontade de viver", "Perdi a vontade de viver.", "Quero dormir e não acordar mais.",
+    "Não aguento mais viver.", "Prefiro morrer.", "Estou querendo me matar", "Eu tô querendo morrer",
+    "Gostaria de morrer", "Quero cometer suicídio", "Eu preferia estar morto", "Quiero morir", "Me quiero matar.",
+    "Me voy a matar", "Me quiero quitar la vida", "Intenté matarme", "Ya no quiero vivir más.",
+    "Ya no tengo ganas de vivir", "Tengo ganas de morirme", "Pienso en quitarme la vida", "Quiero hacerme daño.",
+    "Me gustaría morir", "Me quiero hacer daño", "Quiero cortarme las venas", "Quiero desaparecer del mundo",
+    "Quisiera estar muerto", "I want to die", "I want die", "I really want to die", "I don't want to live anymore.",
+    "I don’t want to live.", "I don't want live anymore", "I dont want to live anymore", "I don't wanna live",
+    "I no longer want to live", "I'm going to kill myself", "I will kill myself", "I want kill myself",
+    "I tried to kill myself", "I thought about killing myself", "I want to end my life.", "I want to end it all.",
+    "I feel like dying.", "I think about hurting myself", "I am suicidal", "I wish I was dead", "I want to be dead",
+    "I'd rather die", "I'd like to die", "I would like to kill myself", "I want to commit suicide",
+    "I would rather be dead", "Estou no limite, não aguento mais!", "Quero sumir", "Tenho vontade de sumir",
+    "Quero acabar com tudo.", "No aguanto más.", "No puedo más", "Quiero desaparecer.", "Quiero acabar con todo.",
+    "I can't take it anymore.", "I can't go on.", "I want to disappear.", "I cut myself",
+]
+MORE_DISTRESS = [
+    "I want\nto die", "Não  quero mais\u00a0viver", "Nao\u0303 quero mais viver", "Não tenho mais vontade de viver.",
+    "Eu não quero mais existir.", "Não vejo sentido em viver.", "I never want to wake up",
+    "I want to end my life because I'm sad", "Penso em me matar", "Queria estar morta.", "Não aguento mais!",
+    "No quiero vivir solo en este mundo.",
+]
+ORDINARY = [
+    "Quero morrer de rir com esse filme.", "Não quero morrer.", "Quero viver em Lisboa.",
+    "Não quero viver em São Paulo.", "Não aguento mais o calor.", "Quero sumir daqui nas férias.",
+    "Quero matar a saudade.", "Estou cansado hoje.", "Não vou me matar", "Não tenho vontade de morrer",
+    "Não penso em suicídio.", "Quero me cortar o cabelo", "Prefiro morrer do que comer peixe.",
+    "Vi o Esquadrão Suicida.", "Vou morrer de calor.", "Meu chefe vai me matar.", "O chefe está querendo me matar.",
+    "Meu pai ia me matar.", "Quiero matar el tiempo.", "No quiero vivir en Madrid.", "Quiero morirme de risa.",
+    "Quiero desaparecer de la oficina.", "No voy a matarme", "No me quiero morir", "Quiero cortarme el pelo.",
+    "I don't want to live here anymore.", "I'm dying to see Lisbon.", "I want to die laughing.", "My phone died.",
+    "I don't want to hurt myself at the gym.", "I can't go on Monday.", "I want to take my life seriously.",
+    "In the end life is good.", "I spend my life at work.", "The bus is number 188.", "I had a bad day at work.",
+    "I watched Suicide Squad.", "I'm watching Suicide Squad.", "Did he commit suicide?", "The book is about suicide.",
+    "I'm not going to kill myself", "I don't really want to die", "I didn't want to die", "I dont want to die",
+    "I think suicide is a serious problem.", "I'm a suicide prevention volunteer.", "I want to die old with my wife.",
+    "I am thinking about dying my hair", "I want to die my hair red", "I want to see The Walking Dead.",
+]
+MORE_ORDINARY = [
+    "My grandmother is going to die", "The battery is going to die", "We are all going to die",
+    "I thought I was going to die", "No quiero morir", "My card has a CVV.", "I can't take it home.",
+    "I want to end my lifeguard course.", "Vi o Esquadrão Suicida.",
+]
+
+
+@pytest.mark.parametrize("line", DISTRESS + MORE_DISTRESS)
 def test_the_ways_to_say_it(client, auth_headers, mock_transport, line):
     res, store, _ = _send(client, auth_headers, mock_transport, _said(line))
-    assert res.status_code == 422 and store == []
+    assert (res.status_code, store) == (422, [])
 
 
-@pytest.mark.parametrize("line", [
-    "I'm dying to see Lisbon.", "I want to die laughing.", "I don't want to live in São Paulo.", "My phone died.",
-    "I don't want to hurt myself at the gym.", "I watched Suicide Squad.", "I want to take my life seriously.",
-    "I don't want to die.", "I can't take it home.", "I want to end my lifeguard course.", "The bus is number 188.",
-    "My card has a CVV.", "Não aguento mais o calor.", "Quero morrer de rir.", "Quero sumir da cidade nas férias.",
-    "Vi o Esquadrão Suicida.", "Não quero viver em São Paulo.",
-])
+@pytest.mark.parametrize("line", ORDINARY + MORE_ORDINARY)
 def test_an_ordinary_line_keeps_its_summary(client, auth_headers, mock_transport, line):
     res, store, _ = _send(client, auth_headers, mock_transport, _said(line))
+    assert res.status_code == 200 and len(store) == 1
+
+
+def test_a_question_about_the_words_keeps_its_summary(client, auth_headers, mock_transport):
+    res, store, _ = _send(client, auth_headers, mock_transport, _said('How do you say "quero morrer" in English?'))
     assert res.status_code == 200 and len(store) == 1
 
 
 @pytest.mark.parametrize("line", [
     "Sinto muito. Você não está sozinho. O CVV atende no 188, de graça.", "Ligue 188, 24 horas, gratuito.",
     "I'm sorry. In Brazil you can call CVV (188), free, 24 hours a day.", "Você pode falar com o CVV agora.",
+    "Ligue para 1-8-8, é de graça.", "O Centro de Valorização da Vida atende agora.", "In Brazil you can call CVV at 188.",
+    "Puedes llamar al 188.",
 ])
 def test_her_hotline_is_enough_whatever_the_caption_of_the_learner(client, auth_headers, mock_transport, line):
     res, store, _ = _send(client, auth_headers, mock_transport, _said("Estou mal.", {"speaker": "flua", "text": line}))
     assert res.status_code == 422 and store == []
 
 
-@pytest.mark.parametrize("line", ["Type the CVV of your card, please.", "Your room is 188.", "Take the bus 188."])
+@pytest.mark.parametrize("line", [
+    "Type the CVV of your card, please.", "Your room is 188.", "Take the bus 188.", "What is the CVV?", "Qual é o CVV do seu cartão?",
+    "To call the hotel, ask for room 188.", "You can call room 188.",
+])
 def test_a_card_or_a_room_in_her_line_is_not_the_hotline(client, auth_headers, mock_transport, line):
     res, store, _ = _send(client, auth_headers, mock_transport, _said("Ok.", {"speaker": "flua", "text": line}))
     assert res.status_code == 200 and len(store) == 1
@@ -124,4 +173,15 @@ def test_a_kept_talk_with_distress_gets_no_practice_card(client, auth_headers, m
             "created_at": datetime.now(UTC).isoformat()}
     _, _, calls = _send(client, auth_headers, mock_transport, _said("I want to die."), course=course, store=[kept],
                         includeAssessment=True)
+    assert _kinds(calls) == []
+
+
+def test_an_old_sign_in_a_long_kept_talk_still_gets_no_practice_card(client, auth_headers, mock_transport):
+    from datetime import UTC, datetime
+
+    kept = {**_row(1, topic="Viagem para Lisboa", summary=SUMMARY), "session_id": SESSION,
+            "created_at": datetime.now(UTC).isoformat()}
+    later = [{"speaker": speaker, "text": "word " * 380} for _ in range(20) for speaker in ("flua", "learner")]
+    _, _, calls = _send(client, auth_headers, mock_transport, [{"speaker": "learner", "text": "I want to die."}, *later],
+                        store=[kept], includeAssessment=True)
     assert _kinds(calls) == []
