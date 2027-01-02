@@ -39,14 +39,14 @@ No Nuxt, `NUXT_PUBLIC_API_BASE=http://localhost:8000` (default em `nuxt.config.t
 | `POST /api/ai/generate-class` | ✅ (só admin) |
 | `POST /api/ai/generate-room` | ✅ (só admin) |
 | `POST /api/ai/generate-image` | ✅ (Replicate + Supabase Storage; só admin) |
-| `POST /api/ai/transcribe` | ✅ JSON base64 PCM + multipart |
-| `POST /api/ai/speech-correct` | ✅ pipeline ASR |
-| `POST /api/ai/score-repeat` | ✅ fala das Rotas (Deepgram + WER; guarda transcrição e nota em `route_speech_scores`) |
+| `POST /api/ai/transcribe` | ✅ JSON base64 PCM + multipart; áudio até 2 MB; 400 por dia |
+| `POST /api/ai/speech-correct` | ✅ pipeline ASR; texto ou áudio até 2 MB, nunca uma URL; 200 por dia |
+| `POST /api/ai/score-repeat` | ✅ fala das Rotas (Deepgram + WER; 500 por dia; guarda transcrição e nota em `route_speech_scores`) |
 | **Voice** | |
-| `POST /api/voice/chat` | ✅ OpenAI Responses + tutor prompt |
+| `POST /api/voice/chat` | ✅ OpenAI Responses + tutor prompt; modelo e tamanho da resposta são do servidor; 200 por dia |
 | `GET/POST /api/voice/usage` | ✅ Supabase `voice_usage` |
 | **Avatar** | |
-| `POST /api/avatar/speak` | ✅ |
+| `POST /api/avatar/speak` | ✅ até 5.000 caracteres por pedido e 20.000 por dia, com `tts-whisper`; ElevenLabs e Deepgram só para admin |
 | `POST /api/avatar/tts-whisper` | ✅ TTS + Whisper timestamps |
 | `GET /api/avatar/model` | ✅ proxy GLB Ready Player Me |
 | **Realtime** | |
@@ -101,6 +101,8 @@ app/
   routers/    ai · voice · avatar · realtime · billing · health · …
 tests/        pytest com MockTransport — sem chamadas de rede reais
 ```
+
+Limites por dia das rotas de IA: por conta e por máquina, na memória (`app/core/rate_limit.py`). São 2 máquinas, então o máximo real é o dobro, e um deploy zera a conta. As rotas de texto de aluno em `/api/ai/*` somam 300 por dia.
 
 Prompts do tutor: fonte única em `app/services/tutor_instructions.py` (usado por `/api/realtime/session` e `/api/voice/chat`).
 

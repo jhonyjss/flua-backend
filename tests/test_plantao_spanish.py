@@ -684,8 +684,9 @@ def test_praise_is_for_spanish_not_for_the_portuguese_word_in_it(client, auth_he
 ])
 def test_a_plantao_with_distress_gets_neither_praise_nor_exercise(client, auth_headers, mock_transport, cared):
     card = {**CARD, "highlight": {"phrase": cared[0]["text"], "tip": "Ótimo uso da frase."}}
-    res = _after(client, auth_headers, mock_transport, card, [*TURNS, *cared])[0]
-    assert res.status_code == 200 and res.json().get("assessment") is None
+    # Spec change (flueai-app docs/specs/2027-01-01-modelos-e-rotas-ia.md): the summary is not kept either.
+    res, _, store = _after(client, auth_headers, mock_transport, card, [*TURNS, *cared])
+    assert res.status_code == 422 and store == []
 
 
 def _taught_from_review(client, auth_headers, mock_transport, said, natural, options):
@@ -800,8 +801,9 @@ def test_a_retry_after_distress_asks_the_model_nothing(client, auth_headers, moc
     mock_transport(_with_table(trace, _summary_backend(store, calls=calls, model_says={**SUMMARY, "assessment": CARD})))
     for _ in range(2):
         res = _summarize(client, auth_headers, **ES, includeAssessment=True, turns=turns)
-        assert res.status_code == 200 and res.json().get("assessment") is None
-    assert len(store) == 1 and [name for name, _ in calls].count("summary") == 1
+        # Spec change (flueai-app docs/specs/2027-01-01-modelos-e-rotas-ia.md): not even the first send is summarized.
+        assert res.status_code == 422
+    assert store == [] and [name for name, _ in calls].count("summary") == 0
 
 
 def test_a_gap_that_two_persons_fit_is_not_an_exercise(client, auth_headers, mock_transport):

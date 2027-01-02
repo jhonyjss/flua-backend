@@ -429,6 +429,9 @@ SUMMARY_UNAVAILABLE = {
     "message": "Não foi possível guardar o resumo do Plantão agora. O app tenta de novo.",
 }
 UNKNOWN_SESSION = {"code": "unknown_session", "message": "Esse Plantão não foi encontrado."}
+# The learner showed distress (spec 2027-01-01-modelos-e-rotas-ia). The code says nothing of it: the app drops the text and
+# tells the learner that there is no assessment for this conversation.
+NO_SUMMARY = {"code": "no_summary", "message": "Não há resumo para este Plantão."}
 
 _SUMMARY_SCHEMA = {
     "type": "object",
@@ -717,7 +720,7 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
             summary = _bound(kept["summary"])
             turns = _window(req)
             if (not req.includeAssessment or not _same_form(kept, req)
-                    or plantao_assessment.withheld(turns, req.targetLanguage)
+                    or plantao_assessment.withheld(req.turns)
                     or not _allow_assessment_retry(kept, user_id, session_id)):
                 return summary
             try:
@@ -737,6 +740,8 @@ async def _summary(user_id: str, req: PlantaoSummaryRequest) -> dict:
         # Older English clients may have no trace. A Portuguese or Spanish review requires a recorded one.
         if (trace or {}).get("target_language", "en") != req.targetLanguage:
             raise SummaryRefused(UNKNOWN_SESSION)
+        if plantao_assessment.withheld(req.turns):  # every turn, and before any of it leaves for OpenAI
+            raise SummaryRefused(NO_SUMMARY)
         if await moderate_topic(req.topic):  # the care answer is for the form; a summary is just dropped
             raise SummaryRefused(TOPIC_REFUSED)
         turns = _window(req)
