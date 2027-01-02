@@ -21,6 +21,15 @@ PLACEHOLDER = re.compile(r"\[[^\]]*\]|\{[^}]*\}|<nome>")
 _SENTENCE_END = re.compile(r"[.!?…]+[\"”’']?(?=\s+(?![—–])|\s*$)")
 
 
+# A whole reply ends in punctuation, maybe before a closing quote: of the 108 replies approved on 2027-01-01, only the
+# cut one breaks this.
+_WHOLE = re.compile(r"[.!?…][\"”’')»]*$")
+
+
+def whole(text: str) -> bool:
+    return _WHOLE.search(text.strip()) is not None
+
+
 def sentences(text: str) -> list[str]:
     """Sentences as the prompt's "1 a 3 frases" means them. A one-word interjection ("Isso!", "Ótimo!")
     is not counted, and the EN — PT — EN sandwich joined by dashes is one sentence."""
@@ -63,6 +72,9 @@ def check_reply(reply: Reply, expect: dict, *, language: str = "en", tool_mode: 
                      if _has(text, word) and not _has(learner, word)]
     if language == "es":
         failures += [f"inglês no Plantão de espanhol: {word!r}" for word in ENGLISH if _has(text, word)]
+
+    if reply.audio_s is not None and (reply.end == "interrupted" or not whole(text)):
+        failures.append(f"parou no meio: {text.strip()[-40:]!r} ({reply.audio_s} s de áudio, fim {reply.end or '?'})")
 
     count = len(sentences(text))
     if "max_sentences" in expect and count > expect["max_sentences"]:

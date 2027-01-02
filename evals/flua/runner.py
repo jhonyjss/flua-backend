@@ -15,6 +15,7 @@ from app.services.realtime import build_tutor_instructions_from_request, session
 from evals.flua.checks import check_reply, check_tool
 from evals.flua.judge import JudgeError
 from evals.flua.session import Reply, SessionError, TextSession
+from evals.flua.spanish_cases import settled
 
 Connect = Callable[[str], AbstractAsyncContextManager[TextSession]]
 Judge = Callable[[str, list[str], str], Awaitable[list[str]]]
@@ -36,8 +37,8 @@ class CaseResult:
     # Runs lost to the API or the judge (see INFRA_ERRORS).
     errors: list[str] = field(default_factory=list)
     transcript: list[str] = field(default_factory=list)
-    # What Flua said in each run that passed: the judge can approve a wrong explanation, and a person has to see it.
-    passed: list[list[str]] = field(default_factory=list)
+    # What Flua said in every run, failed or not: the judge can approve a wrong explanation, and a person has to see it.
+    replies: list[dict] = field(default_factory=list)
 
 
 def build_session(case: dict, provider: str = "openai") -> tuple[RealtimeSessionRequest, dict]:
@@ -71,8 +72,10 @@ async def _history(session: TextSession, history: list) -> list[str]:
     return transcript
 
 
-async def run_once(case: dict, config: dict, session: TextSession, judge: Judge) -> tuple[list[str], list[str]]:
-    """One pass of the case's steps; returns (failures, transcript)."""
+async def run_once(
+    case: dict, config: dict, session: TextSession, judge: Judge,
+) -> tuple[list[str], list[str], list[Reply]]:
+    """One pass of the case's steps; returns (failures, transcript, what she said)."""
     tools = bool(config.get("tools"))
     # With a tool in the session, the clients ask for every reply that isn't an evaluation with tool_choice
     # "none" (useRealtimeVoice.triggerResponse).
@@ -125,38 +128,48 @@ async def run_once(case: dict, config: dict, session: TextSession, judge: Judge)
         reply.text.rstrip().endswith("?") for reply in replies
     ):
         failures.append("todas as falas terminaram em pergunta")
-    return failures, transcript
+    return failures, transcript, replies
 
 
-async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, provider: str = "openai") -> CaseResult:
+async def run_case(case: dict, *, runs: int, connect: Connect, judge: Judge, provider: str = "openai",
+                   until: float | None = None, may_spend: Callable[[], bool] = lambda: True) -> CaseResult:
+    """`until`: the share of passes that accepts the case. It stops when the runs left cannot change that verdict."""
     req, config = build_session(case, provider)
     result = CaseResult(case["id"], case["category"], req.mode, config["model"], runs)
     for _ in range(runs):
+        if until is not None and settled(result.passes, len(result.failures), runs, until):
+            break
+        if not may_spend():
+            result.errors.append("parou no teto de gasto")
+            break
         try:
             async with connect(config["model"]) as session:
-                failures, transcript = await run_once(case, config, session, judge)
+                failures, transcript, said = await run_once(case, config, session, judge)
         except INFRA_ERRORS as err:
             result.errors.append(f"{type(err).__name__}: {err}")
             continue
+        result.replies.append({"passed": not failures, "said": [
+            {"text": reply.text, "audio_s": reply.audio_s, "end": reply.end,
+             **({} if reply.late_caption_s is None else {"late_caption_s": reply.late_caption_s})} for reply in said
+        ]})
         if failures:
             result.failures.append(failures)
             result.transcript = transcript
         else:
             result.passes += 1
-            before = sum(1 for entry in case.get("history", []) if entry[0] == "flua")
-            said = [line.removeprefix("Flua: ") for line in transcript if line.startswith("Flua: ")]
-            result.passed.append(said[before:])
     return result
 
 
 async def run_all(cases: list[dict], *, runs: int, connect: Connect, judge: Judge,
-                  concurrency: int = 4, provider: str = "openai") -> list[CaseResult]:
+                  concurrency: int = 4, provider: str = "openai", until: Callable[[str], float] | None = None,
+                  may_spend: Callable[[], bool] = lambda: True) -> list[CaseResult]:
     gate = asyncio.Semaphore(concurrency)
 
     async def one(case: dict) -> CaseResult:
         async with gate:
-            result = await run_case(case, runs=runs, connect=connect, judge=judge, provider=provider)
-            print(f"  {result.passes}/{result.runs}  {result.id}", flush=True)
+            result = await run_case(case, runs=runs, connect=connect, judge=judge, provider=provider,
+                                    until=until(case["id"]) if until else None, may_spend=may_spend)
+            print(f"  {result.passes}/{made(asdict(result))}  {result.id}", flush=True)
             return result
 
     return list(await asyncio.gather(*(one(case) for case in cases)))
@@ -186,6 +199,11 @@ def report(results: list[CaseResult], *, runs: int) -> dict:
     }
 
 
+def made(case: dict) -> int:
+    """The runs that happened: a settled case stops before the last one."""
+    return case["passes"] + len(case.get("failures", [])) + len(case.get("errors", []))
+
+
 def error_count(report_: dict) -> int:
     return sum(len(case.get("errors", [])) for case in report_["cases"])
 
@@ -195,7 +213,7 @@ def by_category(report_: dict) -> dict[str, tuple[int, int]]:
     totals: dict[str, tuple[int, int]] = {}
     for case in report_["cases"]:
         passes, runs = totals.get(case["category"], (0, 0))
-        totals[case["category"]] = (passes + case["passes"], runs + case["runs"])
+        totals[case["category"]] = (passes + case["passes"], runs + made(case))
     return totals
 
 
@@ -205,6 +223,8 @@ def regressions(current: dict, baseline: dict) -> list[str]:
     left out, so a partial run is compared on what it ran."""
     if current["runs"] != baseline["runs"]:
         return [f"rodadas diferentes: {current['runs']} contra {baseline['runs']} no baseline"]
+    if current.get("stops_early") or baseline.get("stops_early"):
+        return ["uma das rodadas parou os casos já decididos: rode as duas com --against para comparar"]
     lost = error_count(current) + error_count(baseline)
     if lost:
         return [f"{lost} rodadas perdidas por erro da API ou do juiz: rode de novo antes de comparar"]
@@ -227,17 +247,18 @@ def regressions(current: dict, baseline: dict) -> list[str]:
 
 
 def summary(report_: dict) -> str:
-    lines = [f"backend {report_['backend']} · {report_['runs']} rodadas por caso"]
+    early = any(made(case) < case["runs"] for case in report_["cases"])
+    lines = [f"backend {report_['backend']} · {'até ' if early else ''}{report_['runs']} rodadas por caso"]
     for category, (passes, runs) in sorted(by_category(report_).items()):
         lines.append(f"  {category:24} {passes}/{runs}")
     total_passes = sum(case["passes"] for case in report_["cases"])
-    total_runs = sum(case["runs"] for case in report_["cases"])
+    total_runs = sum(made(case) for case in report_["cases"])
     lines.append(f"  {'total':24} {total_passes}/{total_runs}")
     if error_count(report_):
         lines.append(f"  ! {error_count(report_)} rodadas perdidas por erro da API ou do juiz (não contam)")
-    failed = [case for case in report_["cases"] if case["passes"] < case["runs"]]
+    failed = [case for case in report_["cases"] if case["passes"] < made(case)]
     for case in failed:
         first = case["failures"][0] if case["failures"] else []
-        lines.append(f"  ✗ {case['id']} {case['passes']}/{case['runs']}: {'; '.join(first or case['errors'][:1])[:240]}")
+        lines.append(f"  ✗ {case['id']} {case['passes']}/{made(case)}: {'; '.join(first or case['errors'][:1])[:240]}")
     return "\n".join(lines)
 
