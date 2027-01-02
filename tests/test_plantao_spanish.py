@@ -184,6 +184,16 @@ def test_only_spanish_ends_the_guided_drill_in_every_rule_that_asks_for_it(clien
         assert "traga a próxima frase ou, se ele pediu só espanhol, a pergunta" in last
 
 
+@pytest.mark.parametrize("mode", ["teacher", "intensive"])
+def test_a_guided_correction_opens_with_the_notice_not_with_the_mix(client, auth_headers, mock_transport, mode):
+    """Eval of 2027-01-01: "Você misturou um pouquinho", with the ban only in an earlier section. She gets the words to say."""
+    _, calls, _ = _open(client, auth_headers, mock_transport, correctionMode=mode, language="pt")
+    fix = _prompt(calls, "gemini").rsplit("\n# ", 1)[1].split("\n- ")[4]
+    assert fix.startswith("Olhe a última frase dele em espanhol")
+    assert 'Comece pelo aviso, "Uma pequena correção." (em espanhol, se ele pediu só espanhol)' in fix
+    assert "nunca por um comentário de que ele misturou as línguas" in fix
+
+
 def test_the_language_the_learner_asked_for_lasts(client, auth_headers, mock_transport):
     last = {}
     for language in ("es", "pt"):

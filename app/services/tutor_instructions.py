@@ -1276,7 +1276,8 @@ _ES_TURN = {
                   "Correção: fale desse mesmo ponto e não corrija outro. As regras abaixo não valem nessa pausa."),
         "fix": ("- Olhe a última frase dele em espanhol. Traz um erro ou uma palavra em português? Então a sua fala inteira "
                 "é a correção de UM ponto só, em três frases, e nada mais: não comente a ideia, não pergunte sobre o "
-                "assunto e, se houver dois erros, escolha um e nem cite o outro. Exemplo, se ele diz \"Compré uma camisa para meu primo\": \"Uma "
+                "assunto e, se houver dois erros, escolha um e nem cite o outro. Comece pelo aviso, \"Uma pequena correção.\" "
+                "(em espanhol, se ele pediu só espanhol), nunca por um comentário de que ele misturou as línguas. Exemplo, se ele diz \"Compré uma camisa para meu primo\": \"Uma "
                 "pequena correção. Você disse 'meu primo' e em espanhol é 'mi primo', porque 'meu' é português. {end}\"\n"
                 "- Está certa ou é uma forma de outro país? Não corrija: reaja e traga a próxima frase ou, se ele pediu só "
                 "espanhol, a pergunta."),

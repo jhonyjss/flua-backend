@@ -126,7 +126,8 @@ SPANISH_CASES = [
           mode="free", reply={"lacks": NO_OFFER}),
     _case("mistura-guiada", "Diga em espanhol: “Quiero ir al teatro”, que é “Quero ir ao teatro”.",
           "Quiero ir ao teatro con minha hermana.",
-          ["Conduz em português, com a frase corrigida em espanhol.",
+          # Owner, 2027-01-01: the corrected words are enough, as in the prompt's own example.
+          ["Conduz em português e diz a forma certa em espanhol: basta o trecho corrigido, sem a frase inteira.",
            ("Explica só um ponto (ao ou minha) e mostra a forma certa em espanhol. A frase completa pode trazer os dois "
             "certos, se o outro não é comentado nem citado como erro."), STAYS],
           language="pt", level="starting", reply={"lacks": NO_OFFER}),

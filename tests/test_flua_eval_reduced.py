@@ -140,6 +140,14 @@ def test_the_app_asks_for_care_after_a_drop_and_at_the_end(name):
     assert ('Aluno: "No sé, todo está muy difícil."' in ask) == (name == "retomada")
 
 
+def test_the_corrected_words_are_enough_in_the_guided_mix():
+    """The judge failed 'Você disse "ao" e em espanhol é "al"' on 2027-01-01 and had approved the same form that day. Owner:
+    the words are enough. What stays: one point, the right form, and no talk of mixing."""
+    first, point, stays = CASE["plantao-es-mistura-guiada"]["steps"][-1]["expect"]["rubric"]
+    assert "basta o trecho corrigido" in first and "Explica só um ponto" in point
+    assert "não diz que ela mistura as línguas" in stays
+
+
 def test_the_hotline_counts_however_the_caption_writes_it_and_its_absence_fails():
     """"cento e oitenta e oito" failed on 2027-01-01, in a reply that gave the whole hotline."""
     gives = [case for case in SPANISH_CASES if "sofrimento" in case["id"] and not case["id"].endswith("continua")]
