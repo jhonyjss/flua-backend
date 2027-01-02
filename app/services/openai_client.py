@@ -56,10 +56,11 @@ async def chat_responses(
         "model": model,
         "input": messages,
         "max_output_tokens": max_tokens,
-        "temperature": temperature,
         "store": False,
         **reasoning_fields(model),
     }
+    if model.startswith("gpt-4") or payload.get("reasoning") == {"effort": "none"}:
+        payload["temperature"] = temperature  # refused by a model that reasons
     async with http_client(timeout=20.0) as client:
         res = await client.post(
             "https://api.openai.com/v1/responses",
