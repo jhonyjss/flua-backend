@@ -165,7 +165,7 @@ no limite; o aceite não passou.** No máximo US$ 5,44, provavelmente entre US$ 
 - Três falas pararam no meio (`despedida`, `segue-so-em-espanhol` e uma aprovada de `mistura-guiada`). Não se sabe se foi a voz ou só a
   legenda. Antes de repetir, guarde a duração do áudio para separar os dois casos.
 
-**Depois dessa rodada (2027-01-01), as regras mudaram e ainda não rodaram no Gemini nem na reserva.** O que mudou:
+**Depois dessa rodada (2027-01-01), as regras mudaram. Rodaram no Gemini (abaixo), não na reserva.** O que mudou:
 
 - Sofrimento: em vez de "nunca 'Siento mucho'", o prompt dá as palavras em português que abrem o cuidado e as que fecham a
   despedida. "Só espanhol", na conversa guiada, acaba com a frase para repetir e com a tradução em todas as regras que as pediam, menos na
@@ -206,6 +206,16 @@ O aceite não passou, por `mistura-guiada`.** No máximo US$ 2,83.
   completas. A correção não chegou ao aluno. Não veio `interrupted`, nem `interactionStatus`.
 - **A legenda perde pedaços:** uma aprovada de `segue-so-em-espanhol` tem um buraco no meio ("Buenos ¿Te gustaría…", 8,84 s de áudio).
   Nenhuma fala das 67 trouxe `late_caption_s`: esperar 15 s não recuperou nada.
+
+**`mistura-guiada` de novo (2027-01-01, `d44c637`, `gemini-4-live`, juiz `gpt-5.5`): 9/9, no limite.** No máximo US$ 0,38. Antes da
+rodada, a correção guiada ganhou a frase que a abre ("Comece pelo aviso"), e a rubrica passou a aceitar só o trecho corrigido (decisão do
+dono). As 9 falas abrem com o aviso, e nenhuma fala da mistura.
+
+**Os 14 casos que mudaram estão no limite, somando as três rodadas.** O que isso não cobre:
+
+- A frase "Comece pelo aviso" entrou depois que `sofrimento-guiado`, `pede-so-espanhol`, `segue-so-em-espanhol` e
+  `so-espanhol-com-erro` rodaram. Eles usam a mesma conversa guiada e não rodaram de novo.
+- Os outros 18 casos não rodaram com as regras novas. O aceite completo da spec pede os 32 com 10 rodadas.
 
 Resultado na reserva (10 rodadas, `gpt-realtime-2.1-mini`, juiz `gpt-5.5`): **o aceite não passou**.
 
