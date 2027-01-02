@@ -120,35 +120,8 @@ async def transcribe_whisper(
     return body.get("text", "").strip(), None
 
 
-async def tts_speech(
-    text: str,
-    *,
-    voice: str = "alloy",
-    model: str = "gpt-4o-mini-tts",
-) -> bytes:
-    payload = {
-        "model": model,
-        "input": text,
-        "voice": voice,
-        "response_format": "mp3",
-    }
-    async with http_client(timeout=60.0) as client:
-        res = await client.post(
-            "https://api.openai.com/v1/audio/speech",
-            json=payload,
-            headers=_auth_headers(),
-        )
-    if res.status_code != 200:
-        raise HTTPException(502, f"OpenAI TTS error {res.status_code}: {res.text[:200]}")
-    return res.content
-
-
-async def tts_whisper_timestamps(
-    text: str,
-    *,
-    voice: str = "alloy",
-) -> tuple[bytes, list[dict[str, Any]]]:
-    audio = await tts_speech(text, voice=voice)
+async def whisper_word_timestamps(audio: bytes) -> list[dict[str, Any]]:
+    """Word timings of an MP3 that another provider synthesized (TalkingHead lip-sync)."""
     settings = get_settings()
 
     files = {"file": ("speech.mp3", audio, "audio/mpeg")}
@@ -165,9 +138,8 @@ async def tts_whisper_timestamps(
             headers={"Authorization": f"Bearer {settings.openai_api_key}"},
         )
     if res.status_code != 200:
-        return audio, []
-    body = res.json()
-    return audio, body.get("words") or []
+        return []
+    return res.json().get("words") or []
 
 
 def audio_base64(data: bytes) -> str:

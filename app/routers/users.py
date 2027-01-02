@@ -5,18 +5,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.core.auth import AuthUser, get_account, get_current_user
 from app.core.rate_limit import rate_limited
 from app.schemas.users import (
+    AccountSubscription,
     CompletedLessons,
     MistakeIn,
+    PlanLanguage,
     DashboardStats,
     RecentSession,
     SkillAverages,
     SkillWeeklyPoint,
     Streak,
-    SubscriptionInfo,
+    SwitchLanguageRequest,
     UpdateProfileRequest,
     UserProfile,
 )
-from app.services import account, learner_memory, user_data
+from app.services import account, learner_memory, plan_language, user_data
 
 router = APIRouter(prefix="/api/users/me", tags=["users"])
 
@@ -86,15 +88,30 @@ async def sessions(
     return await user_data.get_recent_sessions(user.id, limit)
 
 
-@router.get("/subscription", response_model=SubscriptionInfo)
-async def subscription(response: Response, user: AuthUser = Depends(get_account)) -> SubscriptionInfo:
+@router.get("/subscription", response_model=AccountSubscription)
+async def subscription(response: Response, user: AuthUser = Depends(get_account)) -> AccountSubscription:
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        return await user_data.get_subscription(user.id, require_status=True)
+        subscription = await user_data.get_subscription(user.id, require_status=True)
+        plan = await plan_language.read(user.id)
+        return AccountSubscription(**subscription.model_dump(), **plan.model_dump())
     except (HTTPException, httpx.HTTPError, ValueError):
         # A failed lookup cannot safely invite the customer to pay again.
         raise HTTPException(503, "Subscription state unavailable",
                             headers={"Cache-Control": "private, no-store"}) from None
+
+
+@router.post("/subscription/language", response_model=PlanLanguage)
+async def switch_language(
+    body: SwitchLanguageRequest, response: Response,
+    user: AuthUser = Depends(rate_limited("plan_language", max_requests=10, window_seconds=60)),
+) -> PlanLanguage:
+    """The subscriber's own switch, once every 12 months. Sending the same one again counts nothing."""
+    response.headers["Cache-Control"] = "private, no-store"
+    done = await user_data.switch_language(user.id, body.language)
+    if not done:
+        raise HTTPException(404, "Perfil não encontrado")
+    return done
 
 
 @router.delete("", status_code=204)

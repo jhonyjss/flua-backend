@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from app.core.errors import safe_error
 from app.schemas.avatar import TtsWhisperRequest, TtsWhisperResult
-from app.services.openai_client import audio_base64, tts_whisper_timestamps
+from app.services import tts
+from app.services.openai_client import audio_base64, whisper_word_timestamps
 
 
 def _estimate_timing(text: str, audio_len: int) -> tuple[list[str], list[float], list[float]]:
@@ -19,9 +20,9 @@ def _estimate_timing(text: str, audio_len: int) -> tuple[list[str], list[float],
 
 async def tts_whisper(req: TtsWhisperRequest) -> TtsWhisperResult:
     text = req.text.strip()
-    voice = req.voiceId or "nova"
     try:
-        audio, whisper_words = await tts_whisper_timestamps(text, voice=voice)
+        audio = await tts.synthesize(text, "google", tts.FLUA_GOOGLE_VOICE, req.languageCode or "en-US")
+        whisper_words = await whisper_word_timestamps(audio)
     except Exception as exc:
         return TtsWhisperResult(success=False, words=[], wtimes=[], wdurations=[], provider="browser", error=safe_error(exc, context="tts-whisper"))
 
@@ -49,5 +50,5 @@ async def tts_whisper(req: TtsWhisperRequest) -> TtsWhisperResult:
         words=words,
         wtimes=wtimes,
         wdurations=wdurations,
-        provider="openai",
+        provider="google",
     )

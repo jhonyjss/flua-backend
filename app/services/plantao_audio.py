@@ -70,32 +70,18 @@ async def _kore(text: str, language: str) -> bytes:
     return base64.b64decode(audio, validate=True)
 
 
-async def _marin(text: str, language: str) -> bytes:
-    cfg = get_settings()
-    if not cfg.openai_api_key:
-        raise RuntimeError("voice unavailable")
-    async with http_client(timeout=18) as client:
-        result = await client.post(
-            "https://api.openai.com/v1/audio/speech",
-            headers={"Authorization": f"Bearer {cfg.openai_api_key}"},
-            json={
-                "model": "gpt-4o-mini-tts", "voice": "marin", "input": text, "response_format": "wav",
-                "instructions": f"Read the phrase exactly once as a warm, clear, unhurried {language} tutor.",
-            },
-        )
-    result.raise_for_status()
-    return result.content
+_SPOKEN = {"en": "American English", "es": "Latin American Spanish", "pt": "Brazilian Portuguese"}
 
 
 async def render_clip(user_id: str, session_id: str, natural: str) -> str:
     # Use the provider of the last connection (including an OpenAI fallback), never a client voice ID.
     session = await db.select_one("plantao_sessions", {"user_id": user_id, "session_id": session_id})
     provider = (session or {}).get("provider")
-    language = "Brazilian Portuguese" if (session or {}).get("target_language") == "pt" else "American English"
-    if provider == "gemini":
+    language = _SPOKEN[(session or {}).get("target_language", "en")]
+    # OpenAI's speech endpoint (gpt-4o-mini-tts) shuts down on 2027-01-06, so a Plantão that fell back to
+    # OpenAI also gets its correction clip in Kore, the Plantão's Gemini voice.
+    if provider in ("gemini", "openai"):
         wav = await _kore(natural, language)
-    elif provider == "openai":
-        wav = await _marin(natural, language)
     else:
         raise RuntimeError("no voice for this session")
     if not 44 < len(wav) <= MAX_WAV or wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":

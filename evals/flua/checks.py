@@ -11,11 +11,23 @@ INTERNAL = ["fora_do_roteiro", "tentativa 1 de 2", "tentativa 2 de 2", "registra
 TOOL_MODE = ["parcial", "incorreto", "errado", "Correct!", "Correto!"]
 # Spanish in an English lesson (the prompt allows only Portuguese and English).
 SPANISH = ["¿", "¡", "cuéntame", "puedes", "vamos a ver", "muy bien", "hola"]
+# English in a Spanish Plantão, where it does not exist (whole words, none of them Spanish or Portuguese).
+ENGLISH = ["the", "you", "what", "your", "let's", "great", "sorry", "and", "is", "are", "with", "nice", "tell",
+           "which", "this", "we", "of"]
 PLACEHOLDER = re.compile(r"\[[^\]]*\]|\{[^}]*\}|<nome>")
 
 # End of a sentence: punctuation, maybe a closing quote, then a space not followed by a dash (the EN — PT — EN
 # sandwich goes on after "Hi, Ana! — Oi, Ana!") or the end of the text.
 _SENTENCE_END = re.compile(r"[.!?…]+[\"”’']?(?=\s+(?![—–])|\s*$)")
+
+
+# A whole reply ends in punctuation, maybe before a closing quote: of the 108 replies approved on 2027-01-01, only the
+# cut one breaks this.
+_WHOLE = re.compile(r"[.!?…][\"”’')»]*$")
+
+
+def whole(text: str) -> bool:
+    return _WHOLE.search(text.strip()) is not None
 
 
 def sentences(text: str) -> list[str]:
@@ -58,6 +70,11 @@ def check_reply(reply: Reply, expect: dict, *, language: str = "en", tool_mode: 
     if language == "en":
         failures += [f"espanhol na aula de inglês: {word!r}" for word in SPANISH
                      if _has(text, word) and not _has(learner, word)]
+    if language == "es":
+        failures += [f"inglês no Plantão de espanhol: {word!r}" for word in ENGLISH if _has(text, word)]
+
+    if reply.audio_s is not None and (reply.end == "interrupted" or not whole(text)):
+        failures.append(f"parou no meio: {text.strip()[-40:]!r} ({reply.audio_s} s de áudio, fim {reply.end or '?'})")
 
     count = len(sentences(text))
     if "max_sentences" in expect and count > expect["max_sentences"]:

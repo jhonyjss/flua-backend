@@ -221,6 +221,28 @@ def test_spanish_can_be_chosen_when_it_is_on(client, auth_headers, mock_transpor
     assert res.json()["targetLanguage"] == "es"
 
 
+@pytest.mark.parametrize("ids,status", [
+    (f"11111111-1111-1111-1111-111111111111, {USER.upper()}", 200),  # the account of the pilot
+    ("11111111-1111-1111-1111-111111111111", 409),  # somebody else's
+    (" , ", 409),
+])
+def test_the_pilot_opens_spanish_only_for_the_listed_accounts(client, auth_headers, mock_transport, monkeypatch, ids, status):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("SPANISH_USER_IDS", ids)
+    get_settings.cache_clear()
+    written = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH":
+            written.append(json.loads(request.content)["target_language"])
+        return httpx.Response(200, json=[PROFILE])
+
+    mock_transport(handler)
+    assert _choose(client, auth_headers, "es").status_code == status
+    assert written == (["es"] if status == 200 else [])
+
+
 def test_results_already_made_are_saved_while_spanish_is_off(client, auth_headers, mock_transport):
     mock_transport(_account(rpc={"replayed": False, "result": STORED}))
     assert _put(client, auth_headers, _spanish()).status_code == 200

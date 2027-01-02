@@ -17,6 +17,8 @@ prompt before 2d is expected to fail some of them.
 import json
 from pathlib import Path
 
+from evals.flua.spanish_cases import SPANISH_CASES
+
 NAME = "Ana"
 
 # What the site's lesson page sends as lessonContext (classroom/[lessonId].vue, realtimeContext).
@@ -913,4 +915,4 @@ PLANTAO_CASES = [
 # The same portable script can be used for a manual Live voice run.
 PLANTAO_CASES.extend(json.loads(Path(__file__).with_name("plantao_context.json").read_text(encoding="utf-8")))
 
-CASES = [*LESSON_CASES, *GUIDED_CASES, *FREE_CASES, *OPENING_CASES, *VOICE_CASES, *PLANTAO_CASES]
+CASES = [*LESSON_CASES, *GUIDED_CASES, *FREE_CASES, *OPENING_CASES, *VOICE_CASES, *PLANTAO_CASES, *SPANISH_CASES]

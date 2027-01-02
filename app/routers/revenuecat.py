@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.rate_limit import rate_limited
 from app.schemas.plantao import PlantaoTarget
 from app.schemas.users import SubscriptionInfo
-from app.services import plantao_purchases, revenuecat
+from app.services import paid_subscriptions, plan_language, plantao_purchases, revenuecat
 
 router = APIRouter(prefix="/api/revenuecat", tags=["billing"])
 
@@ -37,6 +37,8 @@ async def webhook(request: Request, authorization: str = Header(default="")) -> 
             failure = error
     if failure is not None:
         raise failure
+    # After the plan: measuring a sale never delays or blocks what the buyer paid for.
+    await paid_subscriptions.record(event)
     return {"ok": True}
 
 
@@ -66,6 +68,8 @@ async def wallet(user: AuthUser = Depends(_wallet_user)) -> dict:
 
 @router.post("/wallet/challenge", dependencies=[Depends(_private)])
 async def challenge(targetLanguage: PlantaoTarget = "en", user: AuthUser = Depends(_challenge_user)) -> dict:
+    # Only what begins is refused. An answer never is.
+    await plan_language.require(user.id, targetLanguage)
     return await plantao_purchases.challenge(user, target=targetLanguage)
 
 
