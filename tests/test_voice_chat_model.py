@@ -2,6 +2,7 @@
 import json
 
 import httpx
+import pytest
 
 
 def _reply(request: httpx.Request, sent: list) -> httpx.Response:
@@ -35,3 +36,19 @@ def test_a_gpt4_model_gets_no_reasoning_field(client, auth_headers, mock_transpo
         "messages": [{"role": "user", "content": "Hello"}],
     }).status_code == 200
     assert "reasoning" not in sent[0]
+
+
+@pytest.mark.parametrize(("model", "effort", "sends"), [
+    ("gpt-6-luna", "none", True), ("gpt-6-luna", "low", False), ("gpt-6-luna", "", False), ("gpt-4.1-mini", "low", True),
+])
+def test_a_model_that_reasons_gets_no_temperature(client, auth_headers, mock_transport, monkeypatch, model, effort, sends):
+    # OpenAI refuses a temperature when the model reasons; an empty effort leaves the model's own, "medium".
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "openai_voice_model", model)
+    monkeypatch.setattr(get_settings(), "openai_text_reasoning_effort", effort)
+    sent: list = []
+    mock_transport(lambda request: _reply(request, sent))
+    assert client.post("/api/voice/chat", headers=auth_headers, json={
+        "messages": [{"role": "user", "content": "Hello"}],
+    }).status_code == 200
+    assert ("temperature" in sent[0]) == sends
