@@ -1,7 +1,9 @@
 """Pydantic schemas — parity with server/api/ai/* (Nuxt contracts)."""
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
+
+from app.schemas.bounds import LanguageTag, Phrase, Phrases, Tag, last
 
 UserLevel = Literal["beginner", "intermediate", "advanced"]
 ClassLevel = Literal["beginner", "elementary", "intermediate", "advanced"]
@@ -21,10 +23,10 @@ SttProvider = Literal["deepgram", "whisper"]
 # ── Grammar analysis ─────────────────────────────────────────────────
 class GrammarAnalysisRequest(BaseModel):
     userMessage: str = Field(min_length=1, max_length=2000)
-    expectedPhrases: list[str] = []
+    expectedPhrases: Phrases = []
     userLevel: UserLevel = "beginner"
-    topicContext: str = ""
-    previousMistakes: list[str] = []
+    topicContext: Phrase = ""
+    previousMistakes: Phrases = []
 
 
 GrammarCategory = Literal[
@@ -56,41 +58,44 @@ class GrammarAnalysisResult(BaseModel):
 
 # ── Conversation response ────────────────────────────────────────────
 class NpcCharacter(BaseModel):
-    name: str = "Flua"
-    role: str = "English tutor"
-    personality: str = "warm and encouraging"
+    name: Phrase = "Flua"
+    role: Phrase = "English tutor"
+    personality: Phrase = "warm and encouraging"
 
 
 class LessonContextBlock(BaseModel):
-    currentTopic: str = ""
-    currentTopicPt: str = ""
-    keyPhrases: list[str] = []
-    vocabularyWords: list[str] = []
-    grammarPoint: str = ""
-    completedTopics: list[str] = []
-    pendingTopics: list[str] = []
+    currentTopic: Phrase = ""
+    currentTopicPt: Phrase = ""
+    keyPhrases: Phrases = []
+    vocabularyWords: Phrases = []
+    grammarPoint: Phrase = ""
+    completedTopics: Phrases = []
+    pendingTopics: Phrases = []
     currentTopicNumber: int | None = None
     totalTopics: int | None = None
 
 
 class ConversationHistoryItem(BaseModel):
     role: Literal["user", "npc"]
-    message: str
+    message: str = Field(max_length=4000)
+
+
+ConversationHistory = Annotated[list[ConversationHistoryItem], last(20)]
 
 
 class ConversationResponseRequest(BaseModel):
     userMessage: str = Field(min_length=1, max_length=2000)
-    conversationHistory: list[ConversationHistoryItem] = []
-    scenario: ScenarioType | str = "english-tutor"
+    conversationHistory: ConversationHistory = []
+    scenario: ScenarioType | Phrase = "english-tutor"
     userLevel: UserLevel = "intermediate"
     npcCharacter: NpcCharacter = Field(default_factory=NpcCharacter)
-    learningFocus: str | None = None
+    learningFocus: Phrase | None = None
     language: Literal["en", "es"] = "en"
     lessonContext: LessonContextBlock | None = None
     teacherMode: bool = False
     portugueseExplanations: bool = False
-    studentName: str | None = None
-    studentInterests: list[str] | None = None
+    studentName: Phrase | None = None
+    studentInterests: Phrases | None = None
 
 
 class ConversationResponseResult(BaseModel):
@@ -101,18 +106,18 @@ class ConversationResponseResult(BaseModel):
 
 # ── Help answer ──────────────────────────────────────────────────────
 class HelpLessonContext(BaseModel):
-    currentTopic: str = ""
-    currentTopicPt: str = ""
-    keyPhrases: list[str] = []
-    vocabularyWords: list[str] = []
-    grammarPoint: str = ""
+    currentTopic: Phrase = ""
+    currentTopicPt: Phrase = ""
+    keyPhrases: Phrases = []
+    vocabularyWords: Phrases = []
+    grammarPoint: Phrase = ""
 
 
 class HelpAnswerRequest(BaseModel):
     npcQuestion: str = Field(min_length=1, max_length=2000)
     lessonContext: HelpLessonContext | None = None
     userLevel: UserLevel = "beginner"
-    conversationHistory: list[ConversationHistoryItem] = []
+    conversationHistory: ConversationHistory = []
 
 
 class HelpAnswerResult(BaseModel):
@@ -125,8 +130,8 @@ class HelpAnswerResult(BaseModel):
 # ── Validate objective ───────────────────────────────────────────────
 class ValidateObjectiveRequest(BaseModel):
     userMessage: str = Field(min_length=1, max_length=2000)
-    keyPhrases: list[str] = Field(min_length=1)
-    userLevel: str = "beginner"
+    keyPhrases: list[Phrase] = Field(min_length=1, max_length=100)
+    userLevel: Tag = "beginner"
     validationMode: ValidationMode = "free-production"
 
 
@@ -154,7 +159,7 @@ class ValidateObjectiveResult(BaseModel):
 
 # ── Learning recommendations ─────────────────────────────────────────
 class GrammarProgressItem(BaseModel):
-    topic: str
+    topic: Phrase
     masteryLevel: float = 0
     exercisesCompleted: int = 0
     exercisesCorrect: int = 0
@@ -168,7 +173,7 @@ class VocabularyStats(BaseModel):
 
 
 class SessionHistoryItem(BaseModel):
-    lessonId: str
+    lessonId: Phrase
     goalsCompleted: int = 0
     goalsTotal: int = 0
     messagesExchanged: int = 0
@@ -179,9 +184,9 @@ class SessionHistoryItem(BaseModel):
 
 class LearningRecommendationsRequest(BaseModel):
     userLevel: UserLevel = "beginner"
-    grammarProgress: list[GrammarProgressItem] = []
+    grammarProgress: list[GrammarProgressItem] = Field([], max_length=100)
     vocabularyStats: VocabularyStats = Field(default_factory=VocabularyStats)
-    sessionHistory: list[SessionHistoryItem] = []
+    sessionHistory: list[SessionHistoryItem] = Field([], max_length=500)
     streakDays: int = 0
     totalLessonsCompleted: int = 0
 
@@ -211,18 +216,18 @@ class LearningRecommendationsResult(BaseModel):
 
 # ── Generate suggestions ─────────────────────────────────────────────
 class SuggestionsLessonContext(BaseModel):
-    currentTopic: str = ""
-    keyPhrases: list[str] = []
-    vocabularyWords: list[str] = []
+    currentTopic: Phrase = ""
+    keyPhrases: Phrases = []
+    vocabularyWords: Phrases = []
 
 
 class GenerateSuggestionsRequest(BaseModel):
     npcMessage: str = Field(min_length=1, max_length=2000)
-    conversationHistory: list[ConversationHistoryItem] = []
-    scenario: str = "english-tutor"
+    conversationHistory: ConversationHistory = []
+    scenario: Phrase = "english-tutor"
     userLevel: UserLevel = "intermediate"
     lessonContext: SuggestionsLessonContext | None = None
-    suggestionCount: int = 3
+    suggestionCount: int = Field(3, ge=1, le=5)
 
 
 class SuggestionItem(BaseModel):
@@ -241,14 +246,14 @@ class GenerateSuggestionsResult(BaseModel):
 
 # ── Dynamic examples ─────────────────────────────────────────────────
 class DynamicExamplesRequest(BaseModel):
-    topic: str
-    topicPt: str = ""
+    topic: Phrase
+    topicPt: Phrase = ""
     level: UserLevel = "beginner"
-    vocabularyWords: list[str] = []
-    grammarPoint: str = ""
-    keyPhrases: list[str] = []
-    previousExamples: list[str] = []
-    count: int = 3
+    vocabularyWords: Phrases = []
+    grammarPoint: Phrase = ""
+    keyPhrases: Phrases = []
+    previousExamples: Phrases = []
+    count: int = Field(3, ge=1, le=10)
 
 
 class DynamicExampleItem(BaseModel):
@@ -334,8 +339,8 @@ class GenerateImageResult(BaseModel):
 # ── Transcribe ───────────────────────────────────────────────────────
 class TranscribeJsonRequest(BaseModel):
     audio: str
-    sampleRate: int = 16000
-    language: str = "en"
+    sampleRate: int = Field(16000, ge=8000, le=48000)
+    language: LanguageTag = "en"
     provider: SttProvider | None = None
 
 

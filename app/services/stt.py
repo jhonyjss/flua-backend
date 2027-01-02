@@ -11,6 +11,10 @@ from app.core.http import http_client
 from app.schemas.ai import TranscribeJsonRequest, TranscribeResult, TranscribeWord
 from app.services.openai_client import transcribe_whisper
 
+# On every call: without it Deepgram may keep the learner's voice to train its models.
+# https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program
+NO_TRAINING = "mip_opt_out=true"
+
 
 async def transcribe_deepgram_pcm(
     audio: bytes,
@@ -26,7 +30,7 @@ async def transcribe_deepgram_pcm(
     dg_lang = "multi" if is_multi else (language.split("-")[0] or "en")
     params = (
         f"model=nova-2&language={dg_lang}&smart_format=true&punctuate=true"
-        f"&encoding=linear16&sample_rate={sample_rate}&channels=1"
+        f"&encoding=linear16&sample_rate={sample_rate}&channels=1&{NO_TRAINING}"
     )
     if is_multi:
         params += "&detect_language=true"
@@ -65,7 +69,7 @@ async def transcribe_file(audio: bytes, content_type: str, language: str = "en")
     settings = get_settings()
     if not settings.deepgram_api_key:
         raise HTTPException(500, "DEEPGRAM_API_KEY not configured")
-    params = f"model=nova-2&language={language.split('-')[0]}&smart_format=true"
+    params = f"model=nova-2&language={language.split('-')[0]}&smart_format=true&{NO_TRAINING}"
     async with http_client(timeout=60.0) as client:
         res = await client.post(
             f"https://api.deepgram.com/v1/listen?{params}",

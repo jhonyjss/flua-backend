@@ -109,7 +109,7 @@ class OkResponse(BaseModel):
 # ── Tutor respond (RAG + guardrails) ─────────────────────────────────────
 class TutorRespondRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    language: str = "en"
+    language: str = Field("en", max_length=40)
     level: CEFR | None = None
 
 

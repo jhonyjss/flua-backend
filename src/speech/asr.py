@@ -75,16 +75,3 @@ def get_whisper_asr(
         whisper_compute_type=compute_type,
     )
     return WhisperASR(cfg)
-
-
-async def transcribe_audio_url(url: str, *, language: str = "en") -> str:
-    """Download audio from URL and transcribe locally."""
-    import httpx
-
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        data = response.content
-
-    asr = get_whisper_asr()
-    return asr.transcribe_bytes(data, language=language)

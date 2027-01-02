@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/voice", tags=["voice"])
 @router.post("/chat", response_model=VoiceChatResult)
 async def chat(
     body: VoiceChatRequest,
-    user: AuthUser = Depends(rate_limited("voice-chat", max_requests=30, window_seconds=60)),
+    user: AuthUser = Depends(rate_limited("voice-chat", max_requests=30, window_seconds=60, per_day=200)),
 ) -> VoiceChatResult:
     settings = get_settings()
     if not settings.openai_api_key:
