@@ -16,7 +16,7 @@ primary_region = 'gru'
   APP_ENV = 'production'
   CORS_ORIGINS = 'https://flueai.io,https://www.flueai.io'
   FRONTEND_URL = 'https://flueai.io'
-  OPENAI_VOICE_MODEL = 'gpt-4o-mini'
+  OPENAI_VOICE_MODEL = 'gpt-6-luna'
 
 [http_service]
   internal_port = 8000

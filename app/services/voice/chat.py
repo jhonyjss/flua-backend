@@ -17,4 +17,6 @@ async def voice_chat(body: VoiceChatRequest) -> str:
         body.language,
     )
     messages = [{"role": "system", "content": system}, *turns]
-    return await chat_responses(messages, model=body.model, max_tokens=body.maxTokens)
+    # The model is the server's (OPENAI_VOICE_MODEL), never the client's: the site sent "gpt-4o-mini", which
+    # OpenAI shuts down on 2027-01-14, and an old tab would keep sending it.
+    return await chat_responses(messages, max_tokens=body.maxTokens)

@@ -33,9 +33,14 @@ class Settings(BaseSettings):
     anthropic_model_text_tutor: str = CLAUDE_HAIKU_55
     anthropic_model_sonnet: str = "claude-sonnet-4-20250514"
     openai_api_key: str = ""
-    openai_voice_model: str = "gpt-4o-mini"
+    # gpt-4o-mini shuts down on 2027-01-14; OpenAI's deprecations page names gpt-6-luna as its replacement.
+    openai_voice_model: str = "gpt-6-luna"
     # The Resumo do Plantão: one cheap text call per Plantão, answered in JSON (services/plantao.py).
-    openai_plantao_summary_model: str = "gpt-4o-mini"
+    openai_plantao_summary_model: str = "gpt-6-luna"
+    # gpt-6-luna reasons at "medium" by default: slower voice replies, reasoning tokens spent from
+    # max_output_tokens, and a custom temperature refused. "none" keeps it a plain text model. Empty sends no
+    # reasoning field (openai_client.reasoning_fields), as gpt-4* models need.
+    openai_text_reasoning_effort: str = "none"
     # OpenAI Realtime (voice class). Env-overridable so models can be swapped
     # without a redeploy. Values must be valid IDs from GET /v1/models or the
     # session mint 404s (model_not_found) and voice breaks entirely.

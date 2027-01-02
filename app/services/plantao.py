@@ -51,7 +51,7 @@ from app.services import (
 )
 from app.services import supabase_admin as db
 from app.services.conversation_credits import is_admin
-from app.services.openai_client import extract_response_text
+from app.services.openai_client import extract_response_text, reasoning_fields
 from app.services.tutor_instructions import pending_question, quoted_topic
 from app.services.user_data import get_subscription
 
@@ -580,6 +580,7 @@ async def _ask_summary(req: PlantaoSummaryRequest, turns: list[PlantaoTurn], *, 
         instructions += plantao_assessment.instructions(req.correctionMode, req.targetLanguage)
     payload = {
         "model": settings.openai_plantao_summary_model,
+        **reasoning_fields(settings.openai_plantao_summary_model),
         "store": False,
         "max_output_tokens": 2000 if req.includeAssessment else 800,
         "input": [

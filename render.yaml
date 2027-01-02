@@ -24,7 +24,7 @@ services:
       - key: ANTHROPIC_MODEL_SONNET
         value: claude-sonnet-4-20250514
       - key: OPENAI_VOICE_MODEL
-        value: gpt-4o-mini
+        value: gpt-6-luna
 
       # ── Environment-specific (enter in the Render UI) ────────────────
       - key: CORS_ORIGINS          # e.g. https://flueai.io,https://www.flueai.io  (never *)
