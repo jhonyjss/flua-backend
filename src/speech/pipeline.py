@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from speech.asr import get_whisper_asr, transcribe_audio_url
+from speech.asr import get_whisper_asr
 from speech.config import SpeechPipelineConfig
 from speech.corrector import SpeechContextCorrector
 from speech.dictionary import get_dictionary
@@ -64,8 +64,5 @@ async def _resolve_transcription(
             compute_type=config.whisper_compute_type,
         )
         return asr.transcribe_base64(request.audio_base64)
-
-    if request.audio_url:
-        return await transcribe_audio_url(request.audio_url)
 
     raise ValueError("No transcription source available")

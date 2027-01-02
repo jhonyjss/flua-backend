@@ -130,10 +130,13 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
     session again returns the kept summary. Claimed firstConversation sessions need just one learner turn.
     422 unknown_session: this account spent no time in that Plantão;
     422 topic_refused: the moderation refused the topic (both: drop the text). 503: nothing kept, send again.
+    422 no_summary: the learner showed distress, so nothing is summarized nor kept. The first conversation gets a 204
+    instead: its screen would offer to try a 422 again.
     includeAssessment adds a transient practice card when there is enough evidence. A retry for the same
     topic, language and level may regenerate that card twice within 30 minutes of the summary being saved.
     This may fill missing category counts for a verified replay. The learning notes never change.
-    Every answer leaves one log line with its status and code, never the topic, the turns or the summary."""
+    Every answer leaves one log line with its status and code, never the topic, the turns or the summary. The line of a
+    no_summary names nobody: the session beside it would tie the account to the distress."""
 
     def outcome(status: int, code: str = "-") -> None:
         logger.info(
@@ -144,7 +147,12 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
     try:
         summary = await plantao.summarize(user.id, body)
     except plantao.SummaryRefused as err:
-        outcome(422, err.detail["code"])
+        if err.detail is plantao.NO_SUMMARY:
+            logger.info("plantao summary: status=- code=- user=- session=- learner_turns=-")
+            if body.firstConversation:
+                return Response(status_code=204)
+        else:
+            outcome(422, err.detail["code"])
         raise HTTPException(422, err.detail) from err
     except plantao.SummaryUnavailable as err:
         outcome(503, plantao.SUMMARY_UNAVAILABLE["code"])
@@ -159,7 +167,7 @@ async def summaries(body: PlantaoSummaryRequest, user: AuthUser = Depends(summar
 router.add_api_route(
     "/summaries", summaries, methods=["POST"], response_model=PlantaoSummaryResponse,
     response_model_exclude_unset=True,
-    responses={204: {"description": "Too short: no summary"}}, route_class_override=_SummaryRoute,
+    responses={204: {"description": "No summary: too short, or a first conversation that leaves none"}}, route_class_override=_SummaryRoute,
 )
 
 

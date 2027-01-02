@@ -1,8 +1,10 @@
 """AI endpoints — full parity with server/api/ai/*."""
 import json
 import logging
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import ValidationError
 
 from app.core.auth import AuthUser
 from app.core.rate_limit import rate_limited
@@ -33,6 +35,7 @@ from app.schemas.ai import (
     ValidateObjectiveRequest,
     ValidateObjectiveResult,
 )
+from app.schemas.bounds import LANGUAGE_PATTERN
 from app.schemas.evaluation import EvaluateLessonRequest, LessonEvaluationResult
 from app.schemas.learning_intel import (
     RagDocumentIn,
@@ -63,6 +66,8 @@ from app.services.speech_correction import correct_speech
 logger = logging.getLogger("flueai.ai")
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 ai_guard = rate_limited("ai", max_requests=60, window_seconds=60)
+# The learner's text routes, all from one daily allowance; the admin ones keep only the limit per minute.
+text_guard = rate_limited("ai", max_requests=60, window_seconds=60, per_day=300)
 # /api/ai/assist stays open to every signed-in account (the rooms' guide uses it), with its own lower limit
 # (owner's decision D2, 11/12/2026: 10 a minute per account) and a bounded body. The limiter counts in each
 # machine's memory and Fly runs up to ASSIST_MACHINES machines (fly.toml), so each one allows its share.
@@ -82,20 +87,20 @@ async def admin_guard(user: AuthUser = Depends(ai_guard)) -> AuthUser:
 
 
 @router.post("/grammar-analysis", response_model=GrammarAnalysisResult)
-async def grammar_analysis(body: GrammarAnalysisRequest, user: AuthUser = Depends(ai_guard)) -> GrammarAnalysisResult:
+async def grammar_analysis(body: GrammarAnalysisRequest, user: AuthUser = Depends(text_guard)) -> GrammarAnalysisResult:
     return await analyze_grammar(body)
 
 
 @router.post("/evaluate-lesson", response_model=LessonEvaluationResult)
 async def evaluate_lesson_route(
-    body: EvaluateLessonRequest, user: AuthUser = Depends(ai_guard),
+    body: EvaluateLessonRequest, user: AuthUser = Depends(text_guard),
 ) -> LessonEvaluationResult:
     return await evaluate_lesson(user.id, body)
 
 
 @router.post("/tutor/respond", response_model=TutorRespondResult)
 async def tutor_respond_route(
-    body: TutorRespondRequest, user: AuthUser = Depends(ai_guard),
+    body: TutorRespondRequest, user: AuthUser = Depends(text_guard),
 ) -> TutorRespondResult:
     """Text tutor reply grounded in the student's profile + the pedagogical RAG,
     with anti-hallucination guardrails. Isolated by the authenticated user."""
@@ -115,7 +120,7 @@ async def rag_ingest_route(body: RagDocumentIn, user: AuthUser = Depends(ai_guar
 
 @router.post("/conversation-response", response_model=ConversationResponseResult)
 async def conversation_response(
-    body: ConversationResponseRequest, user: AuthUser = Depends(ai_guard),
+    body: ConversationResponseRequest, user: AuthUser = Depends(text_guard),
 ) -> ConversationResponseResult:
     ok, response, err = await run_conversation(body)
     if not ok:
@@ -124,34 +129,34 @@ async def conversation_response(
 
 
 @router.post("/help-answer", response_model=HelpAnswerResult)
-async def help_answer_route(body: HelpAnswerRequest, user: AuthUser = Depends(ai_guard)) -> HelpAnswerResult:
+async def help_answer_route(body: HelpAnswerRequest, user: AuthUser = Depends(text_guard)) -> HelpAnswerResult:
     return await help_answer(body)
 
 
 @router.post("/learning-recommendations", response_model=LearningRecommendationsResult)
 async def learning_recommendations_route(
-    body: LearningRecommendationsRequest, user: AuthUser = Depends(ai_guard),
+    body: LearningRecommendationsRequest, user: AuthUser = Depends(text_guard),
 ) -> LearningRecommendationsResult:
     return await learning_recommendations(body)
 
 
 @router.post("/validate-objective", response_model=ValidateObjectiveResult)
 async def validate_objective_route(
-    body: ValidateObjectiveRequest, user: AuthUser = Depends(ai_guard),
+    body: ValidateObjectiveRequest, user: AuthUser = Depends(text_guard),
 ) -> ValidateObjectiveResult:
     return await validate_objective(body)
 
 
 @router.post("/generate-suggestions", response_model=GenerateSuggestionsResult)
 async def generate_suggestions_route(
-    body: GenerateSuggestionsRequest, user: AuthUser = Depends(ai_guard),
+    body: GenerateSuggestionsRequest, user: AuthUser = Depends(text_guard),
 ) -> GenerateSuggestionsResult:
     return await generate_suggestions(body)
 
 
 @router.post("/dynamic-examples", response_model=DynamicExamplesResult)
 async def dynamic_examples_route(
-    body: DynamicExamplesRequest, user: AuthUser = Depends(ai_guard),
+    body: DynamicExamplesRequest, user: AuthUser = Depends(text_guard),
 ) -> DynamicExamplesResult:
     return await dynamic_examples(body)
 
@@ -186,30 +191,56 @@ async def generate_image_route(body: GenerateImageRequest, user: AuthUser = Depe
     return await generate_image(body)
 
 
+MAX_FILE_BYTES = 500_000  # a 6 s take of the app is about 100 KB
+MAX_PCM_BYTES = 2_000_000  # about one minute at 16 kHz
+AUDIO_TOO_LARGE = "Áudio grande demais"
+# The whole body: the audio, in base64 when it is JSON, plus the short text fields and the part headers.
+MAX_FORM_BYTES = MAX_FILE_BYTES + 64_000
+MAX_JSON_BYTES = MAX_PCM_BYTES * 4 // 3 + 64_000
+
+
+async def _read_audio_body(request: Request, max_bytes: int) -> None:
+    """Read the body up to the cap before parsing it (declared or chunked), so an oversized upload never fills
+    memory or disk. Starlette then parses the form or the JSON from the body already read."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > max_bytes:
+        raise HTTPException(413, AUDIO_TOO_LARGE)
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > max_bytes:
+            raise HTTPException(413, AUDIO_TOO_LARGE)
+    request._body = bytes(body)
+
+
 @router.post("/transcribe", response_model=TranscribeResult)
 async def transcribe_route(
     request: Request,
-    user: AuthUser = Depends(rate_limited("stt", max_requests=120, window_seconds=60)),
+    user: AuthUser = Depends(rate_limited("stt", max_requests=120, window_seconds=60, per_day=400)),
 ) -> TranscribeResult:
-    content_type = request.headers.get("content-type", "")
-    if "multipart/form-data" in content_type:
-        form = await request.form()
+    if "multipart/form-data" in request.headers.get("content-type", ""):
+        await _read_audio_body(request, MAX_FORM_BYTES)
+        form = await request.form(max_files=1, max_fields=8)
+        language = _form_text(form, "language", max_length=10) or "en"
+        if not re.fullmatch(LANGUAGE_PATTERN, language):
+            raise HTTPException(422, "language is invalid")
         audio = form.get("audio")
-        language = str(form.get("language") or "en")
-        if audio is None:
+        if audio is None or isinstance(audio, str):
             return TranscribeResult(success=False, error="Áudio vazio")
-        data = await audio.read()  # type: ignore[union-attr]
+        data = await audio.read(MAX_FILE_BYTES + 1)
         if not data:
             return TranscribeResult(success=False, error="Áudio vazio")
-        mime = getattr(audio, "content_type", None) or "audio/webm"  # type: ignore[union-attr]
-        return await stt.transcribe_file(data, mime, language)
-    body = TranscribeJsonRequest.model_validate(await request.json())
-    return await stt.transcribe_json(body)
-
-
-MAX_REPEAT_AUDIO_BYTES = 2_000_000  # a 6 s take is about 100 KB
-# The whole multipart body: the audio plus the short text fields and the part headers.
-MAX_REPEAT_BODY_BYTES = MAX_REPEAT_AUDIO_BYTES + 64_000
+        if len(data) > MAX_FILE_BYTES:
+            raise HTTPException(413, AUDIO_TOO_LARGE)
+        return await stt.transcribe_file(user.id, data, audio.content_type or "audio/webm", language)
+    await _read_audio_body(request, MAX_JSON_BYTES)
+    try:
+        body = TranscribeJsonRequest.model_validate_json(await request.body())
+    except ValidationError as err:
+        raise HTTPException(422, "Invalid transcription request") from err
+    if len(body.audio) * 3 // 4 - body.audio[-2:].count("=") > MAX_PCM_BYTES:
+        raise HTTPException(413, AUDIO_TOO_LARGE)
+    return await stt.transcribe_json(user.id, body)
 
 
 def _form_text(form, name: str, *, max_length: int, required: bool = False) -> str | None:
@@ -226,24 +257,14 @@ def _form_text(form, name: str, *, max_length: int, required: bool = False) -> s
 @router.post("/score-repeat", response_model=ScoreRepeatResult)
 async def score_repeat_route(
     request: Request,
-    user: AuthUser = Depends(rate_limited("score_repeat", max_requests=120, window_seconds=60)),
+    user: AuthUser = Depends(rate_limited("score_repeat", max_requests=120, window_seconds=60, per_day=500)),
 ) -> ScoreRepeatResult:
     """A sentence said in a route event, scored against the phrase and its accepted variations.
 
-    Multipart: audio, phrase, accepts (JSON list), eventId, itemId. The body is read up to the cap
-    before parsing (declared or chunked), so an oversized upload never fills memory or disk."""
+    Multipart: audio, phrase, accepts (JSON list), eventId, itemId."""
     if "multipart/form-data" not in request.headers.get("content-type", ""):
         raise HTTPException(422, "Expected multipart/form-data")
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_REPEAT_BODY_BYTES:
-        raise HTTPException(413, "Áudio grande demais")
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > MAX_REPEAT_BODY_BYTES:
-            raise HTTPException(413, "Áudio grande demais")
-    # Starlette parses the form from the body already read instead of the stream.
-    request._body = bytes(body)
+    await _read_audio_body(request, MAX_FORM_BYTES)
     form = await request.form(max_files=1, max_fields=8)
     phrase = _form_text(form, "phrase", max_length=200, required=True)
     accepts = _form_text(form, "accepts", max_length=4000) or "[]"
@@ -260,11 +281,11 @@ async def score_repeat_route(
     audio = form.get("audio")
     if audio is None or isinstance(audio, str):
         raise HTTPException(422, "Áudio vazio")
-    data = await audio.read(MAX_REPEAT_AUDIO_BYTES + 1)
+    data = await audio.read(MAX_FILE_BYTES + 1)
     if not data:
         raise HTTPException(422, "Áudio vazio")
-    if len(data) > MAX_REPEAT_AUDIO_BYTES:
-        raise HTTPException(413, "Áudio grande demais")
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(413, AUDIO_TOO_LARGE)
     scored = await repeat_scoring.score_repeat(
         user.id, data, audio.content_type or "audio/m4a", phrase, variations, event_id, item_id,
     )
@@ -274,6 +295,7 @@ async def score_repeat_route(
 @router.post("/speech-correct", response_model=SpeechCorrectionResponse)
 async def speech_correct(
     body: SpeechCorrectionRequest,
-    user: AuthUser = Depends(rate_limited("speech-correct", max_requests=120, window_seconds=60)),
+    user: AuthUser = Depends(admin_guard),
 ) -> SpeechCorrectionResponse:
+    """Admins only: no client calls it, and it computes here, on the processor that carries the Plantões."""
     return await correct_speech(body)

@@ -60,7 +60,7 @@ async def score_repeat(
     event_id: str | None,
     item_id: str | None,
 ) -> dict:
-    heard: TranscribeResult = await stt.transcribe_file(audio, content_type, "en")
+    heard: TranscribeResult = await stt.transcribe_file(user_id, audio, content_type, "en")
     transcript = heard.transcript.strip()
     scored = verdict(phrase, accepts, transcript, heard.confidence)
     try:

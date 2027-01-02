@@ -1,11 +1,13 @@
 """Schemas for extended /api/avatar/* endpoints."""
 from pydantic import BaseModel, Field
 
+from app.schemas.bounds import LanguageTag, VoiceId
+
 
 class TtsWhisperRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
-    voiceId: str = "alloy"
-    languageCode: str = "en-US"
+    voiceId: VoiceId = "alloy"
+    languageCode: LanguageTag = "en-US"
 
 
 class TtsWhisperResult(BaseModel):

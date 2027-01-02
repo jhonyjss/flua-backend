@@ -146,7 +146,7 @@ async def _synthesize_chunk(text: str, provider: str, voice_id: str, language_co
         voice = DEEPGRAM_VOICES.get(voice_id, DEEPGRAM_VOICES["default"])
         async with http_client(timeout=60.0) as client:
             res = await client.post(
-                f"https://api.deepgram.com/v1/speak?model={voice}",
+                f"https://api.deepgram.com/v1/speak?model={voice}&mip_opt_out=true",
                 json={"text": text},
                 headers={"Authorization": f"Token {settings.deepgram_api_key}"},
             )

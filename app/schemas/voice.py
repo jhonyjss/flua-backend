@@ -1,7 +1,9 @@
 """Schemas for /api/voice/* endpoints."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
+
+from app.schemas.bounds import Phrase, last
 
 VoiceEngine = Literal["realtime", "pipeline", "pipeline-premium"]
 
@@ -12,14 +14,13 @@ class VoiceChatMessage(BaseModel):
 
 
 class VoiceChatRequest(BaseModel):
-    messages: list[VoiceChatMessage] = []
-    model: str | None = None
-    maxTokens: int = 512
+    """The model and the length of the answer are the server's: `model` and `maxTokens` from a client are ignored."""
+    messages: Annotated[list[VoiceChatMessage], last(40)] = []
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
-    scenario: str = "english-tutor"
+    scenario: Phrase = "english-tutor"
     language: Literal["en", "es"] = "en"
     lessonContext: str = ""
-    studentName: str = ""
+    studentName: Phrase = ""
 
 
 class VoiceChatResult(BaseModel):

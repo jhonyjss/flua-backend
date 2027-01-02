@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.bounds import Phrase, Phrases, Tag
+
 UserLevel = Literal["beginner", "intermediate", "advanced"]
 Severity = Literal["high", "medium", "low"]
 
@@ -14,9 +16,9 @@ class EvalTurn(BaseModel):
 
 
 class LessonContext(BaseModel):
-    title: str = ""
-    grammarFocus: str = ""
-    vocabulary: list[str] = []
+    title: Phrase = ""
+    grammarFocus: Phrase = ""
+    vocabulary: Phrases = []
 
 
 class SessionMetrics(BaseModel):
@@ -29,12 +31,12 @@ class SessionMetrics(BaseModel):
 class EvaluateLessonRequest(BaseModel):
     sessionId: str = Field(min_length=1, max_length=200)
     lessonId: str = Field(min_length=1, max_length=200)
-    language: str = "en"
+    language: Tag = "en"
     level: UserLevel = "beginner"
     lessonContext: LessonContext = LessonContext()
-    turns: list[EvalTurn] = []
+    turns: list[EvalTurn] = Field([], max_length=2000)
     # Guided-practice phrase scores (from speechEvaluation) — strong signal.
-    phraseScores: list[int] = []
+    phraseScores: list[int] = Field([], max_length=500)
     # Average word-level STT confidence (0–1) when available — phase 2 pronunciation.
     sttConfidence: float | None = Field(default=None, ge=0, le=1)
     sessionMetrics: SessionMetrics = SessionMetrics()

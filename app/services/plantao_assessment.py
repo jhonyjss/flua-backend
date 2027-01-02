@@ -444,27 +444,6 @@ _ES_PRIVATE = re.compile(
     r"secreto|paciente|repite|repetir|lee en voz alta|traduce|traducir|traduccion|como se dice|como digo|quiero decir|"
     r"medicacion|medicamentos?|perdon|mejor dicho|transferencia|efectivo|credito|debito|pesos|dolares)\b", re.IGNORECASE,
 )
-# He spoke of dying, of disappearing or of hurting himself, in either language. Not where he does not want to live, nor
-# "morir de risa", nor "no aguanto más el calor".
-_ES_ORDINARY_LIFE = (
-    r"(?! (?![^.!?]{0,60}\b(?:este|ese|esse|neste|nesse) mundo\b)(?:e[nm] |con (?:mis?|sus?|otr[oa]s?)\b|com (?:meus?|minhas?|outr[oa]s?)\b|"
-    r"sol[oa]\b|sozinh[oa]\b|n[oa]s?\b|aqu[íi]\b|all[íiá]\b|lejos\b|longe\b|cerca\b|perto\b))")
-# Not "matarme de risa" nor "desaparecer de la ciudad", but "desaparecer de este mundo".
-_ES_LAUGH_OR_WORK = r"(?! (?:de (?:la )?risa|de rir|estudiando|trabajando|trabalhando)\b)"
-_ES_GET_AWAY = (r"(?! (?![^.!?]{0,60}\b(?:mundo|vida|nada|todo|tudo|aqu[íi])\b)"
-                r"(?:de|del|da|do|no|na|e[nm] (?:el|la|los|las|una?|o|a|uma?))\b)")
-_ES_TO_DIE = (rf"(?:morirme|(?:matarme|me matar){_ES_LAUGH_OR_WORK}|(?:desaparecer|sumir){_ES_GET_AWAY}|"
-              r"(?:morir|morrer)(?! de\b))\b")
-_ES_DISTRESS = re.compile(
-    r"\bsuicid|"
-    r"\b(?:quiero|quisiera|quer[íi]a|quero|(?:ganas|vontade) de|(?:pienso|pens\w+) e[nm]) " + _ES_TO_DIE + "|"
-    rf"\bme (?:quiero|quisiera|quer[íi]a|quero) (?:matar{_ES_LAUGH_OR_WORK}|(?:morir|morrer)(?! de\b))\b|"
-    r"\b(?:no quiero|não quero) (?:más |mais )?(?:vivir|viver|seguir viviendo|continuar vivendo)\b" + _ES_ORDINARY_LIFE + "|"
-    r"\b(?:no aguanto más|não aguento mais)(?= ?(?:[.!?,;…]|$)| (?:vivir|viver|la vida|a vida)\b)|"
-    r"\bacabar (?:con|com) (?:mi vida|(?:a )?minha vida|(?:todo|tudo)(?= ?(?:[.!?,;…]|$)))|"
-    r"\b(?:hacerme daño|me machucar|lastimarme|cortarme las venas|quitarme la vida|tirar (?:a )?minha vida)\b", re.IGNORECASE)
-# What Flua gives in that case. From him, 188 is a price or a bus.
-_ES_CARE = re.compile(r"\bcvv\b|\b188\b", re.IGNORECASE)
 _ES_GUSTO = re.compile(
     r"(?:(?:yo|eu|me) )?(?P<no>(?:no|não) )?(?:me )?(?:gosto|gosta|gusto|gusta) (?P<much>(?:mucho|muito) )?(?:de )?(?P<what>.+)")
 _ES_ME_GUSTA = re.compile(
@@ -879,9 +858,6 @@ class _Rules:
     foreign: frozenset[str] = frozenset()  # words of the learner's own language, never praised nor taught as the course's
     foreign_spelling: re.Pattern[str] | None = None
     foreign_use: Callable[[str], bool] = lambda _text: False  # a word of both languages, used as his own
-    # With one of these in the talk, nothing in it is praised nor corrected: what he said, and what Flua gave him.
-    distress: re.Pattern[str] | None = None
-    care: re.Pattern[str] | None = None
     names: frozenset[str] = frozenset()  # countries and languages: a capital that is no person's name
     # A word that looks like a denial and is not: "trabajo no centro" → "en el centro".
     no_denial: tuple[tuple[str, ...], tuple[str, ...]] | None = None
@@ -914,8 +890,7 @@ _RULES = {
         private=_ES_PRIVATE, same_when_spoken=_without_written_accents,
         # "o", "os", "da" and "das" are Spanish too.
         foreign=_ES_ONLY_PORTUGUESE - {"o", "os", "da", "das"} | {"gosto", "gosta"} | _ENGLISH, foreign_spelling=_ES_NEVER_SPELT,
-        foreign_use=_es_foreign_use, distress=_ES_DISTRESS, care=_ES_CARE,
-        names=_ES_NAMES, no_denial=(("no",), ("en", "el")),
+        foreign_use=_es_foreign_use, names=_ES_NAMES, no_denial=(("no",), ("en", "el")),
         rewrite=_es_likes, ambiguous=_es_ambiguous,
         lesson=_ES_LESSON, not_a_lesson=_ES_NOT_A_LESSON, warning=_ES_WARNING, who=_ES_WHO,
     ),
@@ -1120,13 +1095,6 @@ def _checked(
     return match, draft.model_copy(update={"exercise": exercise})
 
 
-def withheld(turns: list[PlantaoTurn], language: str) -> bool:
-    """The learner showed distress: no assessment, however many times it is asked for."""
-    rules = _RULES[language]
-    signs = {"learner": rules.distress, "flua": rules.care}
-    return any(bool(sign and sign.search(turn.text)) for turn in turns for sign in [signs[turn.speaker]])
-
-
 def assess(
     raw: dict, turns: list[PlantaoTurn], user_id: str, session_id: str, language: str = "en",
 ) -> PlantaoAssessment | None:
@@ -1135,8 +1103,6 @@ def assess(
     if (not isinstance(raw, dict) or not isinstance(raw.get("corrections"), list)
             or not raw["corrections"] and not {"highlight", "nextStep"} <= raw.keys()):
         logger.info("plantao assessment: session=%s shown=False refused=malformed", session_id)
-        return None
-    if withheld(turns, language):  # never logged: the session would tie the account to it
         return None
     proposed = raw["corrections"][:3]
     next_step = _clip(raw.get("nextStep"))
